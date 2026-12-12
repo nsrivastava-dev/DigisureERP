@@ -20,7 +20,9 @@ namespace DigisureERP.API.Controllers.Reports.Sales
         #region Sales Advice
         [HttpPost("SalesAdvice")]
         //[RequiresPermission("MANAGE_SALES_REPORT_SALES_ADVICE", PermissionOp.View)]
-        public async Task<IActionResult> SalesAdvice(SIRRegisterReportRequestDto request) => Ok(await _service.SalesAdviceReportAsync(request));
+        public async Task<IActionResult> SalesAdvice(SIRRegisterReportRequestDto request) {
+            return Ok(await _service.SalesAdviceReportAsync(request));
+                }
         #endregion
 
         #region Party Ledger
