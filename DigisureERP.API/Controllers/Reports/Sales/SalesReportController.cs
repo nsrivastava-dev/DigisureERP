@@ -19,7 +19,7 @@ namespace DigisureERP.API.Controllers.Reports.Sales
 
        
 
-        #region Party Ledger
+        #region Party Ledger For Main Branch
         [HttpPost("PartyLedger")]
         //[RequiresPermission("MANAGE_SALES_REPORT_PARTY_LEDGER", PermissionOp.View)]
         public async Task<IActionResult> PartyLedger(SIRRegisterReportRequestDto request) => Ok(await _service.PartyLedgerReportAsync(request));
