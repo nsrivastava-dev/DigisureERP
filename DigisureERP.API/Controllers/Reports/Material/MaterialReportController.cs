@@ -136,14 +136,14 @@ namespace DigisureERP.API.Controllers.Reports.Material
         #endregion
 
 
-        #region Stock Position Receipt Issue Report
+        //#region Stock Position Receipt Issue Report
 
-        [HttpPost("StockPositionReport")]
-        //[RequiresPermission("VIEW_MATERIAL_STOCK_POSITION_REPORT", PermissionOp.View)]
-        public async Task<IActionResult> StockPositionReport(StockPositionReportRequestDto request)
-            => Ok(await _service.StockPositionReportAsync(request));
+        //[HttpPost("StockPositionReport")]
+        ////[RequiresPermission("VIEW_MATERIAL_STOCK_POSITION_REPORT", PermissionOp.View)]
+        //public async Task<IActionResult> StockPositionReport(StockPositionReportRequestDto request)
+        //    => Ok(await _service.StockPositionReportAsync(request));
 
-        #endregion
+        //#endregion
 
 
     }
