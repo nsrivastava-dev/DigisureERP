@@ -1,0 +1,176 @@
+<div class="row gx-3">
+    <div class="col-md-3 mb-2">
+        <label class="form-label">Vch. Type <span class="text-danger">*</span></label>
+        <input id="fld_VdType" class="form-control form-control-sm sync-clear" type="text" data-pk-field="true" />
+    </div>
+    <div class="col-md-3 mb-2">
+        <label class="form-label">Number <span class="text-danger">*</span></label>
+        <input id="fld_VdNumber" class="form-control form-control-sm sync-clear" type="text" data-pk-field="true" />
+    </div>
+    <div class="col-md-3 mb-2">
+        <label class="form-label">Serial No. <span class="text-danger">*</span></label>
+        <input id="fld_VdSrNo" class="form-control form-control-sm" type="number" data-pk-field="true" />
+    </div>
+    <div class="col-md-3 mb-2">
+        <label class="form-label">V.Date</label>
+        <input id="fld_VdVDate" class="form-control form-control-sm" type="date" />
+    </div>
+</div>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Transaction</legend>
+    <div class="row gx-3">
+        <div class="col-md-4 mb-2">
+            <label class="form-label">A/c <span class="text-danger">*</span></label>
+            <input id="fld_VdAcCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Amount <span class="text-danger">*</span></label>
+            <input id="fld_VdAmount" class="form-control form-control-sm" type="number" step="0.01" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Quantity</label>
+            <input id="fld_VdQty" class="form-control form-control-sm" type="number" step="0.01" />
+        </div>
+        <div class="col-md-1 mb-2">
+            <label class="form-label d-block">Dr/Cr</label>
+            <div class="form-check mt-1">
+                <input id="fld_VdDbCr" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_VdDbCr">Dr</label>
+            </div>
+        </div>
+        <div class="col-md-1 mb-2">
+            <label class="form-label d-block">Contra</label>
+            <div class="form-check mt-1">
+                <input id="fld_VdContra" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Cost Centre</legend>
+    <div class="row gx-3">
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Detail Head</label>
+            <input id="fld_VdCcDetail" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Cost Centre</label>
+            <input id="fld_VdCcCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Tag</label>
+            <input id="fld_VdTag" class="form-control form-control-sm" type="number" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Narration &amp; Receipt</legend>
+    <div class="row gx-3">
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Narration</label>
+            <input id="fld_VdNarr1" class="form-control form-control-sm mb-1" type="text" maxlength="50" />
+            <input id="fld_VdNarr2" class="form-control form-control-sm" type="text" maxlength="50" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Receipt No.</label>
+            <input id="fld_VdRcptNo" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Receipt Dt</label>
+            <input id="fld_VdRcptDate" class="form-control form-control-sm" type="date" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Ref.No.</label>
+            <input id="fld_VdRefNo" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Ref. Date</label>
+            <input id="fld_VdRefDate" class="form-control form-control-sm" type="date" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Cheque &amp; Bank</legend>
+    <div class="row gx-3">
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Chq. Name</label>
+            <input id="fld_VdChqName" class="form-control form-control-sm" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Cheque No.</label>
+            <input id="fld_VdChqNo" class="form-control form-control-sm" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Cheque Dt.</label>
+            <input id="fld_VdChqDate" class="form-control form-control-sm" type="date" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Bank</label>
+            <input id="fld_VdBankCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Bank Date</label>
+            <input id="fld_VdBankDate" class="form-control form-control-sm" type="date" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Bank SrNo</label>
+            <input id="fld_VdBankSerial" class="form-control form-control-sm" type="number" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Cross Voucher Reference</legend>
+    <div class="row gx-3">
+        <div class="col-md-4 mb-2">
+            <label class="form-label">C.Vch.Type</label>
+            <input id="fld_VdCtType" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">C.Vch. No.</label>
+            <input id="fld_VdCtNumber" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">C.Serial No.</label>
+            <input id="fld_VdCtSrNo" class="form-control form-control-sm" type="number" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Bill / PO Reference</legend>
+    <div class="row gx-3">
+        <div class="col-md-3 mb-2">
+            <label class="form-label">B.Vch.Type</label>
+            <input id="fld_VdBillVchType" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">B.Vch. No</label>
+            <input id="fld_VdBillVchNumber" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">B.Vch Srno</label>
+            <input id="fld_VdBillVchSrno" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Bill No</label>
+            <input id="fld_VdBillNo" class="form-control form-control-sm" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Bill.Date</label>
+            <input id="fld_VdBillDate" class="form-control form-control-sm" type="date" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Po.No</label>
+            <input id="fld_VdPoNo" class="form-control form-control-sm" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Po.Date</label>
+            <input id="fld_VdPoDate" class="form-control form-control-sm" type="date" />
+        </div>
+    </div>
+</fieldset>

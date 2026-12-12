@@ -1,0 +1,935 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Bank";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Bank</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_SALES_BANK" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Bank</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="bankGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="bankModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bankModalTitle">New Bank</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBankId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Sales/Master/Bank/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBank()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+        var grid = null;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_SALES_BANK", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_BANK", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+
+        // =========================================================
+        // Inject Required Syncfusion Modules
+        // =========================================================
+
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+
+        // =========================================================
+        // Grid Columns
+        // =========================================================
+
+        var gridColumns = [];
+
+        (function () {
+
+            var tmpl = '';
+
+            if (canEditPerm) {
+                tmpl +=
+                    '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                    'title="Edit" ' +
+                    'onclick="openEdit(${bankCode})">' +
+                    '<i class="bi bi-pencil"></i>' +
+                    '</button>';
+            }
+
+            if (canDeletePerm) {
+                tmpl +=
+                    '<button class="btn btn-sm btn-outline-danger" ' +
+                    'title="Delete" ' +
+                    'onclick="deleteRecord(${bankCode})">' +
+                    '<i class="bi bi-trash"></i>' +
+                    '</button>';
+            }
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl,
+                    showInColumnChooser: false
+                });
+            }
+
+        })();
+
+
+        gridColumns.push(
+            { field: 'bankCode', headerText: 'Bank Code', isPrimaryKey: true, width: 130 },
+            { field: 'bankName', headerText: 'Bank Name', width: 150 },
+            { field: 'bankLock', headerText: 'Lock', width: 150, displayAsCheckBox: true, textAlign: 'Center' }
+        );
+
+
+        // =========================================================
+        // Action Column Helper
+        // =========================================================
+
+        function getActionColumnIndex() {
+
+            if (!grid || !grid.columns)
+                return -1;
+
+            for (var i = 0; i < grid.columns.length; i++) {
+
+                if (grid.columns[i].headerText === 'Actions')
+                    return i;
+            }
+
+            return -1;
+        }
+
+
+        // =========================================================
+        // Grid
+        // =========================================================
+
+        grid = new ej.grids.Grid({
+
+            dataSource: [],
+
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            allowExcelExport: true,
+            allowPdfExport: true,
+
+            showColumnChooser: true,
+         // enablePersistence: true,
+
+            toolbar: [
+                'Search',
+                'ColumnChooser',
+                'ExcelExport',
+                'PdfExport',
+                {
+                    text: 'Refresh',
+                    tooltipText: 'Refresh Bank List',
+                    prefixIcon: 'e-refresh',
+                    id: 'bankGrid_refresh'
+                }
+            ],
+
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            columns: gridColumns,
+
+            toolbarClick: function (args) {
+
+                // =====================================================
+                // Refresh
+                // =====================================================
+
+                if (args.item.id === 'bankGrid_refresh') {
+                    loadList();
+                    return;
+                }
+
+
+                // =====================================================
+                // Excel Export
+                // =====================================================
+
+                if (args.item.id === 'bankGrid_excelexport') {
+
+                    var actionIndex = getActionColumnIndex();
+
+                    if (actionIndex >= 0) {
+                        grid.columns[actionIndex].visible = false;
+                        grid.refreshColumns();
+                    }
+
+                    var visibleColumnCount = grid.columns.filter(function (c) {
+                        return c.visible !== false;
+                    }).length;
+
+                    var excelExportProperties = {
+
+                        fileName: "Bank Master Report.xlsx",
+
+                        theme: {
+
+                            header: {
+                                fontName: "Calibri",
+                                fontSize: 12,
+                                bold: true,
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            },
+
+                            record: {
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            }
+                        },
+
+                        header: {
+
+                            headerRows: 2,
+
+                            rows: [
+
+                                {
+                                    cells: [{
+                                        colSpan: visibleColumnCount,
+                                        value: "BANK MASTER REPORT",
+                                        style: {
+                                            bold: true,
+                                            fontSize: 18,
+                                            hAlign: "Center",
+                                            backColor: "#D9EAD3",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+
+                                {
+                                    cells: [{
+                                        colSpan: visibleColumnCount,
+                                        value: "Generated On : " + new Date().toLocaleDateString(),
+                                        style: {
+                                            italic: true,
+                                            fontSize: 11,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+
+                            ]
+                        }
+                    };
+
+                    grid.excelExport(excelExportProperties)
+                        .then(function () {
+
+                            if (actionIndex >= 0) {
+                                grid.columns[actionIndex].visible = true;
+                                grid.refreshColumns();
+                            }
+
+                        })
+                        .catch(function (error) {
+
+                            console.error('Bank Excel Export Error:', error);
+
+                            if (actionIndex >= 0) {
+                                grid.columns[actionIndex].visible = true;
+                                grid.refreshColumns();
+                            }
+
+                            AlertBox('Excel export failed. Please check the console.', 'error');
+                        });
+                }
+
+
+                // =====================================================
+                // PDF Export
+                // =====================================================
+
+                if (args.item.id === 'bankGrid_pdfexport') {
+
+                    var actionIndex = getActionColumnIndex();
+
+                    if (actionIndex >= 0) {
+                        grid.columns[actionIndex].visible = false;
+                        grid.refreshColumns();
+                    }
+
+                    var pdfExportProperties = {
+
+                        fileName: "Bank Master Report.pdf",
+
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+
+                            contents: [
+
+                                {
+                                    type: "Text",
+                                    value: "BANK MASTER REPORT",
+                                    position: {
+                                        x: 180,
+                                        y: 15
+                                    },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 18
+                                    }
+                                },
+
+                                {
+                                    type: "Text",
+                                    value: "Generated On : " + new Date().toLocaleDateString(),
+                                    position: {
+                                        x: 180,
+                                        y: 40
+                                    },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 11
+                                    }
+                                },
+
+                                {
+                                    type: "Line",
+                                    points: {
+                                        x1: 20,
+                                        y1: 60,
+                                        x2: 570,
+                                        y2: 60
+                                    },
+                                    style: {
+                                        penColor: "#000000",
+                                        penSize: 1
+                                    }
+                                }
+
+                            ]
+                        }
+                    };
+
+                    try {
+
+                        grid.pdfExport(pdfExportProperties)
+                            .then(function () {
+
+                                if (actionIndex >= 0) {
+                                    grid.columns[actionIndex].visible = true;
+                                    grid.refreshColumns();
+                                }
+
+                            })
+                            .catch(function (error) {
+
+                                console.error('Bank PDF Export Error:', error);
+
+                                if (actionIndex >= 0) {
+                                    grid.columns[actionIndex].visible = true;
+                                    grid.refreshColumns();
+                                }
+
+                                AlertBox('PDF export failed. Please check the console.', 'error');
+                            });
+
+                    }
+                    catch (error) {
+
+                        console.error('Bank PDF Export Error:', error);
+
+                        if (actionIndex >= 0) {
+                            grid.columns[actionIndex].visible = true;
+                            grid.refreshColumns();
+                        }
+
+                        AlertBox('PDF export failed. Please check the console.', 'error');
+                    }
+                }
+
+            }
+
+        });
+
+
+        grid.appendTo('#bankGrid');
+
+
+        // =========================================================
+        // Initial Load
+        // =========================================================
+
+        loadList();
+
+
+        // =========================================================
+        // Load Bank List
+        // =========================================================
+
+        function loadList() {
+
+            $.ajax({
+
+                url: '/Sales/Master/Bank/GetAll',
+                method: 'GET',
+                dataType: 'json',
+
+                success: function (response) {
+
+                    var list = [];
+
+                    if (Array.isArray(response)) {
+                        list = response;
+                    }
+                    else if (response && Array.isArray(response.result)) {
+                        list = response.result;
+                    }
+                    else if (response && response.result && Array.isArray(response.result.items)) {
+                        list = response.result.items;
+                    }
+                    else if (response && Array.isArray(response.data)) {
+                        list = response.data;
+                    }
+                    else if (response && Array.isArray(response.items)) {
+                        list = response.items;
+                    }
+
+                    grid.dataSource = list;
+                    grid.refresh();
+                },
+
+                error: function (x) {
+
+                    console.error('Bank List Load Error:', x);
+
+                    var message = 'Unable to load Bank list.';
+
+                    if (x.responseJSON) {
+                        message = x.responseJSON.error ||
+                            x.responseJSON.message ||
+                            message;
+                    }
+
+                    AlertBox(message, 'error');
+                }
+
+            });
+        }
+
+
+        // =========================================================
+        // Clear Form
+        // =========================================================
+
+        function clearForm() {
+
+            document
+                .querySelectorAll('#bankModal input.form-control')
+                .forEach(function (el) {
+                    el.value = '';
+                });
+
+            document
+                .querySelectorAll('#bankModal input.form-check-input[type="checkbox"]')
+                .forEach(function (el) {
+                    el.checked = false;
+                });
+
+            document
+                .querySelectorAll('#bankModal .text-danger')
+                .forEach(function (el) {
+                    if (el.id && el.id.indexOf('err_') === 0)
+                        el.textContent = '';
+                });
+
+            document
+                .querySelectorAll('#bankModal .is-invalid')
+                .forEach(function (el) {
+                    el.classList.remove('is-invalid');
+                });
+        }
+
+
+        // =========================================================
+        // Create
+        // =========================================================
+
+        function openCreate() {
+
+            isEdit = false;
+
+            document.getElementById('editBankId').value = '';
+            document.getElementById('bankModalTitle').textContent = 'New Bank';
+
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document
+                .querySelectorAll('#bankModal [data-pk-field]')
+                .forEach(function (el) {
+
+                    var wrapper = el.closest('.col-md-6');
+
+                    if (wrapper)
+                        wrapper.style.display = '';
+
+                    el.readOnly = false;
+                });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('bankModal')
+            );
+
+            modal.show();
+        }
+
+
+        // =========================================================
+        // Edit
+        // =========================================================
+
+        function openEdit(id) {
+
+            isEdit = true;
+
+            var row = grid.dataSource.find(function (r) {
+                return String(r.bankCode) === String(id);
+            });
+
+            if (!row)
+                return;
+
+            document.getElementById('editBankId').value = row.bankCode;
+            document.getElementById('bankModalTitle').textContent = 'Edit Bank';
+
+            clearForm();
+            fillForm(row);
+
+            document
+                .querySelectorAll('#bankModal [data-pk-field]')
+                .forEach(function (el) {
+
+                    var wrapper = el.closest('.col-md-6');
+
+                    if (wrapper)
+                        wrapper.style.display = '';
+
+                    el.readOnly = true;
+                });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('bankModal')
+            );
+
+            modal.show();
+        }
+
+
+        // =========================================================
+        // Save
+        // =========================================================
+
+        function saveBank() {
+
+            var bankCode = document.getElementById('fld_BankCode').value.trim();
+            var bankName = document.getElementById('fld_BankName').value.trim();
+
+            document.getElementById('err_BankCode').textContent = '';
+            document.getElementById('err_BankName').textContent = '';
+
+            if (!isEdit && !bankCode) {
+
+                document.getElementById('err_BankCode').textContent =
+                    'Bank Code is required.';
+
+                return;
+            }
+
+            if (!bankName) {
+
+                document.getElementById('err_BankName').textContent =
+                    'Bank Name is required.';
+
+                return;
+            }
+
+            var dto = {
+
+                bankCode: isEdit
+                    ? document.getElementById('editBankId').value
+                    : bankCode,
+
+                bankName: bankName,
+
+                bankLock: document.getElementById('fld_BankLock').checked
+            };
+
+
+            // =====================================================
+            // Update
+            // =====================================================
+
+            if (isEdit) {
+
+                var id = document.getElementById('editBankId').value;
+
+                $.ajax({
+
+                    url: '/Sales/Master/Bank/Update?id=' + encodeURIComponent(id),
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+
+                    success: function (response) {
+
+                        if (response && response.success) {
+
+                            AlertBox(
+                                response.message || 'Bank updated successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            if (modal)
+                                modal.hide();
+                        }
+                        else {
+
+                            AlertBox(
+                                response && response.message || 'Update failed.',
+                                'error'
+                            );
+                        }
+                    },
+
+                    error: function (x) {
+
+                        console.error('Bank Update Error:', x);
+
+                        AlertBox(
+                            x.responseJSON?.error ||
+                            x.responseJSON?.message ||
+                            'Update failed.',
+                            'error'
+                        );
+                    }
+
+                });
+
+                return;
+            }
+
+
+            // =====================================================
+            // Create
+            // =====================================================
+
+            $.ajax({
+
+                url: '/Sales/Master/Bank/Create',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(dto),
+
+                success: function (response) {
+
+                    if (response && response.success) {
+
+                        AlertBox(
+                            response.message || 'Bank created successfully.',
+                            'success'
+                        );
+
+                        loadList();
+
+                        if (modal)
+                            modal.hide();
+                    }
+                    else {
+
+                        AlertBox(
+                            response && response.message || 'Create failed.',
+                            'error'
+                        );
+                    }
+                },
+
+                error: function (x) {
+
+                    console.error('Bank Create Error:', x);
+
+                    AlertBox(
+                        x.responseJSON?.error ||
+                        x.responseJSON?.message ||
+                        'Create failed.',
+                        'error'
+                    );
+                }
+
+            });
+        }
+
+
+        // =========================================================
+        // Fill Form
+        // =========================================================
+
+        function fillForm(row) {
+
+            document.getElementById('fld_BankCode').value =
+                row.bankCode ?? '';
+
+            document.getElementById('fld_BankName').value =
+                row.bankName ?? '';
+
+            document.getElementById('fld_BankLock').checked =
+                !!row.bankLock;
+        }
+
+
+        // =========================================================
+        // Escape HTML
+        // Used for safe rendering of child-record information
+        // =========================================================
+
+        function escapeHtml(value) {
+
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+
+        // =========================================================
+        // Delete
+        // =========================================================
+
+        function deleteRecord(id) {
+
+            Swal.fire({
+
+                title: 'Are you sure?',
+                text: 'Delete this Bank? This cannot be undone.',
+                icon: 'warning',
+
+                showCancelButton: true,
+
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+
+                    url: '/Sales/Master/Bank/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function (response) {
+
+                        // Response is an array.
+                        if (!response || !response.length) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function (item) {
+
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+
+                                title: 'Cannot Delete Bank',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Bank deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+                            first.message || 'Unable to delete Bank.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        console.error('Bank Delete Error:', x);
+
+                        Swal.fire({
+
+                            title: 'Error!',
+
+                            text:
+                                x.responseJSON?.error ||
+                                x.responseJSON?.message ||
+                                'Delete failed.',
+
+                            icon: 'error'
+                        });
+                    }
+
+                });
+
+            });
+        }
+
+    </script>
+
+}

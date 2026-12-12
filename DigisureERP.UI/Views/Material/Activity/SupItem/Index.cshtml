@@ -1,0 +1,480 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Supplier Item";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Supplier Item</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_SUPPLIER_ITEM" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Supplier Item</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="supItemGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="supItemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="supItemModalTitle">New Supplier Item</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editSupItemId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/MATERIAL/Activity/SupItem/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveSupItem()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_SUPPLIER_ITEM", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_SUPPLIER_ITEM", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+var gridColumns = [];
+//Combo Box start
+var supplierData = [];
+var supplierCombo = createLookupCombo("#fld_SiSupp", "/material/master/supplier/GetAll", "Supplier",
+            {
+                textField: "spName",
+                valueField: "spCode",
+                concatFields: true,
+                callback: function (list) {
+                    supplierData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+
+var itemData = [];
+var itemCombo = createLookupCombo("#fld_SiItem", "/material/master/item/GetAll", "Item",
+ {
+     textField: "iName",
+     valueField: "iCode",
+     concatFields: true,
+     callback: function (list) {
+                    itemData.push(...list);
+         // console.table(accountData)
+         grid.refresh();   // Refresh grid after lookup loads
+     }
+ }
+);
+
+        var categoryData = [
+            { Id: 'A', Name: "Approved Authorised" },
+            { Id: 'B', Name: "Approved" },
+            { Id: 'C', Name: "Regular but not Approved" },
+            { Id: 'D', Name: "Occasional" },
+            { Id: 'E', Name: "Un-Approved" },
+            { Id: 'F', Name: "Exegency/Alternate" },
+            { Id: 'G', Name: "Black Listed" },
+          
+        ];
+        var categoryCombo = createLookupCombo("#fld_SiCatg", categoryData, "Category",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+        var qualityData = [
+            { Id: 0, Name: "A" },
+            { Id: 1, Name: "B" },
+            { Id: 2, Name: "C" },
+            { Id: 3, Name: "D" },
+            { Id: 4, Name: "E" },
+            { Id: 5, Name: "F" }
+        ];
+        var qualityCombo = createLookupCombo("#fld_SiQuality", qualityData, "Quality",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+        var typeData = [
+            { Id: 0, Name: "Dealer" },
+            { Id: 1, Name: "Stockist" },
+            { Id: 2, Name: "Manufacturer" },
+           
+        ];
+        var typeCombo = createLookupCombo("#fld_SiType", typeData, "Type",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+// combo box end
+
+(function () {
+    var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${siSupp}~~${siItem}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${siSupp}~~${siItem}&quot;)"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+
+gridColumns.push
+(
+            { field: 'siSupp', headerText: 'Supplier', isPrimaryKey: true, width: 130, valueAccessor: lookupValueAccessor(supplierData, "spCode", "spName") },
+            { field: 'siRate', headerText: 'Rate', width: 150, textAlign: 'Right' },
+            { field: 'siSpQty', headerText: 'Quantity', width: 150, textAlign: 'Right' },
+            { field: 'siRjQty', headerText: 'Rej. Qty.', width: 150, textAlign: 'Right' },
+            { field: 'siValue', headerText: 'Value', width: 150, textAlign: 'Right' },     
+            { field: 'siCatg', headerText: 'Category', width: 150, valueAccessor: lookupValueAccessor(categoryData, "Id", "Name") },
+            { field: 'siQuality', headerText: 'Quality', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(qualityData, "Id", "Name") },
+            { field: 'siComRt', headerText: 'Comp. Rate', width: 150, textAlign: 'Right' },
+            { field: 'siComDl', headerText: 'Comp. Delay', width: 150, textAlign: 'Right' },
+            { field: 'siBlist', headerText: 'Black Listed', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'siDelay', headerText: 'Delay', width: 150, textAlign: 'Right' },
+            { field: 'siType', headerText: 'Type', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(typeData, "Id", "Name") },
+            { field: 'siPacketSize', headerText: 'Packet Size', width: 150, textAlign: 'Right' },
+            { field: 'siContractRate', headerText: 'Contract Rate', width: 150, textAlign: 'Right' },
+            { field: 'siPrefferedVendor', headerText: 'Preffered Vendor', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+);
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+        toolbar: 
+        [
+            'Search',
+            {
+                text: 'Excel',
+                prefixIcon: 'e-excelexport',
+                id: 'Excel'
+            },
+            {
+                text: 'PDF',
+                prefixIcon: 'e-pdfexport',
+                id: 'PDF'
+            },
+            {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }
+        ],
+        toolbarClick: function (args) 
+        {
+            switch (args.item.id) 
+            {
+                case 'Excel':
+                    ReportInExcel();
+                    break;
+
+                case 'PDF':
+                    ReportInPdf();
+                    break;
+
+                case 'Refresh':
+                    loadList();
+                    break;
+            }
+        },
+        //======== Excep & PDF Download ==============
+    }
+);
+grid.appendTo('#supItemGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    grid.showSpinner();
+    $.ajax
+    ({
+        url: '/MATERIAL/Activity/supitem/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) 
+        {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }, 
+        complete: function () 
+        {
+            grid.hideSpinner();
+        }
+    });
+}
+
+function openCreate() {
+    isEdit = false;
+    document.getElementById('editSupItemId').value = '';
+    document.getElementById('supItemModalTitle').textContent = 'New SupItem';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#supItemModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('supItemModal'));
+    modal.show();
+}
+
+async function openEdit(id) {
+    clearValidation();
+    isEdit = true;
+    try {
+        document.getElementById(
+            'supItemModalTitle'
+        ).textContent = 'Edit SupItem';
+        const response = await fetch('/Material/Activity/supItem/GetById?compositeKey='+ encodeURIComponent(id),
+            {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json'
+                }
+            }
+        );
+        if (!response.ok) { const error = await response.json().catch(() => null);
+             throw new Error(error?.error || 'Failed to get supItem details.'
+            );}
+        const supItem = await response.json();
+
+        // Store complete composite key
+        document.getElementById('editSupItemId').value = id;
+
+        // Fill form
+        fillForm(supItem);
+        // Hide Composite Primary Key fields
+        document
+            .querySelectorAll(
+                '#supItemModal [data-pk-field]'
+            )
+            .forEach(function (el) {
+
+                const col = el.closest('.col-md-6');
+
+                if (col) {
+                    col.style.display = 'none';
+                }
+
+            });
+
+        modal = bootstrap.Modal.getOrCreateInstance(
+            document.getElementById(
+                'supItemModal'
+            )
+        );
+
+        modal.show();
+
+    }
+    catch (error) {
+
+        console.error(
+            'Error loading SupItem :',
+            error
+        );
+
+        AlertBox(
+            error.message 
+            || 'Unable to load SupItem details.',
+            'error'
+        );
+
+    }
+}
+
+
+function saveSupItem() {
+            let valid = true;
+    var dto = {
+        siSupp: supplierCombo.value,
+        siItem: itemCombo.value,
+        siRate: nullIfEmpty(document.getElementById('fld_SiRate').value),
+        siSpQty: nullIfEmpty(document.getElementById('fld_SiSpQty').value),
+        siRjQty: nullIfEmpty(document.getElementById('fld_SiRjQty').value),
+        siValue: nullIfEmpty(document.getElementById('fld_SiValue').value),
+        siCatg: categoryCombo.value,
+        siQuality: qualityCombo.value,
+        siComRt: nullIfEmpty(document.getElementById('fld_SiComRt').value),
+        siComDl: nullIfEmpty(document.getElementById('fld_SiComDl').value),
+        siBlist: document.getElementById('fld_SiBlist').checked,
+        siDelay: nullIfEmpty(document.getElementById('fld_SiDelay').value),
+        siType: typeCombo.value,
+        siPacketSize: nullIfEmpty(document.getElementById('fld_SiPacketSize').value),
+        siContractRate: nullIfEmpty(document.getElementById('fld_SiContractRate').value),
+        siPrefferedVendor: document.getElementById('fld_SiPrefferedVendor').checked
+    };
+    if (isEdit) {
+        var id = document.getElementById('editSupItemId').value;
+        $.ajax
+        ({ url: '/material/activity/supitem/Update?compositeKey=' + encodeURIComponent(id), method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) 
+            {
+                //console.log(response)
+                if (response.success) 
+                { 
+                    AlertBox(response.message, 'success');loadList();  
+                }
+                else
+                {
+                    AlertBox(response.message, 'error');
+                    loadList();
+                }                       
+                modal.hide(); loadList(); 
+            },
+            error: function (x) 
+            { 
+                AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); 
+            }
+            //success: function () { modal.hide(); setTimeout(function () { loadList(); }, 300); },
+            //error: function (x) { alert(x.responseJSON && x.responseJSON.error || 'Update failed.'); } });
+        });
+    } else {
+                clearValidation();
+                if (!$('#fld_SiSupp').val().trim()) {
+                    setError('fld_SiSupp', 'err_SiSupp', 'Supplier is required.');
+                    valid = false;
+                }
+                if (!$('#fld_SiItem').val().trim()) {
+                    setError('fld_SiItem', 'err_SiItem', 'Item is required.');
+                    valid = false;
+                }
+                if (!valid)
+                    return;
+        $.ajax
+        ({ url: '/MATERIAL/Activity/supitem/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) 
+            {
+                if (response.success) 
+                {
+                    AlertBox(response.message, 'success');loadList();
+                }
+                else
+                {
+                    AlertBox(response.message, 'error');
+                    loadList();
+                }
+                modal.hide(); loadList(); 
+            },
+            error: function (x) 
+            {
+                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); 
+            }
+            //success: function () { modal.hide(); setTimeout(function () { loadList(); }, 300); },
+            //error: function (x) { alert(x.responseJSON && x.responseJSON.error || 'Create failed.'); } });
+        });
+    }
+}
+
+function clearForm() {
+    document.querySelectorAll('#supItemModal input.form-control').forEach(function (i) { i.value = ''; });
+    document.querySelectorAll('#supItemModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+}
+function fillForm(row) {
+    document.getElementById('fld_SiRate').value = row.siRate ;
+    document.getElementById('fld_SiSpQty').value = row.siSpQty;
+    document.getElementById('fld_SiRjQty').value = row.siRjQty ;
+    document.getElementById('fld_SiValue').value = row.siValue ;
+    categoryCombo.value = row.siCatg;
+    qualityCombo.value = row.siQuality;
+    document.getElementById('fld_SiComRt').value = row.siComRt;
+    document.getElementById('fld_SiComDl').value = row.siComDl ;
+    document.getElementById('fld_SiBlist').checked = !!row.siBlist;
+    document.getElementById('fld_SiDelay').value = row.siDelay ;
+    typeCombo.value = row.siType;
+    document.getElementById('fld_SiPacketSize').value = row.siPacketSize;
+    document.getElementById('fld_SiContractRate').value = row.siContractRate;
+    document.getElementById('fld_SiPrefferedVendor').checked = !!row.siPrefferedVendor;
+}
+
+function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Supplier Item? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+    $.ajax({
+        url: '/material/activity/supitem/Delete?compositeKey=' + encodeURIComponent(id),
+        method: 'DELETE',
+        success: function (response) 
+        {
+            if (response.success) 
+            { 
+                AlertBox(response.message, 'success'); 
+            }
+            else 
+            {
+                AlertBox(response.message, 'error');
+            }
+            loadList();
+        },
+        error: function (x) 
+        {
+            Swal.fire
+            ({
+                title: 'Error!',
+                text: x.responseJSON?.error || 'Delete failed.',
+                icon: 'error'
+            });
+        }
+    });
+            });
+}
+
+function clearValidation() {
+
+    $('.is-invalid').removeClass('is-invalid');
+   $('#err_SiSupp').text('');
+   $('#err_SiItem').text('');
+}
+
+
+
+//=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/finance/master/SupItem/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/finance/master/SupItem/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+</script>
+}

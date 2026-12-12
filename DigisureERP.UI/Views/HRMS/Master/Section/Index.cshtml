@@ -1,0 +1,709 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Section";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Section</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_SECTION" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Section</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="sectionGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="sectionModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="sectionModalTitle">New Section</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editSectionId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/Section/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveSection()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+
+        // ======== Look up Department ============= Start
+        var departmentList = [];
+        $(document).ready(function ()
+        {
+            loadDepartments();
+        });
+        // ======== Look up Department ============= END
+        $("#fld_SDepartment option").each(function (i) {
+            console.log(i, "[" + $(this).val() + "]", $(this).text());
+        });
+
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_SECTION", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_SECTION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+         // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+                    if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${sCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+                    if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${sCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+            { field: 'sCode', headerText: 'Section Code', isPrimaryKey: true, width: 130 },
+            { field: 'sName', headerText: 'Section Name', width: 150 },
+            { field: 'sDepartment', headerText: 'Department', width: 150 },
+            { field: 'DepartmentName', headerText: 'Department Name', width: 250 },
+            { field: 'sManpower', headerText: 'Man Power', width: 150, textAlign: 'Right' },
+            { field: 'sFestivalNotAllowed', headerText: 'Festival Not Allowed', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+        );
+
+        var grid = new ej.grids.Grid({
+                    dataSource: [],
+                        columns: gridColumns,
+                        allowPaging: true,
+                        showColumnChooser: true,
+                        enablePersistence: true,
+                        allowSorting: true,
+                        allowFiltering: true,
+                        filterSettings: {
+                            type: 'Excel'
+                        },
+                                    //======== Excep & PDF Download ==============
+                                    toolbar: [
+                                        'Search',
+                                        'ColumnChooser',
+                                        {
+                                            text: 'Excel',
+                                            prefixIcon: 'e-excelexport',
+                                            id: 'Excel'
+                                        },
+                                        {
+                                            text: 'PDF',
+                                            prefixIcon: 'e-pdfexport',
+                                            id: 'PDF'
+                                        },
+                                        {
+                                            text: 'Refresh',
+                                            prefixIcon: 'e-refresh',
+                                            id: 'Refresh'
+                                        }
+                                    ],
+
+                                    toolbarClick: function (args) {
+
+                                        switch (args.item.id) {
+
+                                            case 'Excel':
+                                                ReportInExcel();
+                                                break;
+
+                                            case 'PDF':
+                                                ReportInPdf();
+                                                break;
+
+                                            case 'Refresh':
+                                                loadList();
+                                                break;
+                                        }
+                                    },
+                                    //======== Excep & PDF Download ==============
+
+                });
+                grid.appendTo('#sectionGrid');
+                grid.dataBound = function () {
+                    this.columns.forEach(col => {
+                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                        if (input) {
+                            input.placeholder = col.headerText;
+                        }
+                    });
+                };
+                setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/section/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+
+        // ======================= Start Validation ============================
+        
+        var SECTION_CODE_REGEX = /^[A-Za-z0-9-]+$/;
+        var SECTION_NAME_REGEX = /^[A-Za-z .,'()&/-]+$/;
+        var NUMBER_REGEX = /^\d+$/;
+        
+        function validateSectionForm()
+        {
+            clearValidation();
+        
+            var valid = true;
+        
+            var code = $('#fld_SCode').val().trim();
+            var name = $('#fld_SName').val().trim();
+            var department = $('#fld_SDepartment').val().trim();
+            var manpower = $('#fld_SManpower').val().trim();
+        ``
+            // Section Code
+            if (!isEdit)
+            {
+                if (!code)
+                {
+                    setError('fld_SCode', 'err_sectionCode', 'Section Code is required.');
+                    valid = false;
+                }
+                else if (code.length > 6)
+                {
+                    setError('fld_SCode', 'err_sectionCode', 'Section Code cannot exceed 6 characters.');
+                    valid = false;
+                }
+                else if (!SECTION_CODE_REGEX.test(code))
+                {
+                    setError('fld_SCode', 'err_sectionCode', 'Only letters, numbers and hyphen are allowed.');
+                    valid = false;
+                }
+            }
+        
+            // Section Name
+            if (!name)
+            {
+                setError('fld_SName', 'err_sectionName', 'Section Name is required.');
+                valid = false;
+            }
+            else if (name.length > 150)
+            {
+                setError('fld_SName', 'err_sectionName', 'Section Name cannot exceed 150 characters.');
+                valid = false;
+            }
+            else if (!SECTION_NAME_REGEX.test(name))
+            {
+                setError('fld_SName', 'err_sectionName', 'Only letters, numbers, spaces and . , ( ) & / - are allowed.');
+                valid = false;
+            }
+        
+            // Department
+            if (!department)
+            {
+                setError('fld_SDepartment', 'err_departmentName', 'Department is required.');
+                valid = false;
+            }
+            else if (department.length > 6)
+            {
+                setError('fld_SDepartment', 'err_departmentName', 'Department cannot exceed 6 characters.');
+                valid = false;
+            }
+        
+            // Man Power
+             if (!NUMBER_REGEX.test(manpower))
+            {
+                setError('fld_SManpower', 'err_manpower', 'Only numbers are allowed.');
+                valid = false;
+            }
+            else if (Number(manpower) > 99999)
+            {
+                setError('fld_SManpower', 'err_manpower', 'Man Power cannot exceed 2147483647.');
+                valid = false;
+            }
+        
+            return valid;
+        }
+        
+        // ======================= End Validation ============================
+
+        //=============== Clear individual field error when the value becomes valid =========================== Start
+        function validateSingleField(fieldId) {
+
+            var value = $('#' + fieldId).val();
+        
+            if (typeof value === 'string') {
+                value = value.trim();
+            }
+        
+            switch (fieldId) {
+                case 'fld_SCode':
+                    if (isEdit) return;
+        
+                    if (!value) {
+                        setError('fld_SCode', 'err_sectionCode',
+                            'Section Code is required.');
+                    }
+                    else if (value.length > 6) {
+                        setError('fld_SCode', 'err_sectionCode',
+                            'Section Code cannot exceed 6 characters.');
+                    }
+                    else if (!SECTION_CODE_REGEX.test(value)) {
+                        setError('fld_SCode', 'err_sectionCode',
+                            'Only letters, numbers and hyphen are allowed.');
+                    }
+                    else {
+                        clearSingleFieldError(fieldId, 'err_sectionCode');
+                    }
+                    break;
+        
+                case 'fld_SName':
+                    if (!value) {
+                        setError('fld_SName', 'err_sectionName',
+                            'Section Name is required.');
+                    }
+                    else if (value.length > 150) {
+                        setError('fld_SName', 'err_sectionName',
+                            'Section Name cannot exceed 150 characters.');
+                    }
+                    else if (!SECTION_NAME_REGEX.test(value)) {
+                        setError('fld_SName', 'err_sectionName',
+                            'Invalid characters in Section Name.');
+                    }
+                    else {
+                        clearSingleFieldError(fieldId, 'err_sectionName');
+                    }
+                    break;
+        
+                case 'fld_SDepartment':
+                    if (!value) {
+                        setError('fld_SDepartment', 'err_departmentName',
+                            'Department is required.');
+                    }
+                    else if (value.length > 6) {
+                        setError('fld_SDepartment', 'err_departmentName',
+                            'Department cannot exceed 6 characters.');
+                    }
+                    else {
+                        clearSingleFieldError(fieldId, 'err_departmentName');
+                    }
+                    break;
+        
+                case 'fld_SManpower':
+                    if (!value) {
+                        setError('fld_SManpower', 'err_manpower',
+                            'Man Power is required.');
+                    }
+                    else if (!NUMBER_REGEX.test(value)) {
+                        setError('fld_SManpower', 'err_manpower',
+                            'Only whole numbers are allowed.');
+                    }
+                    else if (Number(value) > 99999) {
+                        setError('fld_SManpower', 'err_manpower',
+                            'Man Power cannot exceed 99999.');
+                    }
+                    else {
+                        clearSingleFieldError(fieldId, 'err_manpower');
+                    }
+                    break;
+            }
+        }
+        
+        function clearSingleFieldError(fieldId, errorId) {
+            $('#' + fieldId).removeClass('is-invalid');
+            $('#' + errorId).text('');
+        }
+            
+            validateFieldOnInput('fld_SCode');
+            validateFieldOnInput('fld_SName');
+            validateFieldOnInput('fld_SDepartment');
+            validateFieldOnInput('fld_SManpower');
+
+            
+        //=============== Clear individual field error when the value becomes valid =========================== End
+
+        // ======== Look up Department ============= Start
+        function loadDepartments(callback)
+        {
+
+            $.ajax({
+                url: '/hrms/master/department/GetLookup',
+                type: 'GET',
+
+                success: function (data) {
+
+                    console.log(data);
+
+                    departmentList = data;
+
+                    var ddl = $('#fld_SDepartment');
+
+                    ddl.empty();
+
+                    ddl.append('<option value="">-- Select Department --</option>');
+
+                    $.each(departmentList, function (_, item) {
+
+                        console.log(item.id, item.name);
+
+                        ddl.append(
+                            `<option value="${item.id}">${item.name}</option>`
+                        );
+
+                    });
+                    if (callback)
+                    {
+                        callback();
+                    }
+
+                    console.log(ddl.html());
+                },
+
+                error: function (xhr)
+                {
+                    console.log(xhr);
+                    alert("Unable to load departments.");
+                }
+            });
+        }
+        // ======== Look up Department ============= END
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('fld_SCode').disabled = false;
+            document.getElementById('fld_SCode').value = '';
+
+            document.getElementById('editSectionId').value = '';
+            document.getElementById('sectionModalTitle').textContent = 'New Section';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#sectionModal [data-pk-field]').forEach(function (el) {
+                 const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('sectionModal'));
+            modal.show();
+        }
+
+
+       async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('sectionModalTitle').textContent = 'Edit Section';
+
+                const response = await fetch('/hrms/master/section/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get section details.');
+                }
+
+                const section = await response.json();
+
+                // Store primary key
+                document.getElementById('editSectionId').value = section.sCode;
+
+                // Populate form from API response
+                fillForm(section);
+
+                document.querySelectorAll('#sectionModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('sectionModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading section:', error);
+
+                alert(error.message || 'Unable to load section details.');
+            }
+        }
+
+
+        function saveSection() 
+        {
+           if (!validateSectionForm())
+               return;
+
+            var dto = 
+            {
+                sCode: document.getElementById('fld_SCode').value,
+                sName: document.getElementById('fld_SName').value,
+                //sDepartment: document.getElementById('fld_SDepartment').value,
+                sDepartment: $("#fld_SDepartment").val() || null,
+
+                sManpower: parseFloat(document.getElementById('fld_SManpower').value) || 0,
+                sFestivalNotAllowed: document.getElementById('fld_SFestivalNotAllowed').checked
+            };
+
+            if (isEdit) 
+            {
+                var id = document.getElementById('editSectionId').value;
+                    $.ajax({
+                        url: '/hrms/master/section/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            } 
+            else 
+            {
+                     $.ajax({
+                            url: '/hrms/master/section/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#sectionModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#sectionModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            document.querySelectorAll('#sectionModal select.form-select').forEach(function (i) { i.value = ''; });
+        }
+        function fillForm(row) {
+            console.log("Row =", "[" + row.sDepartment + "]");
+            console.log("Department:", row.sDepartment);
+            console.log($("#fld_SDepartment option").length);
+
+            document.getElementById('fld_SCode').value = row.sCode ?? '';
+            document.getElementById('fld_SName').value = row.sName ?? '';
+            // setTimeout(function ()
+            // {
+            //     $("#fld_SDepartment").val(row.sDepartment);
+            //     console.log("Selected:", $("#fld_SDepartment").val());
+            // }, 500);
+            $("#fld_SDepartment").val(row.sDepartment);
+            document.getElementById('fld_SManpower').value = row.sManpower ?? '';
+            document.getElementById('fld_SFestivalNotAllowed').checked = !!row.sFestivalNotAllowed;
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Section? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/section/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Section',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Section deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Section.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/section/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/section/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+      function clearValidation()
+      {
+          $('.is-invalid').removeClass('is-invalid');
+      
+          $('#err_sectionCode').text('');
+          $('#err_sectionName').text('');
+          $('#err_departmentName').text('');
+          $('#err_manpower').text('');
+      }
+    </script>
+}

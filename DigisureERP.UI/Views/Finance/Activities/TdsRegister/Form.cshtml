@@ -1,0 +1,168 @@
+<div class="row gx-3">
+    <div class="col-md-4 mb-2">
+        <label class="form-label">Date <span class="text-danger">*</span></label>
+        <input id="fld_TrDate" class="form-control form-control-sm" type="date" data-pk-field="true" />
+    </div>
+    <div class="col-md-4 mb-2">
+        <label class="form-label">Serial No. <span class="text-danger">*</span></label>
+        <input id="fld_TrSrNo" class="form-control form-control-sm" type="number" data-pk-field="true" />
+    </div>
+    <div class="col-md-4 mb-2">
+        <label class="form-label">Truck No.</label>
+        <input id="fld_TrTruck" class="form-control form-control-sm" type="text" maxlength="15" />
+    </div>
+</div>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Party &amp; TDS</legend>
+    <div class="row gx-3">
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Party <span class="text-danger">*</span></label>
+            <input id="fld_TrParty" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">GR No.</label>
+            <input id="fld_TrGrNo" class="form-control form-control-sm" type="text" maxlength="15" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">TDS A/c <span class="text-danger">*</span></label>
+            <input id="fld_TrTdsCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">TDS Amt.</label>
+            <input id="fld_TrTdsAmount" class="form-control form-control-sm" type="number" step="0.01" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Debit A/c</label>
+            <input id="fld_TrAccount" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Bill Amt.</label>
+            <input id="fld_TrBillAmount" class="form-control form-control-sm" type="number" step="0.01" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Voucher &amp; Chalan</legend>
+    <div class="row gx-3">
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Vch. Type</label>
+            <input id="fld_TrVdType" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">V DP</label>
+            <input id="fld_TrVdDataperiod" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Vch. No.</label>
+            <input id="fld_TrVdNumber" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Serial No.</label>
+            <input id="fld_TrVdSrNo" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">ChalanNo.</label>
+            <input id="fld_TrChalanNo" class="form-control form-control-sm" type="text" maxlength="15" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">ChalanDt.</label>
+            <input id="fld_TrChalanDate" class="form-control form-control-sm" type="date" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Cost Centre</legend>
+    <div class="row gx-3">
+        <div class="col-md-6 mb-2">
+            <label class="form-label">CC Detail</label>
+            <input id="fld_TrDebitCcDetail" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">CC Code</label>
+            <input id="fld_TrDebitCcCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Payment &amp; Return</legend>
+    <div class="row gx-3">
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Pay Date</label>
+            <input id="fld_TrPaymentDate" class="form-control form-control-sm" type="date" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Quarter</label>
+            <input id="fld_TrQuarter" class="form-control form-control-sm" type="text" maxlength="5" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Certificate</label>
+            <input id="fld_TrCertificateNo" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Aknowledgement no.</label>
+            <input id="fld_TrAckno" class="form-control form-control-sm" type="text" maxlength="20" />
+        </div>
+        <div class="col-md-2 mb-2">
+            <label class="form-label d-block">Deposited</label>
+            <div class="form-check mt-1">
+                <input id="fld_TrDeposited" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+        <div class="col-md-2 mb-2">
+            <label class="form-label d-block">(Return)</label>
+            <div class="form-check mt-1">
+                <input id="fld_TrReturnPrint" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+        <div class="col-md-2 mb-2">
+            <label class="form-label d-block">Print (F16)</label>
+            <div class="form-check mt-1">
+                <input id="fld_TrForm16Print" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Challan Voucher</legend>
+    <div class="row gx-3">
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Vch. Type</label>
+            <input id="fld_TrChalanVType" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Vch DP</label>
+            <input id="fld_TrChalanVDataperiod" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Number</label>
+            <input id="fld_TrChalanVNumber" class="form-control form-control-sm" type="number" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Return Voucher</legend>
+    <div class="row gx-3">
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Type</label>
+            <input id="fld_TrReturnVdType" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Vch DP</label>
+            <input id="fld_TrReturnVdDataperiod" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">No.</label>
+            <input id="fld_TrReturnVdNumber" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Serial No.</label>
+            <input id="fld_TrReturnVdSrNo" class="form-control form-control-sm" type="number" />
+        </div>
+    </div>
+</fieldset>

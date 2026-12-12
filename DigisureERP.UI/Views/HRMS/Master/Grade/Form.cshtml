@@ -1,0 +1,105 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 26 Jun 2026
+//============================================================================
+Create / Edit field inputs for Grade — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+    <!-- Row 1 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Grade Code <span class="text-danger">*</span>
+        </label>
+        <input id="fld_GCode"
+               class="form-control"
+               type="text"
+               data-pk-field="true" />
+        <div id="err_gradeCode" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Initial
+        </label>
+        <input id="fld_GInitial"
+               class="form-control"
+               type="number" />
+       <div id="err_gInitial" class="invalid-feedback"></div>
+    </div>
+
+    <!-- Row 2 - Full width -->
+    <div class="col-md-12 mb-3">
+        <label class="form-label">
+            Grade Name <span class="text-danger">*</span>
+        </label>
+        <input id="fld_GName"
+               class="form-control"
+               type="text" />
+        <div id="err_gradeName" class="invalid-feedback"></div>
+    </div>
+
+    <!-- Row 3 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            First Increment
+        </label>
+        <input id="fld_G1incr"
+               class="form-control"
+               type="number" />
+      <div id="err_g1incr" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            First Salary
+        </label>
+        <input id="fld_G1sal"
+               class="form-control"
+               type="number" />
+     <div id="err_g1sal" class="invalid-feedback"></div>
+    </div>
+
+    <!-- Row 4 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Second Increment
+        </label>
+        <input id="fld_G2incr"
+               class="form-control"
+               type="number" />
+        <div id="err_g2incr" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Second Salary
+        </label>
+        <input id="fld_G2sal"
+               class="form-control"
+               type="number" />
+        <div id="err_g2sal" class="invalid-feedback"></div>
+    </div>
+
+
+    <!-- Row 5 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Third Increment
+        </label>
+        <input id="fld_G3incr"
+               class="form-control"
+               type="number" />
+        <div id="err_g3incr" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Third Salary
+        </label>
+        <input id="fld_G3sal"
+               class="form-control"
+               type="number" />
+        <div id="err_g3sal" class="invalid-feedback"></div>
+    </div>
+</div>

@@ -1,0 +1,448 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "budget Entry";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>budget Entry</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_BUDGET_ENTRY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Budget</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="budgetGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="budgetModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="budgetModalTitle">New Budget</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBudgetId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/MATERIAL/Activity/Budget/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBudget()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+        var flagData = [
+            { Id: 0, Name: "Prev. Season" },
+            { Id: 1, Name: "Prev. Off Season" },
+            { Id: 2, Name: "Seasonal" },
+            { Id: 3, Name: "Off Seasonal" },
+            { Id: 4, Name: "Non Sugar" },
+
+        ];
+        var itemTypeCombo = createLookupCombo("#fld_BSeason", flagData, "season",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+        var costCentreData = [];
+        var costCentreCombo = createLookupCombo("#fld_BCcentre", "/MasterialCostSetupSetup/CCentre/GetAll", "Cost Centre",
+            {
+                textField: "costCentreName",
+                valueField: "costCentreCode",
+                concatFields: true,
+                callback: function (list) {
+                    costCentreData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var budgetHeadData = [];
+        var budgetHeadCombo = createLookupCombo("#fld_BHead", "/Material/Master/BudgetHead/GetAll", "Budget Head",
+            {
+                textField: "budgetHeadName",
+                valueField: "budgetHeadCode",
+                concatFields: true,
+                callback: function (list) {
+                    budgetHeadData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_BUDGET_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_BUDGET_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+var gridColumns = [];
+
+
+(function () {
+    var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${ bDataperiod } ~~${ bCcentre } ~~${ bHead } ~~${ bSeason }&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${bDataperiod}~~${bCcentre}~~${bHead}~~${bSeason}&quot;)"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+
+gridColumns.push
+(
+            { field: 'bDataperiod', headerText: 'b_dataperiod', isPrimaryKey: true, width: 130 },
+            { field: 'bGrant', headerText: 'b_grant', width: 150, textAlign: 'Right' },
+            { field: 'baGrant', headerText: 'b_a_grant', width: 150, textAlign: 'Right' },
+            { field: 'bOpExpInd', headerText: 'b_op_exp_ind', width: 150, textAlign: 'Right' },
+            { field: 'bOpExpPo', headerText: 'b_op_exp_po', width: 150, textAlign: 'Right' },
+            { field: 'bOpExpGi', headerText: 'b_op_exp_gi', width: 150, textAlign: 'Right' },
+            { field: 'bOpExpIss', headerText: 'b_op_exp_iss', width: 150, textAlign: 'Right' },
+            { field: 'bExpInd', headerText: 'b_exp_ind', width: 150, textAlign: 'Right' },
+            { field: 'bExpPo', headerText: 'b_exp_po', width: 150, textAlign: 'Right' },
+            { field: 'bExpGi', headerText: 'b_exp_gi', width: 150, textAlign: 'Right' },
+            { field: 'bExpIss', headerText: 'b_exp_iss', width: 150, textAlign: 'Right' },
+            { field: 'bApprover', headerText: 'b_approver', width: 150 },
+            // { field: 'bqGrant', headerText: 'b_q_grant', width: 150 },
+            // { field: 'baqGrant', headerText: 'b_a_q_grant', width: 150 },
+            // { field: 'bOpExpQInd', headerText: 'b_op_exp_q_ind', width: 150 },
+            // { field: 'bOpExpQPo', headerText: 'b_op_exp_q_po', width: 150 },
+            // { field: 'bOpExpQGi', headerText: 'b_op_exp_q_gi', width: 150 },
+            // { field: 'bOpExpQIss', headerText: 'b_op_exp_q_iss', width: 150 },
+);
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+        toolbar: 
+        [
+            'Search',
+            {
+                text: 'Excel',
+                prefixIcon: 'e-excelexport',
+                id: 'Excel'
+            },
+            {
+                text: 'PDF',
+                prefixIcon: 'e-pdfexport',
+                id: 'PDF'
+            },
+            {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }
+        ],
+        toolbarClick: function (args) 
+        {
+            switch (args.item.id) 
+            {
+                case 'Excel':
+                    ReportInExcel();
+                    break;
+
+                case 'PDF':
+                    ReportInPdf();
+                    break;
+
+                case 'Refresh':
+                    loadList();
+                    break;
+            }
+        },
+        //======== Excep & PDF Download ==============
+    }
+);
+grid.appendTo('#budgetGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    grid.showSpinner();
+    $.ajax
+    ({
+        url: '/MATERIAL/Activity/budget/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) 
+        {
+            grid.dataSource = r.result || [];
+                        console.table(r.result)
+            grid.refresh();
+        }, 
+        complete: function () 
+        {
+            grid.hideSpinner();
+        }
+    });
+}
+
+function openCreate() {
+    clearValidation();
+    isEdit = false;
+    document.getElementById('editBudgetId').value = '';
+    document.getElementById('budgetModalTitle').textContent = 'New Budget';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#budgetModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('budgetModal'));
+    modal.show();
+}
+
+     async function openEdit(id) {
+         clearValidation();
+         isEdit = true;
+         try {
+             document.getElementById(
+                 'budgetModalTitle'
+             ).textContent = 'Edit Budget';
+     
+     
+             const response = await fetch('/Material/activity/budget/GetById?compositeKey='+ encodeURIComponent(id),
+                 {
+                     method: 'GET',
+                     headers: {
+                         'Accept': 'application/json'
+                     }
+                 }
+             );
+     
+     
+             if (!response.ok) { const error = await response.json().catch(() => null);
+                  throw new Error(error?.error || 'Failed to get Budget details.'
+                 );}
+     
+     
+             const budget = await response.json();
+     
+             // Store complete composite key
+             document.getElementById('editBudgetId').value = id;
+     
+             // Fill form
+             fillForm(budget);
+     
+     
+             // Hide Composite Primary Key fields
+             document
+                 .querySelectorAll(
+                     '#budgetModal [data-pk-field]'
+                 )
+                 .forEach(function (el) {
+     
+                     const col = el.closest('.col-md-6');
+     
+                     if (col) {
+                         col.style.display = 'none';
+                     }
+     
+                 });
+     
+     
+             modal = bootstrap.Modal.getOrCreateInstance(
+                 document.getElementById(
+                     'budgetModal'
+                 )
+             );
+     
+     
+             modal.show();
+     
+         }
+         catch (error) {
+     
+             console.error(
+                 'Error loading Budget:',
+                 error
+             );
+     
+             AlertBox(
+                 error.message 
+                 || 'Unable to load Budget details.',
+                 'error'
+             );
+     
+         }
+     }
+
+
+function saveBudget() {
+    var dto = {
+        bCcentre: document.getElementById('fld_BCcentre').value,
+        bHead: parseFloat(document.getElementById('fld_BHead').value) || 0,
+        bSeason: parseFloat(document.getElementById('fld_BSeason').value) || 0,
+        bGrant: parseFloat(document.getElementById('fld_BGrant').value) || 0,
+        bAGrant: parseFloat(document.getElementById('fld_BAGrant').value) || 0,
+        bOpExpInd: parseFloat(document.getElementById('fld_BOpExpInd').value) || 0,
+        bOpExpPo: parseFloat(document.getElementById('fld_BOpExpPo').value) || 0,
+        bOpExpGi: parseFloat(document.getElementById('fld_BOpExpGi').value) || 0,
+        bOpExpIss: parseFloat(document.getElementById('fld_BOpExpIss').value) || 0,
+        bExpInd: parseFloat(document.getElementById('fld_BExpInd').value) || 0,
+        bExpPo: parseFloat(document.getElementById('fld_BExpPo').value) || 0,
+        bExpGi: parseFloat(document.getElementById('fld_BExpGi').value) || 0,
+        bExpIss: parseFloat(document.getElementById('fld_BExpIss').value) || 0,
+        bApprover: document.getElementById('fld_BApprover').value,
+        // bQGrant: document.getElementById('fld_BQGrant').value,
+        // bAQGrant: document.getElementById('fld_BAQGrant').value,
+        // bOpExpQInd: document.getElementById('fld_BOpExpQInd').value,
+        // bOpExpQPo: document.getElementById('fld_BOpExpQPo').value,
+        // bOpExpQGi: document.getElementById('fld_BOpExpQGi').value,
+        // bOpExpQIss: document.getElementById('fld_BOpExpQIss').value
+    };
+    if (isEdit) {
+        var id = document.getElementById('editBudgetId').value;
+        $.ajax
+        ({ url: '/material/activity/budget/Update?compositeKey=' + encodeURIComponent(id), method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) 
+            {
+                //console.log(response)
+                if (response.success) 
+                { 
+                    AlertBox(response.message, 'success');loadList();  
+                }
+                else
+                {
+                    AlertBox(response.message, 'error');
+                    loadList();
+                }                       
+                modal.hide(); loadList(); 
+            },
+            error: function (x) 
+            { 
+                AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); 
+            }
+            //success: function () { modal.hide(); setTimeout(function () { loadList(); }, 300); },
+            //error: function (x) { alert(x.responseJSON && x.responseJSON.error || 'Update failed.'); } });
+        });
+    } else {
+        $.ajax
+        ({ url: '/MATERIAL/Activity/budget/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) 
+            {
+                if (response.success) 
+                {
+                    AlertBox(response.message, 'success');loadList();
+                }
+                else
+                {
+                    AlertBox(response.message, 'error');
+                    loadList();
+                }
+                modal.hide(); loadList(); 
+            },
+            error: function (x) 
+            {
+                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); 
+            }
+            //success: function () { modal.hide(); setTimeout(function () { loadList(); }, 300); },
+            //error: function (x) { alert(x.responseJSON && x.responseJSON.error || 'Create failed.'); } });
+        });
+    }
+}
+
+function clearForm() {
+    document.querySelectorAll('#budgetModal input.form-control').forEach(function (i) { i.value = ''; });
+    document.querySelectorAll('#budgetModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+}
+function fillForm(row) {
+    document.getElementById('fld_BGrant').value = row.bGrant ?? '';
+    document.getElementById('fld_BAGrant').value = row.baGrant ?? '';
+    document.getElementById('fld_BOpExpInd').value = row.bOpExpInd ?? '';
+    document.getElementById('fld_BOpExpPo').value = row.bOpExpPo ?? '';
+    document.getElementById('fld_BOpExpGi').value = row.bOpExpGi ?? '';
+    document.getElementById('fld_BOpExpIss').value = row.bOpExpIss ?? '';
+    document.getElementById('fld_BExpInd').value = row.bExpInd ?? '';
+    document.getElementById('fld_BExpPo').value = row.bExpPo ?? '';
+    document.getElementById('fld_BExpGi').value = row.bExpGi ?? '';
+    document.getElementById('fld_BExpIss').value = row.bExpIss ?? '';
+    document.getElementById('fld_BApprover').value = row.bApprover ?? '';
+    // document.getElementById('fld_BQGrant').value = row.bQGrant ?? '';
+    // document.getElementById('fld_BAQGrant').value = row.bAQGrant ?? '';
+    // document.getElementById('fld_BOpExpQInd').value = row.bOpExpQInd ?? '';
+    // document.getElementById('fld_BOpExpQPo').value = row.bOpExpQPo ?? '';
+    // document.getElementById('fld_BOpExpQGi').value = row.bOpExpQGi ?? '';
+    // document.getElementById('fld_BOpExpQIss').value = row.bOpExpQIss ?? '';
+}
+
+function deleteRecord(id) {
+    if (!confirm('Delete this Budget? This cannot be undone.')) return;
+    $.ajax({
+        url: '/material/activity/budget/Delete?compositeKey=' + encodeURIComponent(id),
+        method: 'DELETE',
+        success: function (response) 
+        {
+            if (response.success) 
+            { 
+                AlertBox(response.message, 'success'); 
+            }
+            else 
+            {
+                AlertBox(response.message, 'error');
+            }
+            loadList();
+        },
+        error: function (x) 
+        {
+            Swal.fire
+            ({
+                title: 'Error!',
+                text: x.responseJSON?.error || 'Delete failed.',
+                icon: 'error'
+            });
+        }
+    });
+}
+
+
+
+//=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/finance/master/Budget/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/finance/master/Budget/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+
+        function clearValidation() {
+
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_BCcentre').text('');
+            $('#err_BHead').text('');
+            $('#err_BSeason').text('');
+        }
+</script>
+}

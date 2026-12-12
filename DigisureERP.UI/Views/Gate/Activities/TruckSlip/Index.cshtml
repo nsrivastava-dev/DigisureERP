@@ -1,0 +1,1442 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+
+@{
+    ViewData["Title"] = "Truck Slip";
+}
+
+<div class="view-header">
+
+    <h4>
+        <i class="bi bi-truck me-2 text-primary"></i>
+        Truck Slip
+    </h4>
+
+    <button class="btn btn-primary"
+            asp-permission="MANAGE_GATE_TRUCKSLIP"
+            asp-permission-op="Add"
+            onclick="openCreate()">
+
+        <i class="bi bi-plus-lg me-1"></i>
+        New Truck Slip
+
+    </button>
+
+</div>
+
+
+<div class="card">
+
+    <div class="card-body p-0">
+
+        <div id="truckSlipGrid"></div>
+
+    </div>
+
+</div>
+
+
+<!-- ============================================================
+     TRUCK SLIP MODAL
+============================================================ -->
+
+<div class="modal fade"
+     id="truckSlipModal"
+     tabindex="-1"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <h6 class="modal-title"
+                    id="truckSlipModalTitle">
+
+                    New Truck Slip
+
+                </h6>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal">
+                </button>
+
+            </div>
+
+
+            <div class="modal-body">
+
+                <input type="hidden"
+                       id="editTruckSlipId" />
+
+                @await Html.PartialAsync(
+                    "~/Views/Gate/Activities/TruckSlip/Form.cshtml"
+                )
+
+            </div>
+
+
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-primary"
+                        onclick="saveTruckSlip()">
+
+                    Save
+
+                </button>
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-bs-dismiss="modal">
+
+                    Cancel
+
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+@section Scripts {
+
+    <script>
+
+        // ============================================================
+        // GLOBAL VARIABLES
+        // ============================================================
+
+        var modal = null;
+
+        var isEdit = false;
+
+
+        // ============================================================
+        // PERMISSION
+        // ============================================================
+
+        var canEditPerm = @(
+            Perms.Has(
+                    "MANAGE_GATE_TRUCKSLIP",
+                    DigisureERP.Application.DTOs.PermissionAction.Edit
+            ) ? "true" : "false"
+        );
+
+        var canDeletePerm = @(
+            Perms.Has(
+                    "MANAGE_GATE_TRUCKSLIP",
+                    DigisureERP.Application.DTOs.PermissionAction.Delete
+            ) ? "true" : "false"
+        );
+
+
+        // ============================================================
+        // GRID COLUMNS
+        // ============================================================
+
+        var gridColumns = [];
+
+
+        // ============================================================
+        // ACTION COLUMN
+        // ============================================================
+
+        (function () {
+
+            var tmpl = '';
+
+
+            // --------------------------------------------------------
+            // EDIT
+            // --------------------------------------------------------
+
+            if (canEditPerm) {
+
+                tmpl +=
+                    '<button ' +
+                    'class="btn btn-sm btn-outline-primary me-1" ' +
+                    'title="Edit" ' +
+                    'onclick="openEdit(&quot;${slipNumber}&quot;)">' +
+
+                    '<i class="bi bi-pencil"></i>' +
+
+                    '</button>';
+
+            }
+
+
+            // --------------------------------------------------------
+            // DELETE
+            // --------------------------------------------------------
+
+            if (canDeletePerm) {
+
+                tmpl +=
+                    '<button ' +
+                    'class="btn btn-sm btn-outline-danger" ' +
+                    'title="Delete" ' +
+                    'onclick="deleteRecord(&quot;${slipNumber}&quot;)">' +
+
+                    '<i class="bi bi-trash"></i>' +
+
+                    '</button>';
+
+            }
+
+
+            if (tmpl) {
+
+                gridColumns.push({
+
+                    headerText: 'Actions',
+
+                    width: 120,
+
+                    textAlign: 'Center',
+
+                    template: tmpl
+
+                });
+
+            }
+
+        })();
+
+
+        // ============================================================
+        // GRID DATA COLUMNS
+        // ============================================================
+
+        gridColumns.push(
+
+            {
+                field: 'slipNumber',
+                headerText: 'Slip Number',
+                isPrimaryKey: true,
+                width: 130
+            },
+
+
+            {
+                field: 'slipDate',
+                headerText: 'Slip Date',
+                width: 170,
+                type: 'dateTime',
+                format: 'dd-MM-yyyy HH:mm'
+            },
+
+
+            {
+                field: 'vehicle',
+                headerText: 'Vehicle',
+                width: 140
+            },
+
+
+            {
+                field: 'driver',
+                headerText: 'Driver',
+                width: 180
+            },
+
+
+            {
+                field: 'saleCode',
+                headerText: 'Sale Code',
+                width: 110
+            },
+
+
+            {
+                field: 'returnDate',
+                headerText: 'Return Date',
+                width: 170,
+                type: 'dateTime',
+                format: 'dd-MM-yyyy HH:mm'
+            },
+
+
+            {
+                field: 'userCode',
+                headerText: 'User Code',
+                width: 120
+            },
+
+
+            {
+                field: 'driverLicenseNo',
+                headerText: 'Driver License No',
+                width: 180
+            },
+
+
+            {
+                field: 'grossWeight',
+                headerText: 'Gross Weight',
+                width: 130,
+                format: 'N2'
+            },
+
+
+            {
+                field: 'tareWeight',
+                headerText: 'Tare Weight',
+                width: 130,
+                format: 'N2'
+            },
+
+
+            {
+                field: 'grossDate',
+                headerText: 'Gross Date',
+                width: 170,
+                type: 'dateTime',
+                format: 'dd-MM-yyyy HH:mm'
+            },
+
+
+            {
+                field: 'tareDate',
+                headerText: 'Tare Date',
+                width: 170,
+                type: 'dateTime',
+                format: 'dd-MM-yyyy HH:mm'
+            },
+
+
+            {
+                field: 'dataPeriod',
+                headerText: 'Data Period',
+                width: 120
+            }
+
+        );
+
+
+        // ============================================================
+        // GRID
+        // ============================================================
+
+        var grid = new ej.grids.Grid({
+
+            dataSource: [],
+
+            columns: gridColumns,
+
+            allowPaging: true,
+
+            allowSorting: true,
+
+            allowFiltering: true,
+
+
+            filterSettings: {
+
+                type: 'Excel'
+
+            },
+
+
+            toolbar: [
+
+                'Search',
+
+                {
+                    text: 'Excel',
+                    prefixIcon: 'e-excelexport',
+                    id: 'Excel'
+                },
+
+                {
+                    text: 'PDF',
+                    prefixIcon: 'e-pdfexport',
+                    id: 'PDF'
+                },
+
+                {
+                    text: 'Refresh',
+                    prefixIcon: 'e-refresh',
+                    id: 'Refresh'
+                }
+
+            ],
+
+
+            toolbarClick: function (args) {
+
+                switch (args.item.id) {
+
+                    case 'Excel':
+
+                        ReportInExcel();
+
+                        break;
+
+
+                    case 'PDF':
+
+                        ReportInPdf();
+
+                        break;
+
+
+                    case 'Refresh':
+
+                        loadList();
+
+                        break;
+
+                }
+
+            }
+
+        });
+
+
+        grid.appendTo('#truckSlipGrid');
+
+
+        // ============================================================
+        // GRID DATA BOUND
+        // ============================================================
+
+        grid.dataBound = function () {
+
+            this.columns.forEach(function (col) {
+
+                var input = document.getElementById(
+
+                    this.element.id +
+                    col.uid +
+                    "_filterBarcell"
+
+                );
+
+
+                if (input) {
+
+                    input.placeholder =
+                        col.headerText;
+
+                }
+
+            }, this);
+
+        };
+
+
+        // ============================================================
+        // INITIAL LOAD
+        // ============================================================
+
+        setTimeout(function () {
+
+            loadList();
+
+        }, 300);
+
+
+        // ============================================================
+        // LOAD LIST
+        // ============================================================
+
+        function loadList() {
+
+            grid.showSpinner();
+
+
+            $.ajax({
+
+                url:
+                    '/Gate/Activities/TruckSlip/GetAll?_=' +
+                    new Date().getTime(),
+
+                type: 'GET',
+
+                cache: false,
+
+
+                success: function (r) {
+
+                    grid.dataSource =
+                        r.result || [];
+
+                    grid.refresh();
+
+                },
+
+
+                error: function (x) {
+
+                    console.error(
+                        'GetAll Error:',
+                        x
+                    );
+
+
+                    AlertBox(
+
+                        x.responseJSON?.error ||
+                        x.responseJSON?.message ||
+                        'Unable to load truck slips.',
+
+                        'error'
+
+                    );
+
+                },
+
+
+                complete: function () {
+
+                    grid.hideSpinner();
+
+                }
+
+            });
+
+        }
+
+
+        // ============================================================
+        // CREATE
+        // ============================================================
+
+        function openCreate() {
+
+            isEdit = false;
+
+
+            document.getElementById(
+                'editTruckSlipId'
+            ).value = '';
+
+
+            document.getElementById(
+                'truckSlipModalTitle'
+            ).textContent =
+                'New Truck Slip';
+
+
+            clearForm();
+
+
+            // --------------------------------------------------------
+            // Show Slip Number
+            // --------------------------------------------------------
+
+            document
+                .querySelectorAll(
+                    '#truckSlipModal [data-pk-field]'
+                )
+                .forEach(function (el) {
+
+                    var parent =
+                        el.closest('.col-md-6');
+
+
+                    if (parent) {
+
+                        parent.style.display = '';
+
+                    }
+
+
+                    el.readOnly = false;
+
+                });
+
+
+            modal =
+                bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById(
+                        'truckSlipModal'
+                    )
+                );
+
+
+            modal.show();
+
+        }
+
+
+        // ============================================================
+        // EDIT
+        // ============================================================
+
+        function openEdit(id) {
+
+            isEdit = true;
+
+
+            console.log(
+                'Edit Truck Slip Number:',
+                id
+            );
+
+
+            var row =
+                grid.dataSource.find(function (r) {
+
+                    return String(
+                        r.slipNumber
+                    ) === String(id);
+
+                });
+
+
+            if (!row) {
+
+                console.error(
+                    'Truck Slip record not found:',
+                    id
+                );
+
+
+                AlertBox(
+                    'Truck Slip record not found.',
+                    'error'
+                );
+
+
+                return;
+
+            }
+
+
+            console.log(
+                'Selected Truck Slip:',
+                row
+            );
+
+
+            document.getElementById(
+                'editTruckSlipId'
+            ).value =
+                row.slipNumber;
+
+
+            document.getElementById(
+                'truckSlipModalTitle'
+            ).textContent =
+                'Edit Truck Slip';
+
+
+            fillForm(row);
+
+
+            // --------------------------------------------------------
+            // Hide Slip Number during Edit
+            // --------------------------------------------------------
+
+            document
+                .querySelectorAll(
+                    '#truckSlipModal [data-pk-field]'
+                )
+                .forEach(function (el) {
+
+                    var parent =
+                        el.closest('.col-md-6');
+
+
+                    if (parent) {
+
+                        parent.style.display =
+                            'none';
+
+                    }
+
+
+                    el.readOnly = true;
+
+                });
+
+
+            modal =
+                bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById(
+                        'truckSlipModal'
+                    )
+                );
+
+
+            modal.show();
+
+        }
+
+
+        // ============================================================
+        // SAVE TRUCK SLIP
+        // ============================================================
+
+        function saveTruckSlip() {
+
+
+            var dto = {
+
+                slipNumber:
+                    Number(
+                        document.getElementById(
+                            'fld_SlipNumber'
+                        ).value
+                    ),
+
+
+                slipDate:
+                    document.getElementById(
+                        'fld_SlipDate'
+                    ).value,
+
+
+                vehicle:
+                    document.getElementById(
+                        'fld_Vehicle'
+                    ).value || null,
+
+
+                driver:
+                    document.getElementById(
+                        'fld_Driver'
+                    ).value || null,
+
+
+                saleCode:
+                    Number(
+                        document.getElementById(
+                            'fld_SaleCode'
+                        ).value || 0
+                    ),
+
+
+                returnDate:
+                    document.getElementById(
+                        'fld_ReturnDate'
+                    ).value || null,
+
+
+                userCode:
+                    document.getElementById(
+                        'fld_UserCode'
+                    ).value || null,
+
+
+                driverLicenseNo:
+                    document.getElementById(
+                        'fld_DriverLicenseNo'
+                    ).value || null,
+
+
+                grossWeight:
+                    getNullableNumber(
+                        'fld_GrossWeight'
+                    ),
+
+
+                tareWeight:
+                    getNullableNumber(
+                        'fld_TareWeight'
+                    ),
+
+
+                grossDate:
+                    document.getElementById(
+                        'fld_GrossDate'
+                    ).value || null,
+
+
+                tareDate:
+                    document.getElementById(
+                        'fld_TareDate'
+                    ).value || null,
+
+
+                dataPeriod:
+                    getNullableInteger(
+                        'fld_DataPeriod'
+                    )
+
+            };
+
+
+            console.log(
+                'Truck Slip DTO:',
+                dto
+            );
+
+
+            submitTruckSlip(dto);
+
+        }
+
+
+        // ============================================================
+        // SUBMIT TRUCK SLIP
+        // ============================================================
+
+        function submitTruckSlip(dto) {
+
+
+            // ========================================================
+            // UPDATE
+            // ========================================================
+
+            if (isEdit) {
+
+                var id =
+                    document.getElementById(
+                        'editTruckSlipId'
+                    ).value;
+
+
+                if (!id) {
+
+                    AlertBox(
+                        'Truck Slip ID is missing.',
+                        'error'
+                    );
+
+
+                    return;
+
+                }
+
+
+                $.ajax({
+
+                    url:
+                        '/Gate/Activities/TruckSlip/Update?id=' +
+                        encodeURIComponent(id),
+
+                    method: 'POST',
+
+                    contentType:
+                        'application/json',
+
+                    data:
+                        JSON.stringify(dto),
+
+
+                    success: function (response) {
+
+                        console.log(
+                            'Update Response:',
+                            response
+                        );
+
+
+                        if (response.success) {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Truck Slip updated successfully.',
+
+                                'success'
+
+                            );
+
+
+                            loadList();
+
+
+                            if (modal) {
+
+                                modal.hide();
+
+                            }
+
+                        }
+                        else {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Truck Slip update failed.',
+
+                                'error'
+
+                            );
+
+                        }
+
+                    },
+
+
+                    error: function (x) {
+
+                        console.error(
+                            'Update Error:',
+                            x
+                        );
+
+
+                        AlertBox(
+
+                            x.responseJSON?.error ||
+                            x.responseJSON?.message ||
+                            'Update failed.',
+
+                            'error'
+
+                        );
+
+                    }
+
+                });
+
+            }
+
+
+            // ========================================================
+            // CREATE
+            // ========================================================
+
+            else {
+
+                $.ajax({
+
+                    url:
+                        '/Gate/Activities/TruckSlip/Create',
+
+                    method: 'POST',
+
+                    contentType:
+                        'application/json',
+
+                    data:
+                        JSON.stringify(dto),
+
+
+                    success: function (response) {
+
+                        console.log(
+                            'Create Response:',
+                            response
+                        );
+
+
+                        if (response.success) {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Truck Slip created successfully.',
+
+                                'success'
+
+                            );
+
+
+                            loadList();
+
+
+                            if (modal) {
+
+                                modal.hide();
+
+                            }
+
+                        }
+                        else {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Truck Slip creation failed.',
+
+                                'error'
+
+                            );
+
+                        }
+
+                    },
+
+
+                    error: function (x) {
+
+                        console.error(
+                            'Create Error:',
+                            x
+                        );
+
+
+                        AlertBox(
+
+                            x.responseJSON?.error ||
+                            x.responseJSON?.message ||
+                            'Create failed.',
+
+                            'error'
+
+                        );
+
+                    }
+
+                });
+
+            }
+
+        }
+
+
+        // ============================================================
+        // CLEAR FORM
+        // ============================================================
+
+        function clearForm() {
+
+            document
+                .querySelectorAll(
+                    '#truckSlipModal input.form-control'
+                )
+                .forEach(function (i) {
+
+                    i.value = '';
+
+                });
+
+
+            document
+                .querySelectorAll(
+                    '#truckSlipModal input.form-check-input[type="checkbox"]'
+                )
+                .forEach(function (i) {
+
+                    i.checked = false;
+
+                });
+
+        }
+
+
+        // ============================================================
+        // FILL FORM
+        // ============================================================
+
+        function fillForm(row) {
+
+
+            // --------------------------------------------------------
+            // Slip Number
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_SlipNumber'
+            ).value =
+                row.slipNumber ?? '';
+
+
+            // --------------------------------------------------------
+            // Slip Date
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_SlipDate'
+            ).value =
+                toDateTimeLocal(
+                    row.slipDate
+                );
+
+
+            // --------------------------------------------------------
+            // Vehicle
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_Vehicle'
+            ).value =
+                row.vehicle ?? '';
+
+
+            // --------------------------------------------------------
+            // Driver
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_Driver'
+            ).value =
+                row.driver ?? '';
+
+
+            // --------------------------------------------------------
+            // Sale Code
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_SaleCode'
+            ).value =
+                row.saleCode ?? '';
+
+
+            // --------------------------------------------------------
+            // Return Date
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_ReturnDate'
+            ).value =
+                toDateTimeLocal(
+                    row.returnDate
+                );
+
+
+            // --------------------------------------------------------
+            // User Code
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_UserCode'
+            ).value =
+                row.userCode ?? '';
+
+
+            // --------------------------------------------------------
+            // Driver License
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_DriverLicenseNo'
+            ).value =
+                row.driverLicenseNo ?? '';
+
+
+            // --------------------------------------------------------
+            // Gross Weight
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_GrossWeight'
+            ).value =
+                row.grossWeight ?? '';
+
+
+            // --------------------------------------------------------
+            // Tare Weight
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_TareWeight'
+            ).value =
+                row.tareWeight ?? '';
+
+
+            // --------------------------------------------------------
+            // Gross Date
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_GrossDate'
+            ).value =
+                toDateTimeLocal(
+                    row.grossDate
+                );
+
+
+            // --------------------------------------------------------
+            // Tare Date
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_TareDate'
+            ).value =
+                toDateTimeLocal(
+                    row.tareDate
+                );
+
+
+            // --------------------------------------------------------
+            // Data Period
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_DataPeriod'
+            ).value =
+                row.dataPeriod ?? '';
+
+        }
+
+
+        // ============================================================
+        // DATE TIME LOCAL
+        // ============================================================
+
+        function toDateTimeLocal(date) {
+
+            if (!date) {
+
+                return '';
+
+            }
+
+
+            var d = new Date(date);
+
+
+            if (isNaN(d.getTime())) {
+
+                return '';
+
+            }
+
+
+            var year =
+                d.getFullYear();
+
+
+            var month =
+                String(
+                    d.getMonth() + 1
+                ).padStart(2, '0');
+
+
+            var day =
+                String(
+                    d.getDate()
+                ).padStart(2, '0');
+
+
+            var hour =
+                String(
+                    d.getHours()
+                ).padStart(2, '0');
+
+
+            var minute =
+                String(
+                    d.getMinutes()
+                ).padStart(2, '0');
+
+
+            return (
+                year +
+                '-' +
+                month +
+                '-' +
+                day +
+                'T' +
+                hour +
+                ':' +
+                minute
+            );
+
+        }
+
+
+        // ============================================================
+        // NULLABLE NUMBER
+        // ============================================================
+
+        function getNullableNumber(id) {
+
+            var value =
+                document.getElementById(id).value;
+
+
+            if (
+                value === null ||
+                value === undefined ||
+                value === ''
+            ) {
+
+                return null;
+
+            }
+
+
+            var number =
+                Number(value);
+
+
+            return isNaN(number)
+                ? null
+                : number;
+
+        }
+
+
+        // ============================================================
+        // NULLABLE INTEGER
+        // ============================================================
+
+        function getNullableInteger(id) {
+
+            var value =
+                document.getElementById(id).value;
+
+
+            if (
+                value === null ||
+                value === undefined ||
+                value === ''
+            ) {
+
+                return null;
+
+            }
+
+
+            var number =
+                Number(value);
+
+
+            return isNaN(number)
+                ? null
+                : Math.trunc(number);
+
+        }
+
+
+        // ============================================================
+        // DELETE
+        // ============================================================
+
+        function deleteRecord(id) {
+
+            Swal.fire({
+
+                title:
+                    'Are you sure?',
+
+
+                text:
+                    'Delete this Truck Slip? This cannot be undone.',
+
+
+                icon:
+                    'warning',
+
+
+                showCancelButton:
+                    true,
+
+
+                confirmButtonColor:
+                    '#d33',
+
+
+                cancelButtonColor:
+                    '#6c757d',
+
+
+                confirmButtonText:
+                    'Yes, delete it!',
+
+
+                cancelButtonText:
+                    'Cancel'
+
+            }).then(function (result) {
+
+
+                if (!result.isConfirmed) {
+
+                    return;
+
+                }
+
+
+                $.ajax({
+
+                    url:
+                        '/Gate/Activities/TruckSlip/Delete?id=' +
+                        encodeURIComponent(id),
+
+                    method:
+                        'DELETE',
+
+
+                    success: function (response) {
+
+
+                        if (response.success) {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Truck Slip deleted successfully.',
+
+                                'success'
+
+                            );
+
+                        }
+                        else {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Delete failed.',
+
+                                'error'
+
+                            );
+
+                        }
+
+
+                        loadList();
+
+                    },
+
+
+                    error: function (x) {
+
+                        Swal.fire({
+
+                            title:
+                                'Error!',
+
+
+                            text:
+                                x.responseJSON?.error ||
+                                x.responseJSON?.message ||
+                                'Delete failed.',
+
+
+                            icon:
+                                'error'
+
+                        });
+
+                    }
+
+                });
+
+            });
+
+        }
+
+
+        // ============================================================
+        // EXCEL REPORT
+        // ============================================================
+
+        function ReportInExcel() {
+
+            window.location.href =
+                '/Gate/Activities/TruckSlip/ReportExcel';
+
+        }
+
+
+        // ============================================================
+        // PDF REPORT
+        // ============================================================
+
+        function ReportInPdf() {
+
+            window.location.href =
+                '/Gate/Activities/TruckSlip/ReportPdf';
+
+        }
+
+    </script>
+
+}

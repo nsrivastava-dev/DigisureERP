@@ -1,0 +1,638 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Budget Head";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Budget Head</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_BUDGET_HEAD" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Budget Head</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="budgetHeadGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="budgetHeadModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="budgetHeadModalTitle">New Budget Head</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBudgetHeadId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Material/Master/MaterialBudgetHead/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveUom()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+<script>
+var modal = null, isEdit = false;
+        var budgetHeadTypeData = [
+            { Id: 0, Name: "Revenue" },
+            { Id: 1, Name: "Capital" },
+        ];
+    var gridColumns = [];
+        var budgetHeadTypeCombo = createLookupCombo("#fld_budgetHeadType", budgetHeadTypeData, "Budget Head Type",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+// Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_MATERIAL_BUDGET_HEAD", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_BUDGET_HEAD", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+      
+// Inject required Syncfusion modules
+    ej.grids.Grid.Inject(
+        ej.grids.Page,
+        ej.grids.Sort,
+        ej.grids.Toolbar,
+        ej.grids.ExcelExport,
+            ej.grids.ColumnChooser,
+        ej.grids.PdfExport
+    );
+        // =====================
+        // Action Column
+        // =====================
+        (function () {
+
+            var tmpl = '';
+
+            if (canEditPerm) {
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                    'title="Edit" onclick="openEdit(${budgetHeadCode})">' +
+                    '<i class="bi bi-pencil"></i></button>';
+            }
+
+            if (canDeletePerm) {
+                tmpl += '<button class="btn btn-sm btn-outline-danger" ' +
+                    'title="Delete" onclick="deleteRecord(${budgetHeadCode})">' +
+                    '<i class="bi bi-trash"></i></button>';
+            }
+
+            if (tmpl) {
+                gridColumns.push({
+                    field: 'actions',
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl
+                });
+            }
+
+        })();
+
+
+// =====================
+// Grid Columns
+// =====================
+
+
+ gridColumns.push(
+    {
+        field: 'budgetHeadCode',
+        headerText: 'Budget Head Code',
+        isPrimaryKey: true,
+        width: 150
+    },
+    {
+        field: 'budgetHeadName',
+        headerText: 'Budget Head Name',
+        width: 200
+    },
+    { field: 'budgetHeadType', headerText: 'Budget Head Type', width: 150, valueAccessor: lookupValueAccessor(budgetHeadTypeData, "Id", "Name") },    
+ );
+
+
+
+// =====================
+// Export Columns
+// =====================
+ var exportColumns = gridColumns
+     .filter(col => col.field !== "actions") // Exclude Actions column
+     .map(col => {
+         var exportCol = { ...col }; // Clone column
+
+         delete exportCol.width;      // Remove width
+         delete exportCol.template;   // Remove template
+         delete exportCol.clipMode;
+         delete exportCol.textAlign;  // Optional
+
+         return exportCol;
+     });
+
+// =====================
+// Grid
+// =====================
+var grid = new ej.grids.Grid({
+
+    dataSource: [],
+
+    allowPaging: true,
+    allowSorting: true,
+
+    allowExcelExport: true,
+    allowPdfExport: true,
+    allowFiltering: true,
+    showColumnChooser: true,
+    enablePersistence: true,
+    filterSettings: {
+        type: 'Excel'
+    },
+            toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser', {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }],
+            toolbarClick: function (args) {
+
+                // Excel Export
+                if (args.item.id.indexOf('excelexport') !== -1) {
+
+                    var exportProperties = {
+
+                        fileName: "BudgetHeadMaster.xlsx",
+
+                        columns: exportColumns,
+
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: "Budget Head Master Report",
+                                        style: {
+                                            fontSize: 18,
+                                            bold: true,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: "Generated On : " + new Date().toLocaleString(),
+                                        style: {
+                                            fontSize: 11,
+                                            italic: true,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.excelExport(exportProperties);
+                }
+
+                // PDF Export
+                if (args.item.id.indexOf('pdfexport') !== -1) {
+
+                    var pdfExportProperties = {
+
+                        fileName: "BudgetHeadMaster.pdf",
+                        pageOrientation: "Landscape",
+                        pageSize: "A4",
+                        fitColumnsToPage: true,
+                        columns: exportColumns,
+
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+                            contents: [
+                                {
+                                    type: 'Text',
+                                    value: 'Budget Head Master Report',
+                                    position: { x: 180, y: 20 },
+                                    style: {
+                                        textBrushColor: '#000000',
+                                        fontSize: 18,
+                                        hAlign: 'Center',
+                                        bold: true
+                                    }
+                                },
+                                {
+                                    type: 'Text',
+                                    value: 'Generated On : ' + new Date().toLocaleString(),
+                                    position: { x: 160, y: 45 },
+                                    style: {
+                                        textBrushColor: '#000000',
+                                        fontSize: 10,
+                                        hAlign: 'Center',
+                                        italic: true
+                                    }
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.pdfExport(pdfExportProperties);
+                }
+
+                if (args.item.id.indexOf('Refresh') !== -1) {
+                    loadList();
+                }
+            },
+
+            // Excel Header Styling
+            excelHeaderQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.bold = true;
+                args.style.backColor = "#4472C4";
+                args.style.fontColor = "#FFFFFF";
+                args.style.hAlign = "Center";
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+
+            // Excel Data Cell Styling
+            excelQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+
+    columns: gridColumns
+});
+
+grid.appendTo("#budgetHeadGrid");
+loadList();
+
+function loadList() {
+            $.get('/Material/Master/BudgetHead/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+    document.getElementById('editBudgetHeadId').value = '';
+    document.getElementById('budgetHeadModalTitle').textContent = 'New Budget Head';
+    clearForm();
+
+    // Show the natural-key field for new records.
+            document.querySelectorAll('#budgetHeadModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('budgetHeadModal'));
+    modal.show();
+}
+
+async function openEdit(id) {
+       clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('budgetHeadModalTitle').textContent = 'Edit Budget Head';
+
+                const response = await fetch('/Material/Master/budgetHead/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get Budget Head details.');
+                }
+
+                const parameter = await response.json();
+
+                // Store primary key
+                document.getElementById('editBudgetHeadId').value = parameter.budgetHeadCode;
+
+                // Populate form from API response
+                fillForm(parameter);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#budgetHeadModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('budgetHeadModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading Budget Head:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load Budget Head details.');
+            }
+        }
+
+function saveUom() {
+            let valid = true;
+    var dto = {
+                budgetHeadCode: document.getElementById('fld_budgetHeadCode').value,
+                budgetHeadName: document.getElementById('fld_budgetHeadName').value,
+                budgetHeadType: nullIfEmpty(budgetHeadTypeCombo.value),
+    };
+    if (isEdit) {
+                clearValidation();
+                if (!$('#fld_budgetHeadName').val().trim()) {
+                    setError('fld_budgetHeadName', 'err_budgetHeadName', 'Budget Head Name is required.');
+                    valid = false;
+                }
+
+                if (!valid)
+                    return;
+        var id = document.getElementById('editBudgetHeadId').value;
+                $.ajax({
+                    url: '/Material/Master/BudgetHead/Update?id=' + id, method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) {
+                        //console.log(response)
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else{
+                            AlertBox(response.message, 'error');
+                                    loadList();
+                                }
+                       
+                  loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); }
+                });
+    } else {
+                clearValidation();
+                if (!$('#fld_budgetHeadCode').val().trim()) {
+                    setError('fld_budgetHeadCode', 'err_budgetHeadCode', 'Budget Head Code is required.');
+                    valid = false;
+                }
+
+                if (!$('#fld_budgetHeadName').val().trim()) {
+                    setError('fld_budgetHeadName', 'err_budgetHeadName', 'Budget Head Name is required.');
+                    valid = false;
+                }
+
+                if (!valid)
+                    return;
+                $.ajax({
+                    url: '/Material/Master/BudgetHead/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else {
+                            AlertBox(response.message, 'error');
+        loadList();
+                                }
+                        loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); }
+                });
+        }
+    }
+
+
+      function fillForm(row) {
+          console.log(row)
+                  document.getElementById('fld_budgetHeadCode').value = row.budgetHeadCode ?? '';
+                  document.getElementById('fld_budgetHeadName').value = row.budgetHeadName ?? '';
+                  budgetHeadTypeCombo.value = row.budgetHeadType ?? null;
+              
+      }
+
+        // function deleteRecord(id) {
+        //     Swal.fire({
+        //         title: 'Are you sure?',
+        //         text: 'Delete this Budget Head? This cannot be undone.',
+        //         icon: 'warning',
+        //         showCancelButton: true,
+        //         confirmButtonColor: '#d33',
+        //         cancelButtonColor: '#6c757d',
+        //         confirmButtonText: 'Yes, delete it!',
+        //         cancelButtonText: 'Cancel'
+        //     }).then((result) => {
+        //         if (!result.isConfirmed) return;
+
+        //         $.ajax({
+        //             url: '/Material/Master/BudgetHead/Delete?id=' + id,
+        //             method: 'DELETE',
+        //             success: function (response) {
+        //                 if (response.success) { AlertBox(response.message, 'success'); }
+        //                 else {
+        //                     AlertBox(response.message, 'error');
+        //                 }
+
+        //                 loadList();
+        //             },
+        //             error: function (x) {
+        //                 Swal.fire({
+        //                     title: 'Error!',
+        //                     text: x.responseJSON?.error || 'Delete failed.',
+        //                     icon: 'error'
+        //                 });
+        //             }
+        //         });
+        //     });
+        // }
+
+
+
+         function deleteRecord(id) {
+
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Budget Head? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/material/master/BudgetHead/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function (item) {
+
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Category',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'BudgetHead deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete BudgetHead.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+
+        function clearValidation() {
+
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_budgetHeadCode').text('');
+            $('#err_budgetHeadName').text('');
+        }
+</script>
+}

@@ -1,0 +1,779 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Loans";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Loans</h4>
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_EMP_ACCOUNTS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Loans</button>
+</div>
+
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="loansGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="loansModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="loansModalTitle">New Loans</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLoansId" />
+                @await Html.PartialAsync("~/Views/hrms/activities/loans/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLoans()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+    <script>
+
+        var modal = null; var isEdit = false;
+
+              var canEditPerm = @(Perms.Has("MANAGE_HRMS_LOANS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+              var canDeletePerm = @(Perms.Has("MANAGE_HRMS_LOANS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+              
+                 // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+              var gridColumns = [];
+              
+              var employeeLookup = [];
+              var loanTypeLookup = [];
+              var approverLookup = [];
+              var cycleLookup = [];
+
+               // Lookup
+               var employeeCombo = createLookupCombo("#fld_LEmployee", "/HRMS/Master/Employee/GetLookup", "Employee",
+               {
+                   textField: "name",
+                   valueField: "id", concatFields: true, enableVirtualization: false,
+                placeholder: "Select Leave Heade",
+                   callback: function (list) {employeeLookup.push.apply(employeeLookup, list); grid.refresh(); }
+               }
+            );
+
+             var loanTypeCombo = createLookupCombo("#fld_LoanType", "/HRMS/Master/LoanType/GetLookup", "Loan Type",
+               {
+                   textField: "name",
+                   valueField: "id", concatFields: true, enableVirtualization: false,
+                placeholder: "Select Leave Heade",
+                   callback: function (list) {loanTypeLookup.push.apply(loanTypeLookup, list); grid.refresh(); }
+               }
+            );
+          
+          
+             var approverCombo = createLookupCombo("#fld_LApprover", "/HRMS/Master/Employee/GetLookup", "Approver",
+               {
+                   textField: "name",
+                   valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Approver Name",
+                   callback: function (list) {approverLookup.push.apply(approverLookup, list); grid.refresh(); }
+               }
+            );
+
+            var cycleList = [
+                  { id: "1", name: "Monthly" },
+                  { id: "2", name: "Quarterly" },
+                  { id: "3", name: "Half Yearly" },
+                  { id: "4", name: "Yearly" }
+              ];
+
+           var cycleCombo = createLookupCombo("#fld_LCycle", cycleList, "Cycle", {
+               textField: "name",
+               valueField: "id"
+           });
+
+
+          function employeeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = employeeLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+          function loanTypeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = loanTypeLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+          function approverDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = approverLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+          function cycleDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = cycleList.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+              
+              (function () {         
+                  var tmpl = '';              
+                  if (canEditPerm)tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(${lNumber})">' + '<i class="bi bi-pencil"></i>' + '</button>';
+                  if (canDeletePerm)tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(${lNumber})">' + '<i class="bi bi-trash"></i>' + '</button>';
+                  if (tmpl) gridColumns.push({headerText: 'Actions',  width: 120, textAlign: 'center', template: tmpl });
+               })();
+
+              
+              gridColumns.push(
+                  {field: 'lNumber', headerText: 'Loan Number', isPrimaryKey: true,width: 130 },
+                  {field: 'lDate', headerText: 'Loan Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                  {field: 'lEmployee', headerText: 'Employee', width: 150 ,valueAccessor: function (field, data) { return employeeDisplay(data[field]); } },
+                  {field: 'lType', headerText: 'Loan Type', width: 150, valueAccessor: function (field, data) { return loanTypeDisplay(data[field]); } },
+                  {field: 'lAmount', headerText: 'Loan Amount', width: 150 },
+                  {field: 'lInterest', headerText: 'Loan Interest', width: 150 },
+                  {field: 'lNoOfInstall', headerText: 'Loan No. Of Install', width: 150 },
+                  {field: 'lInstallAmount', headerText: 'Loan Install Amount', width: 150 },
+                  {field: 'lCycle', headerText: 'Loan Cycle', width: 150, valueAccessor: function (field, data) { return cycleDisplay(data[field]); } },
+                  {field: 'lRecAmount', headerText: 'Loan Rec Amount', width: 150 },
+                  {field: 'lApprover', headerText: 'Loan Approver', width: 150 ,valueAccessor: function (field, data) { return approverDisplay(data[field]); }  },
+                  {field: 'lVchType', headerText: 'Loan Vch Type', width: 150 },
+                  {field: 'lVchNumber', headerText: 'Loan Vch Number',  width: 150 }
+              );
+              
+          var grid = new ej.grids.Grid
+           (
+               {
+                   dataSource: [],
+                   columns: gridColumns,
+                   allowPaging: true,
+                   showColumnChooser: true,
+                   allowSorting: true,
+                   allowResizing: true,
+                   allowFiltering: true,
+                   filterSettings: {
+                       type: 'Excel'
+                   },
+                   allowExcelExport: true,
+                   allowPdfExport: true,
+                   toolbar: ['Search','ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                   toolbarClick: function (args) {
+                       if (args.item.id === 'Refresh') { loadList(); return; }
+
+                       if (args.item.id === 'loansGrid_excelexport') {
+                           var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                           grid.columns[actionsColIndex].visible = false;
+                             grid.refreshColumns();
+            
+                             var excelExportProperties = {
+                                 fileName: "Loans Activities Report.xlsx",
+                                 theme: {
+                                     header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                     record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                                 },
+                                 header: {
+                                     headerRows: 2,
+                                     rows: [
+                                         { cells: [{ colSpan: grid.columns.length - 1, value: "LOANS ACTIVITIES REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                         { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                     ]
+                                 }
+                             };
+            
+                             grid.excelExport(excelExportProperties).then(function () {
+                                 grid.columns[actionsColIndex].visible = true;
+                                 grid.refreshColumns();
+                             }).catch(function (err) {
+                                 grid.columns[actionsColIndex].visible = true;
+                                 grid.refreshColumns();
+                                 console.error('Excel export failed:', err);
+                                 AlertBox('Excel export failed. See browser console for details.', 'error');
+                             });
+                         }
+            
+                         if (args.item.id === 'loansGrid_pdfexport') {
+                             window.location.href = '/hrms/activities/loans/ReportPdf';
+                         }
+                     },
+                 }
+             );
+            
+              grid.appendTo('#loansGrid');
+             grid.dataBound = function () {
+                 this.columns.forEach(col => {
+                     const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                     if (input) {
+                         input.placeholder = col.headerText;
+                     }
+                 });
+             };
+             setTimeout(function () { loadList(); }, 300);
+            
+             function loadList()
+             {
+                 grid.showSpinner();
+                 $.ajax
+                 ({
+                     url: '/hrms/activities/loans/GetAll?_=' + new Date().getTime(),
+                     type: 'GET',
+                     cache: false,
+                     success: function (r)
+                     {
+                         grid.dataSource = r.result || [];
+                         grid.refresh();
+                     },
+                     complete: function ()
+                     {
+                         grid.hideSpinner();
+                     }
+                 });
+             }
+
+             
+           // =================================== Start Validation ===================================
+
+         var LOAN_AMOUNT_REGEX = /^\d+(\.\d{1,2})?$/;
+         var LOAN_INTEGER_REGEX = /^\d+$/;
+         var LOAN_VOUCHER_TYPE_REGEX = /^[A-Za-z0-9]+$/;
+        
+         function validateLoansForm() {
+         clearValidation();
+
+        var valid = true;
+
+        var lNumber = $('#fld_LNumber').val().trim();
+        var lDate = $('#fld_LDate').val().trim();
+        var lEmployee = employeeCombo.value;
+        var lType = loanTypeCombo.value;
+
+        var lAmount = $('#fld_LAmount').val().trim();
+        var lInterest = $('#fld_LInterest').val().trim();
+        var lNoOfInstallment = $('#fld_LNoOfInstallment').val().trim();
+        var lInstallmentAmount = $('#fld_LInstallmentAmount').val().trim();
+        var lCycle = cycleCombo.value;
+        var lReceivedAmount = $('#fld_LReceivedAmount').val().trim();
+        var lApprover = approverCombo.value;
+        var lVoucherType = $('#fld_LVoucherType').val().trim();
+        var lVoucherNumber = $('#fld_LVoucherNumber').val().trim();
+
+        // Loan Number 
+        if (!isEdit) {
+            if (!lNumber) {
+                setError( 'fld_LNumber', 'err_LNumber', 'Loan Number is required.' );
+                valid = false;
+            } 
+            else if (!LOAN_INTEGER_REGEX.test(lNumber)) {
+                setError('fld_LNumber', 'err_LNumber', 'Loan Number must contain digits only.' );
+                valid = false;
+            } 
+            else {
+                var numberValue = Number(lNumber);
+                if (!Number.isSafeInteger(numberValue) || numberValue < 1 || numberValue > 2147483647) {
+                    setError(
+                        'fld_LNumber', 'err_LNumber', 'Loan Number must be between 1 and 2147483647.' );
+                    valid = false;
+                }
+            }
+        }
+
+        // Loan Date 
+        if (!lDate) {
+            setError('fld_LDate', 'err_LDate', 'Loan Date is required.' );
+            valid = false;
+        } 
+        else if (isNaN(Date.parse(lDate))) {
+            setError('fld_LDate', 'err_LDate', 'Please enter a valid Loan Date.' );
+            valid = false;
+        }
+
+        // Employee 
+        if (!lEmployee) {
+            setError( 'fld_LEmployee', 'err_LEmployee', 'Employee is required.' );
+            valid = false;
+        } 
+        else if (
+            !employeeLookup.some(function (item) {
+                return String(item.id) === String(lEmployee);
+            })
+        ) {
+            setError( 'fld_LEmployee', 'err_LEmployee', 'Please select a valid Employee.' );
+            valid = false;
+        }
+
+        // Loan Type 
+        if (!lType) {
+            setError('fld_LoanType', 'err_LoanType', 'Loan Type is required.' );
+            valid = false;
+        } 
+        else if (
+            !loanTypeLookup.some(function (item) {
+                return String(item.id) === String(lType);
+            })
+        ) {
+            setError('fld_LoanType', 'err_LoanType', 'Please select a valid Loan Type.' );
+            valid = false;
+        }
+
+        // Loan Amount 
+        if (!lAmount) {
+            setError( 'fld_LAmount', 'err_LAmount',  'Loan Amount is required.' );
+            valid = false;
+        } 
+        else if (!LOAN_AMOUNT_REGEX.test(lAmount) ||  !Number.isFinite(Number(lAmount)) || Number(lAmount) <= 0 ) {
+            setError('fld_LAmount', 'err_LAmount', 'Loan Amount must be greater than 0 with up to 2 decimal places.' );
+            valid = false;
+        } 
+        else if (lAmount.replace('.', '').length > 18) {
+            setError('fld_LAmount', 'err_LAmount', 'Loan Amount exceeds the supported numeric range.' );
+            valid = false;
+        }
+
+        // Interest - optional, non-negative
+        if (lInterest !== '') {
+            if ( !LOAN_AMOUNT_REGEX.test(lInterest) ||  !Number.isFinite(Number(lInterest)) ||  Number(lInterest) < 0
+            ) {
+                setError('fld_LInterest', 'err_LInterest', 'Interest must be a non-negative number with up to 2 decimal places.' );
+                valid = false;
+            } else if (lInterest.replace('.', '').length > 18) {
+                setError('fld_LInterest',  'err_LInterest', 'Interest exceeds the supported numeric range.' );
+                valid = false;
+            }
+        }
+
+        // Number of Installments 
+        if (lNoOfInstallment !== '') {
+            if (!LOAN_INTEGER_REGEX.test(lNoOfInstallment) || Number(lNoOfInstallment) < 0 || Number(lNoOfInstallment) > 255
+            ) {
+                setError('fld_LNoOfInstallment', 'err_LNoOfInstallment', 'Number of Installments must be a whole number between 0 and 255.' );
+                valid = false;
+            }
+        }
+
+        // Installment Amount 
+        if (!lInstallmentAmount) {
+            setError( 'fld_LInstallmentAmount', 'err_LInstallmentAmount', 'Installment Amount is required.' );
+            valid = false;
+        } 
+        else if (!LOAN_AMOUNT_REGEX.test(lInstallmentAmount) || !Number.isFinite(Number(lInstallmentAmount)) || Number(lInstallmentAmount) <= 0 )
+        {
+            setError('fld_LInstallmentAmount', 'err_LInstallmentAmount', 'Installment Amount must be greater than 0 with up to 2 decimal places.' );
+            valid = false;
+        } 
+        
+        else if (lInstallmentAmount.replace('.', '').length > 18) 
+        {
+            setError('fld_LInstallmentAmount', 'err_LInstallmentAmount', 'Installment Amount exceeds the supported numeric range.' );
+            valid = false;
+        }
+
+        // Cycle 
+        if (lCycle !== null && lCycle !== undefined && String(lCycle) !== '') {
+            var allowedCycles = ['1', '2', '3', '4'];
+
+            if (!allowedCycles.includes(String(lCycle))) {
+                setError( 'fld_LCycle', 'err_LCycle', 'Please select a valid Cycle.' );
+                valid = false;
+            }
+        }
+
+        // Received Amount 
+        if (lReceivedAmount !== '') {
+            if (!LOAN_AMOUNT_REGEX.test(lReceivedAmount) || !Number.isFinite(Number(lReceivedAmount)) || Number(lReceivedAmount) < 0 ) 
+            {
+                setError( 'fld_LReceivedAmount',   'err_LReceivedAmount','Received Amount must be a non-negative number with up to 2 decimal places.' );
+                valid = false;
+            } 
+            else if (lReceivedAmount.replace('.', '').length > 18) {
+                setError( 'fld_LReceivedAmount',  'err_LReceivedAmount', 'Received Amount exceeds the supported numeric range.' );
+                valid = false;
+            }
+        }
+
+        // Approver 
+        if (lApprover) {
+            if (!approverLookup.some(function (item) {
+                    return String(item.id) === String(lApprover);
+                }) ) 
+            {
+                setError('fld_LApprover', 'err_LApprover', 'Please select a valid Approver.' );
+                valid = false;
+            }
+        }
+
+        // Voucher Type
+        if (lVoucherType !== '') {
+            if (lVoucherType.length > 2 || !LOAN_VOUCHER_TYPE_REGEX.test(lVoucherType) ) 
+            {
+                setError( 'fld_LVoucherType', 'err_LVoucherType',  'Voucher Type must contain only letters or numbers and be at most 2 characters.' );
+                valid = false;
+            }
+        }
+
+        // Voucher Number 
+        if (lVoucherNumber !== '') {
+            if (!LOAN_INTEGER_REGEX.test(lVoucherNumber) || !Number.isSafeInteger(Number(lVoucherNumber)) ||  Number(lVoucherNumber) < 0 ||  Number(lVoucherNumber) > 2147483647 ) 
+                 {
+                     setError('fld_LVoucherNumber', 'err_LVoucherNumber', 'Voucher Number must be a whole number between 0 and 2147483647.' );
+                     valid = false;
+                 }
+             }
+
+             return valid;
+            }
+        
+            // Same live-validation pattern as the Bank page
+            function validateFieldOnInput(fieldId) {
+                const field = document.getElementById(fieldId);
+        
+                if (!field) return;
+        
+                field.addEventListener('input', function () {
+                    validateLoansForm();
+                });
+                }
+            
+                validateFieldOnInput('fld_LNumber');
+                validateFieldOnInput('fld_LDate');
+                validateFieldOnInput('fld_LEmployee');
+                validateFieldOnInput('fld_LoanType');
+                validateFieldOnInput('fld_LAmount');
+                validateFieldOnInput('fld_LInterest');
+                validateFieldOnInput('fld_LNoOfInstallment');
+                validateFieldOnInput('fld_LInstallmentAmount');
+                validateFieldOnInput('fld_LCycle');
+                validateFieldOnInput('fld_LReceivedAmount');
+                validateFieldOnInput('fld_LApprover');
+                validateFieldOnInput('fld_LVoucherType');
+                validateFieldOnInput('fld_LVoucherNumber');
+
+           // =================================== End Validation ===================================
+
+            function openCreate() {
+                console.log("openCreate() function called");
+                isEdit = false;
+                document.getElementById('editLoansId').value = '';
+                document.getElementById('loansModalTitle').textContent = 'New Loans';
+                clearForm();
+                clearValidation();
+
+                employeeCombo.value = null;
+                loanTypeCombo.value = null;
+                approverCombo.value = null;
+                cycleCombo.value = null;
+                document.querySelectorAll('#loansModal [data-pk-field]').forEach(function (el) {
+                     const col = el.closest('.col-md-6');
+                              if (col) {
+                                  col.style.display = '';
+                              }
+                      
+                              el.readOnly = false;
+                              el.disabled = false;
+                });
+            
+                modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('loansModal'));
+                modal.show();
+            }
+                         
+            
+            function openEdit(lNumber) {
+                clearValidation();
+                isEdit = true;
+            
+                var row = grid.dataSource.find(function (r) {
+                    return r.lNumber === lNumber;
+                });
+            
+                if (!row) return;
+            
+                document.getElementById('editLoansId').value = lNumber;
+                document.getElementById('loansModalTitle').textContent = 'Edit Loans';
+            
+                fillForm(row);
+            
+                // Key field (Loan Number) dikhao, lekin read-only
+                document.querySelectorAll('#loansModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+            
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('loansModal')
+                );
+            
+                modal.show();
+            }
+
+                         
+        function saveLoans() {
+                
+            var lNumber;
+
+
+            var dto = {
+                lNumber: lNumber,
+                lDate: document.getElementById('fld_LDate').value,
+                lEmployee: employeeCombo.value,
+                lType: loanTypeCombo.value,
+                lAmount: parseFloat(document.getElementById('fld_LAmount').value) || 0,
+                lInterest: parseFloat(document.getElementById('fld_LInterest').value) || 0,
+                lNoOfInstall: parseInt(document.getElementById('fld_LNoOfInstallment').value) || 0,
+                lInstallAmount: parseFloat(document.getElementById('fld_LInstallmentAmount').value) || 0,
+                lCycle: (
+                    cycleCombo.value !== null &&
+                    cycleCombo.value !== undefined &&
+                    cycleCombo.value !== ''
+                )
+                    ? parseInt(cycleCombo.value)
+                    : null,
+                lRecAmount: parseFloat(document.getElementById('fld_LReceivedAmount').value) || 0,
+                lApprover: approverCombo.value || null,
+                lVchType: document.getElementById('fld_LVoucherType').value || null,
+                lVchNumber: parseInt(document.getElementById('fld_LVoucherNumber').value) || 0
+            };
+
+            console.log("isEdit:", isEdit);
+            console.log("editLoansId:", document.getElementById('editLoansId').value);
+            console.log("Final lNumber:", lNumber);
+            console.log("DTO:", dto);
+            console.log("DTO JSON:", JSON.stringify(dto));
+
+
+            if (isEdit) {
+
+                $.ajax({
+                    url: '/hrms/activities/loans/Update?lNumber='
+                        + encodeURIComponent(lNumber),
+
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+
+                    success: function(response) {
+
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                        } else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+
+                    error: function(x) {
+                        AlertBox(
+                            x.responseJSON?.error || 'Update failed.',
+                            'error'
+                        );
+                    }
+                });
+
+            } else {
+
+                $.ajax({
+                    url: '/hrms/activities/loans/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                        success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                    },
+
+                    error: function(x) {
+                        AlertBox(
+                            x.responseJSON?.error || 'Create failed.',
+                            'error'
+                        );
+                    }
+                });
+            }
+        }
+
+
+           function fillForm(row) {
+               setValue('fld_LNumber', row.lNumber);
+               setValue('fld_LDate',row.lDate ? row.lDate.substring(0, 10) : '');
+               employeeCombo.value = (row.lEmployee !== null && row.lEmployee !== undefined) ? String(row.lEmployee) : null;
+               loanTypeCombo.value = (row.lType !== null && row.lType !== undefined) ? String(row.lType) : null;
+               approverCombo.value = (row.lApprover !== null && row.lApprover !== undefined) ? String(row.lApprover) : null;
+               setValue('fld_LAmount', row.lAmount);
+               setValue('fld_LInterest', row.lInterest);
+               setValue('fld_LInstallmentAmount', row.lInstallAmount);
+               setValue('fld_LNoOfInstallment', row.lNoOfInstall);
+               cycleCombo.value = (row.lCycle !== null && row.lCycle !== undefined) ? String(row.lCycle) : null;
+               setValue('fld_LReceivedAmount', row.lRecAmount);
+               setValue('fld_LVoucherType', row.lVchType);
+               setValue('fld_LVoucherNumber', row.lVchNumber);
+
+           }
+           
+
+        function deleteRecord(lNumber) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Loans? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/activities/loans/Delete?lNumber=' + encodeURIComponent(lNumber),
+                    method: 'DELETE',
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+                            const html = `
+                                <div class="text-start">
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `;
+                            Swal.fire({
+                                title: 'Cannot Delete Loans',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Loans deleted successfully.',
+                                'success'
+                            );
+                            loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Loans.',
+                            'error'
+                        );
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+      function clearValidation() {
+        $('.is-invalid').removeClass('is-invalid');
+
+        $('#err_LNumber').text('');
+        $('#err_LDate').text('');
+        $('#err_LEmployee').text('');
+        $('#err_LoanType').text('');
+        $('#err_LAmount').text('');
+        $('#err_LInterest').text('');
+        $('#err_LNoOfInstallment').text('');
+        $('#err_LInstallmentAmount').text('');
+        $('#err_LCycle').text('');
+        $('#err_LReceivedAmount').text('');
+        $('#err_LApprover').text('');
+        $('#err_LVoucherType').text('');
+        $('#err_LVoucherNumber').text('');
+    }
+
+
+
+    </script>
+}

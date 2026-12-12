@@ -1,0 +1,189 @@
+@model DigisureERP.Application.DTOs.EmailTemplateDto
+@{
+    ViewData["Title"] = "Edit Template — " + Model.Name;
+}
+
+<div class="d-flex align-items-center gap-2 mb-3">
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i>
+    </a>
+    <h5 class="mb-0"><i class="bi bi-envelope-paper me-2 text-primary"></i>@Model.Name</h5>
+    <span class="badge bg-secondary ms-1">@Model.Category</span>
+    <code class="text-muted small ms-1">@Model.TemplateKey</code>
+</div>
+
+<div class="row g-3">
+    <!-- Editor -->
+    <div class="col-lg-9">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-code-square me-2"></i>Template Content</span>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="showPreview()">
+                        <i class="bi bi-eye me-1"></i>Preview
+                    </button>
+                    <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#testModal">
+                        <i class="bi bi-send me-1"></i>Send Test
+                    </button>
+                    <button class="btn btn-sm btn-primary" onclick="saveTemplate()">
+                        <i class="bi bi-check-lg me-1"></i>Save
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Subject</label>
+                    <input id="subjectInput" type="text" class="form-control" value="@Model.Subject" />
+                </div>
+                <label class="form-label fw-semibold">HTML Body</label>
+                <textarea id="bodyEditor" class="form-control font-monospace"
+                          style="height:500px;resize:vertical;font-size:13px;line-height:1.5">@Model.BodyHtml</textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- Token sidebar -->
+    <div class="col-lg-3">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-braces me-2"></i>Available Tokens</div>
+            <div class="card-body p-2">
+                <p class="text-muted small mb-2">Click a token to copy it. Paste into subject or body.</p>
+                @{
+                    var tokens = new[]
+                    {
+                        ("{{RECIPIENT_NAME}}", "Recipient's full name"),
+                        ("{{USER_EMAIL}}",     "User's email address"),
+                        ("{{TEMP_PASSWORD}}",  "Temporary / initial password"),
+                        ("{{PORTAL_URL}}",     "Portal base URL"),
+                        ("{{RESET_LINK}}",     "Password reset link"),
+                        ("{{REQUEST_DATE}}",   "Date of the request"),
+                    };
+                }
+                @foreach (var (token, desc) in tokens)
+                {
+                    <div class="d-flex align-items-start gap-2 mb-2 p-2 rounded border token-row"
+                         onclick="copyToken('@token')" style="cursor:pointer">
+                        <code class="text-primary small flex-grow-1">@token</code>
+                        <i class="bi bi-clipboard text-muted small mt-1"></i>
+                    </div>
+                    <div class="text-muted" style="font-size:11px;margin-top:-6px;margin-bottom:6px;padding-left:4px">@desc</div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Preview modal -->
+<div class="modal fade" id="previewModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-eye me-2"></i>Preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="bg-light px-3 py-2 border-bottom">
+                    <strong>Subject:</strong> <span id="previewSubject"></span>
+                </div>
+                <iframe id="previewFrame" style="width:100%;height:600px;border:none"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Send test modal -->
+<div class="modal fade" id="testModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-send me-2"></i>Send Test Email</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label">Send test to</label>
+                <input id="testEmail" type="email" class="form-control" placeholder="you@example.com" />
+                <div class="form-text">Sends a test email using sample token values.</div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary" onclick="sendTest()">
+                    <i class="bi bi-send me-1"></i>Send
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function copyToken(token) {
+        navigator.clipboard.writeText(token).then(function() {
+            showToast('Token copied: ' + token, 'info');
+        });
+    }
+
+    function showPreview() {
+        var subject = document.getElementById('subjectInput').value;
+        var body    = document.getElementById('bodyEditor').value;
+        document.getElementById('previewSubject').textContent = subject;
+        document.getElementById('previewFrame').srcdoc = body;
+        new bootstrap.Modal(document.getElementById('previewModal')).show();
+    }
+
+    function saveTemplate() {
+        var dto = {
+            subject:  document.getElementById('subjectInput').value,
+            bodyHtml: document.getElementById('bodyEditor').value
+        };
+        $.ajax({
+            url: '@Url.Action("Edit", "EmailTemplates", new { key = Model.TemplateKey })',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(dto),
+            headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
+            success: function() { showToast('Template saved successfully.', 'success'); },
+            error: function(xhr) { showToast(xhr.responseJSON?.error || 'Save failed.', 'danger'); }
+        });
+    }
+
+    function sendTest() {
+        var email = document.getElementById('testEmail').value.trim();
+        if (!email) { showToast('Enter an email address.', 'warning'); return; }
+        $.ajax({
+            url: '@Url.Action("SendTest", "EmailTemplates")',
+            type: 'POST',
+            data: { key: '@Model.TemplateKey', toEmail: email },
+            headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
+            success: function() {
+                bootstrap.Modal.getInstance(document.getElementById('testModal')).hide();
+                showToast('Test email queued to ' + email, 'success');
+            },
+            error: function(xhr) { showToast(xhr.responseJSON?.error || 'Send failed.', 'danger'); }
+        });
+    }
+
+    function showToast(msg, type) {
+        var div = document.createElement('div');
+        div.className = 'alert alert-' + type + ' shadow position-fixed top-0 end-0 m-3';
+        div.style.zIndex = 9999;
+        div.innerHTML = msg;
+        document.body.appendChild(div);
+        setTimeout(function() { div.remove(); }, 3000);
+    }
+
+    // Tab key inserts 4 spaces in the textarea
+    document.getElementById('bodyEditor').addEventListener('keydown', function(e) {
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            var s = this.selectionStart, end = this.selectionEnd;
+            this.value = this.value.substring(0, s) + '    ' + this.value.substring(end);
+            this.selectionStart = this.selectionEnd = s + 4;
+        }
+    });
+
+    document.querySelectorAll('.token-row').forEach(function(row) {
+        row.addEventListener('mouseenter', function() { row.classList.add('bg-light'); });
+        row.addEventListener('mouseleave', function() { row.classList.remove('bg-light'); });
+    });
+</script>
+}

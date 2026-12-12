@@ -1,0 +1,255 @@
+@{
+    ViewData["Title"] = "Audit Log";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-journal-text me-2"></i>Audit Log</h4>
+</div>
+
+<!-- Filter bar -->
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Table</label>
+                <input id="f_table" type="text" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Action</label>
+                <input id="f_action" type="text" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">User</label>
+                <input id="f_user" type="text" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">From</label>
+                <input id="f_from" type="date" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">To</label>
+                <input id="f_to" type="date" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-1 d-flex gap-1">
+                <button class="btn btn-primary btn-sm flex-fill" onclick="applyFilter()" title="Search">
+                    <i class="bi bi-search"></i>
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="clearFilter()" title="Reset">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main grid -->
+<div class="card">
+    <div class="card-body p-0">
+        <div id="auditGrid"></div>
+    </div>
+</div>
+
+<!-- Detail panel -->
+<div id="detailPanel" class="card mt-3 d-none">
+    <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <span id="detailTitle" class="fw-semibold small"></span>
+        <button class="btn-close btn-sm" onclick="closeDetail()"></button>
+    </div>
+    <div class="card-body p-0">
+        <div id="detailGrid"></div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var tableNames = @Html.Raw(ViewBag.Tables ?? "[]");
+var userNames  = @Html.Raw(ViewBag.Users  ?? "[]");
+
+var currentPage = 1;
+var pageSize    = 50;
+var totalPages  = 1;
+var activeRowId = null;
+
+var ejTableMs  = null;
+var ejActionMs = null;
+var ejUserMs   = null;
+
+// MultiSelect — Table
+ejTableMs = new ej.dropdowns.MultiSelect({
+    dataSource: tableNames, placeholder: 'All tables',
+    showSelectAll: true, selectAllText: 'All tables', unSelectAllText: 'Clear',
+    mode: 'CheckBox', showDropDownIcon: true, enableSelectionOrder: false,
+    filterBarPlaceholder: 'Search…', popupHeight: '240px'
+});
+ejTableMs.appendTo('#f_table');
+
+// MultiSelect — Action
+ejActionMs = new ej.dropdowns.MultiSelect({
+    dataSource: ['INSERT', 'UPDATE', 'DELETE'], placeholder: 'All actions',
+    showSelectAll: true, selectAllText: 'All actions', unSelectAllText: 'Clear',
+    mode: 'CheckBox', showDropDownIcon: true, enableSelectionOrder: false
+});
+ejActionMs.appendTo('#f_action');
+
+// MultiSelect — User
+ejUserMs = new ej.dropdowns.MultiSelect({
+    dataSource: userNames, placeholder: 'All users',
+    showSelectAll: true, selectAllText: 'All users', unSelectAllText: 'Clear',
+    mode: 'CheckBox', showDropDownIcon: true, enableSelectionOrder: false,
+    allowFiltering: userNames.length > 8, filterBarPlaceholder: 'Search…', popupHeight: '240px'
+});
+ejUserMs.appendTo('#f_user');
+
+// Audit master grid
+var auditGrid = new ej.grids.Grid({
+    dataSource: [], allowResizing: true, allowSorting: true, gridLines: 'Horizontal',
+    allowExcelExport: true, allowPdfExport: true,
+    toolbar: ['ExcelExport', 'PdfExport'],
+    toolbarClick: function(args) {
+        if (args.item.id.endsWith('_excelexport')) auditGrid.excelExport();
+        if (args.item.id.endsWith('_pdfexport'))   auditGrid.pdfExport();
+    },
+    queryCellInfo: function(args) {
+        var d = args.data, f = args.column.field, c = args.cell;
+        if (f === 'action') {
+            var cls = d.action === 'INSERT' ? 'bg-success' : d.action === 'DELETE' ? 'bg-danger' : 'bg-primary';
+            c.innerHTML = '<span class="badge ' + cls + '">' + d.action + '</span>';
+        }
+        if (f === 'loggedAt') c.textContent = fmtDate(d.loggedAt);
+        if (f === '_actions') {
+            c.innerHTML = '<button class="btn btn-sm btn-outline-secondary" ' +
+                'onclick="showDetail(' + d.id + ',\'' + esc(d.tableName) + '\',\'' + d.action + '\')" ' +
+                'title="Field changes"><i class="bi bi-list-columns"></i></button>';
+        }
+    },
+    columns: [
+        { field: 'id',          headerText: '#',         width: 80  },
+        { field: 'loggedAt',    headerText: 'When',      width: 170 },
+        { field: 'tableName',   headerText: 'Table',     width: 160 },
+        { field: 'action',      headerText: 'Action',    width: 100, textAlign: 'Center' },
+        { field: 'recordId',    headerText: 'Record ID', width: 100, textAlign: 'Right' },
+        { field: 'userName',    headerText: 'User',      width: 180 },
+        { field: 'changeCount', headerText: 'Fields',    width: 80,  textAlign: 'Right' },
+        { field: '_actions',    headerText: '',          width: 60,  textAlign: 'Center', allowSorting: false }
+    ]
+});
+auditGrid.appendTo('#auditGrid');
+
+// Detail grid
+var detailGrid = new ej.grids.Grid({
+    dataSource: [], allowResizing: true, allowSorting: true, gridLines: 'Horizontal',
+    queryCellInfo: function(args) {
+        var d = args.data, f = args.column.field, c = args.cell;
+        if (f === 'oldValue' && d.oldValue) c.innerHTML = '<span class="text-danger font-monospace small">' + esc(d.oldValue) + '</span>';
+        if (f === 'newValue' && d.newValue) c.innerHTML = '<span class="text-success font-monospace small">' + esc(d.newValue) + '</span>';
+    },
+    columns: [
+        { field: 'fieldName', headerText: 'Field',     width: 200 },
+        { field: 'oldValue',  headerText: 'Old Value', minWidth: 200, clipMode: 'EllipsisWithTooltip' },
+        { field: 'newValue',  headerText: 'New Value', minWidth: 200, clipMode: 'EllipsisWithTooltip' }
+    ]
+});
+detailGrid.appendTo('#detailGrid');
+
+// Pagination
+function renderPager() {
+    var existing = document.getElementById('auditPager');
+    if (existing) existing.remove();
+    if (totalPages <= 1) return;
+    var pager = document.createElement('div');
+    pager.id = 'auditPager';
+    pager.className = 'd-flex align-items-center justify-content-between px-3 py-2 border-top small';
+    pager.innerHTML =
+        '<span class="text-muted">Page ' + currentPage + ' of ' + totalPages + '</span>' +
+        '<div class="d-flex gap-1">' +
+        '<button class="btn btn-sm btn-outline-secondary" onclick="loadPage(' + (currentPage - 1) + ')"' + (currentPage <= 1 ? ' disabled' : '') + '><i class="bi bi-chevron-left"></i></button>' +
+        '<button class="btn btn-sm btn-outline-secondary" onclick="loadPage(' + (currentPage + 1) + ')"' + (currentPage >= totalPages ? ' disabled' : '') + '><i class="bi bi-chevron-right"></i></button>' +
+        '</div>';
+    document.getElementById('auditGrid').after(pager);
+}
+
+function buildQs(page) {
+    var p = new URLSearchParams();
+    p.set('page', page || 1); p.set('pageSize', pageSize);
+    (ejTableMs  ? ejTableMs.value  || [] : []).forEach(function(t) { p.append('tableNames', t); });
+    (ejActionMs ? ejActionMs.value || [] : []).forEach(function(a) { p.append('actions',    a); });
+    (ejUserMs   ? ejUserMs.value   || [] : []).forEach(function(u) { p.append('userNames',  u); });
+    var from = document.getElementById('f_from').value;
+    var to   = document.getElementById('f_to').value;
+    if (from) p.set('fromDate', from);
+    if (to)   p.set('toDate',   to);
+    return p.toString();
+}
+
+function loadPage(page) {
+    if (page < 1 || page > totalPages) return;
+    currentPage = page;
+    $.get('/AuditLog/GetLogs?' + buildQs(page), function(resp) {
+        if (!resp) return;
+        totalPages = resp.totalPages || 1;
+        auditGrid.dataSource = resp.items || [];
+        auditGrid.refresh();
+        renderPager();
+        closeDetail();
+    });
+}
+
+function applyFilter() { currentPage = 1; loadPage(1); }
+
+function clearFilter() {
+    if (ejTableMs)  ejTableMs.value  = null;
+    if (ejActionMs) ejActionMs.value = null;
+    if (ejUserMs)   ejUserMs.value   = null;
+    var today = todayIso();
+    document.getElementById('f_from').value = today;
+    document.getElementById('f_to').value   = today;
+    applyFilter();
+}
+
+function showDetail(id, tableName, action) {
+    if (activeRowId === id) { closeDetail(); return; }
+    activeRowId = id;
+    var cls = action === 'INSERT' ? 'text-success' : action === 'DELETE' ? 'text-danger' : 'text-primary';
+    document.getElementById('detailTitle').innerHTML =
+        esc(tableName) + ' #' + id + ' &nbsp;<span class="' + cls + '">' + action + '</span>';
+    $.get('/AuditLog/GetDetails?id=' + id, function(data) {
+        detailGrid.dataSource = data || [];
+        detailGrid.refresh();
+        document.getElementById('detailPanel').classList.remove('d-none');
+        document.getElementById('detailPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+}
+
+function closeDetail() {
+    activeRowId = null;
+    document.getElementById('detailPanel').classList.add('d-none');
+    detailGrid.dataSource = []; detailGrid.refresh();
+}
+
+function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+
+function fmtDate(val) {
+    if (!val) return '';
+    var d = new Date(val);
+    if (isNaN(d)) return val;
+    var mo = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return String(d.getDate()).padStart(2,'0') + ' ' + mo[d.getMonth()] + ' ' + d.getFullYear() + ' ' +
+           String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ':' + String(d.getSeconds()).padStart(2,'0');
+}
+
+function esc(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Default to today
+(function() {
+    var today = todayIso();
+    document.getElementById('f_from').value = today;
+    document.getElementById('f_to').value   = today;
+    loadPage(1);
+}());
+</script>
+}

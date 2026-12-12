@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+</head>
+<body>
+    <style>
+        /* Employee Modal Size
+            1. Increase Modal Width & Height
+        */
+        #employeeModal .modal-dialog {
+            max-width: 96vw;
+            width: 96vw;
+            height: 92vh;
+            margin: 20px auto;
+        }
+        #employeeModal .modal-content {
+            height: 100%;
+        }
+
+        /* 2. Keep Body Fixed */
+        #employeeModal .modal-body {
+            height: calc(92vh - 135px);
+            overflow: hidden;
+            padding: 15px;
+        }
+
+        .tab-content {
+            height: 100%;
+        }
+
+        /* 3. Make Only the Tabs Scroll */
+        .tab-pane {
+            height: 100%;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-right: 5px;
+        }
+
+
+        /* 4. Sticky Footer (Recommended) */
+        .modal-footer {
+            position: sticky;
+            bottom: 0;
+            background: #fff;
+            z-index: 10;
+            border-top: 1px solid #dee2e6;
+        }
+        /* 5. Optional - Sticky Tabs (Looks Professional) */
+        .nav-tabs {
+            position: sticky;
+            top: 0;
+            background: #fff;
+            z-index: 10;
+        }
+        /* Photo Start*/
+        .photo-preview {
+            width: 170px;
+            height: 200px;
+            margin: auto;            
+            border: 2px dashed #ced4da;
+            border-radius: 8px;
+            cursor: pointer;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8f9fa;
+        }
+
+            .photo-preview img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+
+        .upload-icon {
+            font-size: 40px;
+            color: #6c757d;
+        }
+
+        .upload-text {
+            margin-top: 8px;
+            font-size: 13px;
+            color: #6c757d;
+            text-align: center;
+        }
+        /*Photo End*/
+    </style>
+
+    <ul class="nav nav-tabs mb-3" id="empTabs" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#personal">Personal</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#contact">Contact</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#employment">Employment</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#payroll">Salary & Payroll</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#pfPension">PF & Pension</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#nominee">Nominee Details</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#attendance">Attendance & Shift</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#loans">Loans & Advances</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#quarter">Housing & Quarter</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#miscellaneous">Miscellaneous</button></li>
+    </ul>
+
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="personal">
+            <!--======================= BASIC INFORMATION =======================-->
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-primary text-white">
+                    <i class="bi bi-person-badge me-2"></i>
+                    Basic Information
+                </div>
+                <div class="row">
+                    <!-- Left Side -->
+                    <div class="col-lg-9">
+
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+                                <label class="form-label">Employee Code<span class="text-danger">*</span></label>
+                                @* <input id="fld_ECode" class="form-control" disabled="true" /> *@
+                                <input id="fld_ECode" class="form-control" data-pk-field="true" type="text" />
+                                <div id="err_employeeCode" class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label required">First Name</label>
+                                <input id="fld_EFirstName" class="form-control" />
+                                <div id="err_employeeFirstName" class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Middle Name</label>
+                                <input id="fld_EMiddleName" class="form-control" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label required">Last Name </label>
+                                <input id="fld_ELastName" class="form-control" />
+                                <div id="err_employeeLastName" class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Date Of Birth</label>
+                                <input id="fld_EDob" class="form-control" type="date" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label required">Gender</label>
+                                <select id="fld_ESex" class="form-select">
+                                    <option value="">-- Select Gender --</option>
+                                    <option value="true">Male</option>
+                                    <option value="false">Female</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Birth Place</label>
+                                <input id="fld_EPlaceBirth" class="form-control" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Blood Group</label>
+                                <select id="fld_EBloodGroup" class="form-select">
+                                    <option value="">-- Select Blood Group --</option>
+                                    <option value="A+">A+</option>
+                                    <option value="A-">A-</option>
+                                    <option value="B+">B+</option>
+                                    <option value="B-">B-</option>
+                                    <option value="AB+">AB+</option>
+                                    <option value="AB-">AB-</option>
+                                    <option value="O+">O+</option>
+                                    <option value="O-">O-</option>
+                                </select>
+                            </div>                            
+
+                            <div class="col-md-6">
+                                <label class="form-label">Caste</label>
+                                <select id="fld_ECaste" class="form-select">
+                                    <option value="">-- Select Caste --</option>
+                                    <option value="1">GENERAL</option>
+                                    <option value="2-">OBC/EBC-</option>
+                                    <option value="3">SC</option>
+                                    <option value="4">ST</option>
+                                    <option value="5">OTHER</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="form-check mt-4">
+                                    <input id="fld_EPhysical"
+                                           class="form-check-input"
+                                           type="checkbox" />
+                                    <label class="form-check-label">
+                                        Is Physically Challenged
+                                    </label>
+                                </div>
+                            </div>
+
+
+
+                        </div>
+
+                    </div>
+
+                    <!-- Right Side -->
+                    <div class="col-lg-3">
+
+                        <label class="form-label">Employee Photo</label>
+
+                        <div class="photo-preview"
+                             onclick="document.getElementById('fld_EPhoto').click()">
+
+                            <img id="photoPreview"
+                                 src=""
+                                 style="display:none;">
+
+                            <div id="photoPlaceholder">
+                                <i class="bi bi-camera upload-icon"></i>
+                                <div class="upload-text">Click to upload photo</div>
+                            </div>
+
+                        </div>
+
+                        <button type="button"
+                                id="btnRemovePhoto"
+                                class="btn btn-outline-danger btn-sm w-100 mt-2"
+                                style="display:none;">
+                            <i class="bi bi-trash"></i> Remove Photo
+                        </button>
+
+                        <input id="fld_EPhoto"
+                               type="file"
+                               class="d-none"
+                               accept="image/*"
+                               onchange="previewPhoto(this)">
+                    </div>
+
+                </div>
+
+
+                
+            </div>
+
+            <!--======================= FAMILY INFORMATION =======================-->
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-success text-white">
+                    <i class="bi bi-people me-2"></i>
+                    Family Information
+                </div>
+
+                <div class="card-body">
+
+                    <div class="row g-3">
+
+                        <div class="col-xl-4 col-lg-6 col-md-6">
+                            <label class="form-label">Father Name<span class="text-danger">*</span></label>
+                            <input id="fld_EFather" class="form-control" type="text" placeholder="Enter father name" />
+                            <div id="err_employeeFatherName" class="invalid-feedback"></div>
+                        </div>
+
+                        <div class="col-xl-4 col-lg-6 col-md-6">
+                            <label class="form-label">Mother Name</label>
+                            <input id="fld_EMother" class="form-control" type="text" placeholder="Enter mother name" />
+                        </div>
+
+                        <div class="col-xl-4 col-lg-6 col-md-6">
+                            <label class="form-label">Religion</label>
+                            @* <input id="fld_EReligion" class="form-control" type="text" /> *@
+                            <select id="fld_EReligion" class="form-select">
+                                <option value="">-- Select Religion --</option>
+                                <option value="C001">HINDU</option>
+                                <option value="C002">SIKH</option>
+                                <option value="C003">CHRISTIAN</option>
+                                <option value="C004">MUSLIMS</option>
+                                <option value="C005">PARSI</option>
+                                <option value="C006">JAINISM</option>
+                                <option value="C007">OTHER</option>
+                            </select>
+                        </div>
+
+                        <div class="col-xl-4 col-lg-6 col-md-6">
+                            <label class="form-label">Marital Status</label>
+                            <select id="fld_EMarried" class="form-select">
+                                <option value="">-- Select Status --</option>
+                                <option value="0">Single</option>
+                                <option value="1">Married</option>
+                                <option value="2">Divorced</option>
+                                <option value="3">Widowed</option>
+                            </select>
+                        </div>
+
+
+                        <div class="col-xl-4 col-lg-6 col-md-6">
+                            <label class="form-label">Date Of Marriage</label>
+                            <input id="fld_EDom" class="form-control" type="date" />
+                        </div>                        
+
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="contact">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-primary text-white">
+                    <i class="bi bi-telephone me-2"></i>
+                    Contact Information
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-xl-4 col-lg-6 col-md-6">
+                            @* <label class="form-label">Mobile Number</label>
+                        <input id="fld_EMobileNo" class="form-control" type="text" /> *@
+                            <label class="form-label required">Mobile Number</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-phone"></i></span>
+                                <input id="fld_EMobileNo" class="form-control" type="tel" maxlength="10" placeholder="Enter 10-digit mobile number" />
+                            </div>
+                        </div>
+                        <div class="col-xl-4 col-lg-6 col-md-6">
+                            <label class="form-label">Email Address</label>
+                            @* <input id="fld_EEmailAddress" class="form-control" type="email" /> *@
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                                <input id="fld_EEmailAddress" class="form-control" type="email" placeholder="email@example.com" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-success text-white">
+                    <i class="bi bi-geo-alt me-2"></i>
+                    Address Information
+                </div>
+
+                <div class="card-body">
+
+                    <div class="row g-3">
+
+                        <div class="col-12">
+                            <label class="form-label">Permanent Address</label>
+                            @* <textarea id="fld_EPadd" class="form-control" rows="3"></textarea> *@
+                            <textarea id="fld_EPadd" class="form-control" rows="3" placeholder="Enter permanent address"></textarea>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">Current Address</label>
+                            <textarea id="fld_ECadd" class="form-control" rows="3" placeholder="Enter current address"></textarea>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="sameAsPermanent" onchange="copyAddress()">
+                                <label class="form-check-label" for="sameAsPermanent">Same as Permanent Address</label>
+                            </div>
+                        </div>
+
+                    </div>
+
+                </div>
+            </div>
+            
+        </div>
+
+        <!-- ==================== EMPLOYMENT TAB ==================== -->
+        <div class="tab-pane fade" id="employment" role="tabpanel">
+            <div class="row">
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Employee Name</label>
+                    <input id="fld_EName" class="form-control" type="text" placeholder="Full employee name" disabled="true"/>
+                </div>
+
+                @* ======== SELECT D_Code, D_Name FROM [DigisureERP].[HRMS].[Department] ======== *@ 
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Department Name</label>
+                    <select id="fld_EDepartment" class="form-select">
+                        <option value="">-- Select Department --</option>
+                    </select>
+                </div>
+                @* ============================================================================== *@ 
+
+
+
+
+                @* ======== SELECT S_Code, S_Name FROM [DigisureERP].[HRMS].[Section] ======== *@                 
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Section</label>
+                    <select id="fld_ESection" class="form-select">
+                        <option value="">-- Select Section --</option>
+                    </select>
+                </div>
+                @* ============================================================================ *@ 
+
+
+
+
+                 @* ======== SELECT st_code, st_name FROM [DigisureERP].[Material].[Station] ======== *@                 
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Station</label>
+                    <select id="fld_EStation" class="form-select">
+                        <option value="">-- Select Station --</option>
+                    </select>
+                </div>
+                @* ===================================================================================== *@ 
+
+
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Sub Section (Seasonal)</label>
+                    <input id="fld_eSubSectionSeasonal" class="form-control" type="text" placeholder="Enter sub section" />
+                </div>
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Sub Section (Off Season)</label>
+                    <input id="fld_eSubSectionOfSeasonal" class="form-control" type="text" placeholder="Enter off-season sub section" />
+                </div>
+
+
+
+                @* ======== SELECT G_Code, G_Name  FROM [DigisureERP].[HRMS].[Grade] ======== *@
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Grade</label>
+                    <select id="fld_EGrade" class="form-select">
+                        <option value="">-- Select Grade --</option>
+                    </select>
+                </div>
+                @* ========================================================================== *@ 
+
+
+
+                @* ======== SELECT DG_Code, DG_Name FROM [DigisureERP].[HRMS].[Designation] ======== *@
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Designation</label>
+                    <select id="fld_EDesig" class="form-select">
+                        <option value="">-- Select Designation --</option>
+                    </select>
+                </div>
+                @* ================================================================================= *@ 
+
+
+
+                @* ======== SELECT CL_Code, CL_Name FROM [DigisureERP].[HRMS].[Class] ======== *@                
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Class Name</label>
+                    <select id="fld_EClass" class="form-select">
+                        <option value="">-- Select Class --</option>
+                    </select>
+                </div>
+                @* =========================================================================== *@ 
+
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Skill Type</label>
+                    <select id="fld_ESkillType" class="form-select">
+                        <option value="">-- Select Skill --</option>
+                        <option value="0">Skilled</option>
+                        <option value="1">Semi-Skilled</option>
+                        <option value="2">Unskilled</option>
+                        <option value="4">Highly Skilled</option>
+                    </select>
+                </div>
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Roll Status</label>
+                    <select id="fld_RollStatus" class="form-select">
+                        <option value="">-- Select Status --</option>
+                        <option value="1">Active</option>
+                        <option value="2">Inactive</option>
+                        <option value="3">Suspended</option>
+                        <option value="4">On Leave</option>
+                        <option value="5">Retired</option>
+                    </select>
+                </div>
+
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Date Of Confirmation</label>
+                    <input id="fld_EConDate" class="form-control" type="date" />
+                </div>
+
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label required">Date Of Joining</label>
+                    <input id="fld_EDoj" class="form-control" type="date" />
+                </div>
+
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Date Of Resignation</label>
+                    <input id="fld_EDor" class="form-control" type="date" />
+                </div>
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Date Of Termination</label>
+                    <input id="fld_ETerminationDate" class="form-control" type="date" />
+                </div>
+
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Date Of Service Leave</label>
+                    <input id="fld_EServiceLeaveDate" class="form-control" type="date" />
+                </div>
+
+                @* ======== SELECT [LV_Code] ,[LV_name] FROM [DigisureERP].[HRMS].[Leaving_Reason] ======== *@ 
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Leaving Reason</label>                        
+                    <select id="fld_ELeavingReason" class="form-select">
+                        <option value="">-- Select Leaving Reason --</option>
+                    </select>
+                </div>
+                @* ========================================================================================== *@
+
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Reason Of Leaving (Detail)</label>
+                    <textarea id="fld_EReasonOfLeaving" class="form-control" rows="2" placeholder="Detailed reason for leaving"></textarea>
+                </div>
+                
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ELock" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ELock">Is Record Locked</label>
+                    </div>
+                </div>
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Date Of Expiry</label>
+                    <input id="fld_EExpDate" class="form-control" type="date" />
+                </div>
+                <div class="col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Register Number</label>
+                    <input id="fld_ERegisterNo" class="form-control" type="text" placeholder="Enter register number" />
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SALARY & PAYROLL TAB ==================== -->
+        <div class="tab-pane fade" id="payroll">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label required">Basic Salary</label>
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_EBasic" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Off Season Basic</label>
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_EOfSeasonBasic" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label required">Pay Mode</label>
+                    <select id="fld_EPayMode" class="form-select">
+                        <option value="">-- Select Pay Mode --</option>
+                        <option value="0">Cash</option>
+                        <option value="1">Cheque</option>
+                        <option value="2">Bank Transfer</option>
+                        <option value="3">Demand Draft</option>
+                        <option value="4">Other</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Account Number</label>
+                    <input id="fld_EAccount" class="form-control" type="text" placeholder="Enter bank account number" />
+                </div>
+
+                @* ======== SELECT [B_CODE] ,[B_NAME] FROM [DigisureERP].[HRMS].[BANK] ======== *@ 
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Bank Name</label>
+                    <select id="fld_EBank" class="form-select">
+                        <option value="">-- Select Bank --</option>
+                    </select>
+                </div>
+                @* ============================================================================ *@
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">IFSC Code</label>
+                    <input id="fld_EIfscCode" class="form-control" type="text" maxlength="11" placeholder="SBIN0001234" style="text-transform:uppercase;" />
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">SA Account Code</label>
+                    <input id="fld_ESaAcCode" class="form-control" type="text" placeholder="Enter SA account code" />
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Loan Account Code</label>
+                    <input id="fld_ELoanAcCode" class="form-control" type="text" placeholder="Enter loan account code" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Detail Head Code</label>
+                    <input id="fld_EDetailHeadCode" class="form-control" type="text" placeholder="Enter detail head code" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">CC CODE</label>
+                    <input id="fld_ECcCode" class="form-control" type="number" placeholder="Enter CC code" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">TDS Account Code</label>
+                    <input id="fld_ETdsAcCode" class="form-control" type="text" placeholder="Enter TDS account code" />
+                </div>
+
+                @* ======== SELECT C_Code, C_Name FROM [DigisureERP].[HRMS].[CATEGORY] ======== *@
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Category</label>
+                    <select id="fld_ECategory" class="form-select">
+                        <option value="">-- Select Category --</option>
+                    </select>
+                </div>
+                @* ============================================================================ *@ 
+
+            </div>
+        </div>
+
+        <!-- ==================== PF & PENSION TAB ==================== -->
+        <div class="tab-pane fade" id="pfPension">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PF Number</label>
+                    <input id="fld_EPfno" class="form-control" type="text" placeholder="Enter PF number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">UAN Number</label>
+                    <input id="fld_EUanNumber" class="form-control" type="text" maxlength="12" placeholder="Enter 12-digit UAN" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Aadhar Number</label>
+                    <input id="fld_EAadharNo" class="form-control" type="text" maxlength="12" placeholder="Enter 12-digit Aadhar" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PAN Number</label>
+                    <input id="fld_EPanNo" class="form-control" type="text" maxlength="10" placeholder="ABCDE1234F" style="text-transform:uppercase;" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_EPensionMember" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_EPensionMember">Is Pension Member</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Family Pension Number</label>
+                    <input id="fld_EFamilyPensionNo" class="form-control" type="text" placeholder="Enter family pension number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PF Employee Opening</label>
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_EPfEmpOp" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PF Employer Opening</label>
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_EPfErOp" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PF Opening Date</label>
+                    <input id="fld_EPfOpDate" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PF Close Date</label>
+                    <input id="fld_EPfClosDate" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Pension Close Date</label>
+                    <input id="fld_EPenClosDate" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_EFixedPf" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_EFixedPf">Fixed PF Contribution</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ENonPf" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ENonPf">Is Non-PF Employee</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Gratuity Policy Number</label>
+                    <input id="fld_EGratuityPolicyNo" class="form-control" type="text" placeholder="Enter gratuity policy number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Gratuity LIC ID</label>
+                    <input id="fld_EGratuityLicId" class="form-control" type="text" placeholder="Enter LIC ID" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Superannuation LIC ID</label>
+                    <input id="fld_ESuperLicId" class="form-control" type="text" placeholder="Enter superannuation LIC ID" />
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== NOMINEE TAB ==================== -->
+        <div class="tab-pane fade" id="nominee">
+            <div class="row">
+                <div class="col-12 mb-4">
+                    <h6 class="text-primary fw-bold border-bottom pb-2">Nominee 1</h6>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label required">Nominee 1 Name</label>
+                    <input id="fld_ENominee1" class="form-control" type="text" placeholder="Enter nominee name" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label required">Relationship</label>
+                    <select id="fld_ERelationship1" class="form-select">
+                        <option value="">-- Select Relationship --</option>
+                        <option value="Spouse">Spouse</option>
+                        <option value="Son">Son</option>
+                        <option value="Daughter">Daughter</option>
+                        <option value="Father">Father</option>
+                        <option value="Mother">Mother</option>
+                        <option value="Brother">Brother</option>
+                        <option value="Sister">Sister</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Nominee 1 Date of Birth</label>
+                    <input id="fld_ENominee1Dob" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Share Percentage (%)</label>
+                    <input id="fld_EShare1" class="form-control" type="number" min="0" max="100" placeholder="0" />
+                </div>
+
+                <div class="col-12 mb-4 mt-3">
+                    <h6 class="text-primary fw-bold border-bottom pb-2">Nominee 2</h6>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Nominee 2 Name</label>
+                    <input id="fld_ENominee2" class="form-control" type="text" placeholder="Enter nominee name" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Relationship</label>
+                    <select id="fld_ERelationship2" class="form-select">
+                        <option value="">-- Select Relationship --</option>
+                        <option value="Spouse">Spouse</option>
+                        <option value="Son">Son</option>
+                        <option value="Daughter">Daughter</option>
+                        <option value="Father">Father</option>
+                        <option value="Mother">Mother</option>
+                        <option value="Brother">Brother</option>
+                        <option value="Sister">Sister</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Nominee 2 Date of Birth</label>
+                    <input id="fld_ENominee2Dob" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Share Percentage (%)</label>
+                    <input id="fld_EShare2" class="form-control" type="number" min="0" max="100" placeholder="0" />
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== ATTENDANCE & SHIFT TAB ==================== -->
+        <div class="tab-pane fade" id="attendance">
+            <div class="row">
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Card Type</label>
+                    <input id="fld_ECardType" class="form-control" type="text" placeholder="Enter Card Type" />
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Card Number</label>
+                    @* <input id="fld_ECardNumber" class="form-control" type="number" /> *@
+                    <input id="fld_ECardNumber" class="form-control" type="number" placeholder="Enter attendance card number" />
+                </div>
+
+
+                @* ======== SELECT ST_Code, ST_Name FROM [DigisureERP].[HRMS].[Shift] ======== *@
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Shift Start</label>
+                    <select id="fld_EShiftStart" class="form-select">
+                        <option value="">-- Select Shift Start --</option>
+                    </select>
+                </div>
+                @* ================================================================================= *@ 
+                
+                @* ======== SELECT ST_Code, ST_Name FROM [DigisureERP].[HRMS].[Shift] ======== *@
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Shift Start (Off Season)</label>
+                    <select id="fld_EShiftStartOffSeason" class="form-select">
+                        <option value="">-- Select Shift Start (Off Season) --</option>
+                    </select>
+                </div>
+                @* ================================================================================= *@ 
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Weekly Off Day</label>
+                    <select id="fld_EWeeklyOff" class="form-select">
+                        <option value="">-- Select Day --</option>
+                        <option value="1">Sunday</option>
+                        <option value="2">Monday</option>
+                        <option value="3">Tuesday</option>
+                        <option value="4">Wednesday</option>
+                        <option value="5">Thursday</option>
+                        <option value="6">Friday</option>
+                        <option value="7">Saturday</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Weekly Off (Off Season)</label>
+                    <select id="fld_EWeeklyOffOffSeason" class="form-select">
+                        <option value="">-- Select Day --</option>
+                        <option value="1">Sunday</option>
+                        <option value="2">Monday</option>
+                        <option value="3">Tuesday</option>
+                        <option value="4">Wednesday</option>
+                        <option value="5">Thursday</option>
+                        <option value="6">Friday</option>
+                        <option value="7">Saturday</option>
+                    </select>
+                </div>                
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_EOverTime" class="form-check-input" type="checkbox" onchange="toggleOvertimeRate()" />
+                        <label class="form-check-label" for="fld_EOverTime">Is Overtime Allowed</label>
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    @* <input id="fld_EOverTimeRate" class="form-control" type="number" /> *@
+                    <label class="form-label">Overtime Rate (per hour)</label>
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_EOverTimeRate" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" disabled />
+                    </div>
+                </div>
+
+                @* ======== SELECT LC_Code, LC_Name FROM [DigisureERP].[HRMS].[leave_CATEGORY] ======== *@
+                <div class="col-md-6 mb-3">
+                    @* <input id="fld_ELeaveCategory" class="form-control" type="text" /> *@
+                    <label class="form-label">Leave Category</label>
+                    <select id="fld_ELeaveCategory" class="form-select">
+                        <option value="">-- Select Category --</option>
+                    </select>
+                </div>
+                @* ==================================================================================== *@ 
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Absent Days Opening Balance</label>
+                    @* <input id="fld_EAbsentDaysOp" class="form-control" type="number" /> *@
+                    <input id="fld_EAbsentDaysOp" class="form-control" type="number" min="0" placeholder="0" />
+                </div>
+
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ELeaveCFNotApplicable" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ELeaveCFNotApplicable">Leave CF Not Applicable</label>
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_EFlexibleTimingAllowed" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_EFlexibleTimingAllowed">Is Flexible Timing Allowed</label>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ==================== LOANS & ADVANCES TAB ==================== -->
+        <div class="tab-pane fade" id="loans">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Retaining Advance</label>
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        @* <input id="fld_ERetainingAdvance" class="form-control" type="text" /> *@
+                        <input id="fld_ERetainingAdvance" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Retaining Interest</label>
+                    @* <input id="fld_ERetainingInterest" class="form-control" type="text" /> *@
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_ERetainingInterest" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Retaining Loan</label>
+                    @* <input id="fld_ERetainingLoan" class="form-control" type="number" /> *@
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_ERetainingLoan" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Retaining BIPF Loan</label>
+                    @* <input id="fld_ERetainingBipfLoan" class="form-control" type="number" /> *@
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_ERetainingBipfLoan" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Ex Gratia Amount</label>
+                    @* <input id="fld_EExGratiaAmount" class="form-control" type="number" /> *@
+                    <div class="input-group">
+                        <span class="input-group-text">INR</span>
+                        <input id="fld_EExGratiaAmount" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== HOUSING & QUARTER TAB ==================== -->
+        <div class="tab-pane fade" id="quarter">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Quarter Number</label>
+                    <input id="fld_EQuarterNo" class="form-control" type="text" placeholder="Enter quarter number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Quarter Size (sq ft)</label>
+                    <input id="fld_EQuarterSize" class="form-control" type="number" min="0" placeholder="Enter area in sq ft" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Quarter Location</label>
+                    <input id="fld_EQuarterPlace" class="form-control" type="text" placeholder="Enter quarter location" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Date of Allotment - Quarter I</label>
+                    <input id="fld_EDoaQuarterI" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Date of Allotment - Quarter II</label>
+                    <input id="fld_EDoaQuarterII" class="form-control" type="date" />
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== MISCELLANEOUS TAB ==================== -->
+        <div class="tab-pane fade" id="miscellaneous">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PLI Number</label>
+                    <input id="fld_EPliNumber" class="form-control" type="text" placeholder="Enter PLI number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ESeasonal" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ESeasonal">Is Seasonal</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Reliever</label>
+                    <input id="fld_EReliever" class="form-control" type="number" placeholder="Enter reliever employee ID" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Guardian Name</label>
+                    <input id="fld_EGuardianName" class="form-control" type="text" placeholder="Enter guardian name" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Guardian Address</label>
+                    @* <input id="fld_EGuardianAdd" class="form-control" type="text" /> *@
+                    <textarea id="fld_EGuardianAdd" class="form-control" rows="2" placeholder="Enter guardian address"></textarea>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Guardian Relation</label>
+                    @* <input id="fld_EGuardianRelation" class="form-control" type="text" /> *@
+                    <select id="fld_EGuardianRelation" class="form-select">
+                        <option value="">-- Select Relation --</option>
+                        <option value="Father">Father</option>
+                        <option value="Mother">Mother</option>
+                        <option value="Spouse">Spouse</option>
+                        <option value="Brother">Brother</option>
+                        <option value="Sister">Sister</option>
+                        <option value="Uncle">Uncle</option>
+                        <option value="Aunt">Aunt</option>
+                        <option value="Grandfather">Grandfather</option>
+                        <option value="Grandmother">Grandmother</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">FH Relation</label>
+                    @* <input id="fld_EFhRelation" class="form-control" type="text" /> *@
+                    <input id="fld_EFhRelation" class="form-control" type="text" placeholder="Enter relation with family head" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Reference Form No (GGCA)</label>
+                    @* <input id="fld_ERefFormNoGgca" class="form-control" type="text" /> *@
+                    <input id="fld_ERefFormNoGgca" class="form-control" type="text" placeholder="Enter reference form number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    @* <input id="fld_EDistSugarQty" class="form-control" type="number" /> *@
+                    <label class="form-label">Distributed Sugar Quantity (kg)</label>
+                    <input id="fld_EDistSugarQty" class="form-control" type="number" min="0" step="0.01" placeholder="0.00" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Due Leave Paid Upto</label>
+                    <input id="fld_EDueLeavePaidUpto" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_EBonusNotPayable" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_EBonusNotPayable">Bonus Not Payable</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_EClubMember" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_EClubMember">Is Club Member</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ESuspention" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ESuspention">Is Under Suspension</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+    <script>
+
+        // ==================== PHOTO PREVIEW ====================
+        let photoBytes = null;
+                function previewPhoto(input) {
+
+            if (!input.files || input.files.length === 0)
+                return;
+
+            const file = input.files[0];
+            const reader = new FileReader();
+
+            reader.onload = function (e) {
+
+                $("#photoPreview")
+                    .attr("src", e.target.result)
+                    .show();
+
+                $("#photoPlaceholder").hide();
+
+                $("#btnRemovePhoto").show();   // <-- Add this
+
+                photoBytes = e.target.result.split(',')[1];
+            };
+
+            reader.readAsDataURL(file);
+        }
+        
+        // ==================== COPY ADDRESS ====================
+        function copyAddress() 
+        {
+            const sameAsPermanent = document.getElementById('sameAsPermanent');
+            const padd = document.getElementById('fld_EPadd');
+            const cadd = document.getElementById('fld_ECadd');
+
+            if (sameAsPermanent.checked) {
+                cadd.value = padd.value;
+                cadd.readOnly = true;
+                cadd.style.background = '#e9ecef';
+            } else {
+                cadd.readOnly = false;
+                cadd.style.background = '#fafbfc';
+            }
+        }
+
+        // Sync permanent address to current when checkbox is checked
+        document.getElementById('fld_EPadd').addEventListener('input', function() 
+        {
+            if (document.getElementById('sameAsPermanent').checked) {
+                document.getElementById('fld_ECadd').value = this.value;
+            }
+        });
+
+        // ==================== TOGGLE OVERTIME RATE ====================
+        function toggleOvertimeRate() {
+            const checkbox = document.getElementById('fld_EOverTime');
+            const rateInput = document.getElementById('fld_EOverTimeRate');
+            rateInput.disabled = !checkbox.checked;
+            if (!checkbox.checked) rateInput.value = '';
+        }
+
+        // ==================== TOAST NOTIFICATIONS ====================
+        function showToast(message, type = 'info') 
+        {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `custom-toast ${type}`;
+
+            const icons = {
+                success: 'bi-check-circle-fill',
+                error: 'bi-x-circle-fill',
+                warning: 'bi-exclamation-triangle-fill',
+                info: 'bi-info-circle-fill'
+            };
+
+            const colors = {
+                success: '#198754',
+                error: '#dc3545',
+                warning: '#ffc107',
+                info: '#0d6efd'
+            };
+
+            toast.innerHTML = `
+                <i class="bi ${icons[type]}" style="color: ${colors[type]}; font-size: 1.5rem;"></i>
+                <div style="flex: 1;">
+                    <div style="font-weight: 600; color: #212529;">${type.charAt(0).toUpperCase() + type.slice(1)}</div>
+                    <div style="color: #6c757d; font-size: 0.9rem;">${message}</div>
+                </div>
+                <button onclick="this.parentElement.remove()" style="background: none; border: none; color: #adb5bd; cursor: pointer; font-size: 1.2rem;">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            `;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // ==================== FORM VALIDATION ====================
+        function validateForm() {
+            const requiredFields = {
+                'fld_ECode': 'Employee Code',
+                'fld_EFirstName': 'First Name',
+                'fld_ELastName': 'Last Name',
+                'fld_ESex': 'Gender',
+                'fld_EDob': 'Date of Birth',
+                'fld_EMobileNo': 'Mobile Number',
+                'fld_EPadd': 'Permanent Address',
+                'fld_EName': 'Employee Name',
+                'fld_EDoj': 'Date of Joining',
+                'fld_ESection': 'Section',
+                'fld_EDepartment': 'Department',
+                'fld_EGrade': 'Grade',
+                'fld_EDesig': 'Designation',
+                'fld_EClass': 'Class',
+                'fld_EBasic': 'Basic Salary',
+                'fld_EPayMode': 'Pay Mode',
+                'fld_ECardNumber': 'Card Number',
+                'fld_ENominee1': 'Nominee 1 Name',
+                'fld_ERelationship1': 'Nominee 1 Relationship'
+            };
+
+            let errors = [];
+            let firstError = null;
+
+            for (const [fieldId, label] of Object.entries(requiredFields)) {
+                const el = document.getElementById(fieldId);
+                if (el && (!el.value || el.value.trim() === '')) {
+                    errors.push(label);
+                    el.classList.add('is-invalid');
+                    if (!firstError) firstError = el;
+                } else if (el) {
+                    el.classList.remove('is-invalid');
+                }
+            }
+
+            // Validate mobile number (10 digits)
+            const mobile = document.getElementById('fld_EMobileNo');
+
+            if (mobile && mobile.value && !/^\d{10}$/.test(mobile.value.trim())) {
+                errors.push('Mobile Number must be 10 digits');
+                mobile.classList.add('is-invalid');
+            }
+
+        
+
+            // Validate Aadhar (12 digits)
+            const aadhar = document.getElementById('fld_EAadharNo');
+            if (aadhar && aadhar.value && !/^\\d{12}$/.test(aadhar.value)) {
+                errors.push('Aadhar Number must be 12 digits');
+                aadhar.classList.add('is-invalid');
+            }
+
+            // Validate PAN (format: ABCDE1234F)
+            const pan = document.getElementById('fld_EPanNo');
+            if (pan && pan.value && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan.value.toUpperCase())) {
+                errors.push('PAN Number format invalid (ABCDE1234F)');
+                pan.classList.add('is-invalid');
+            }
+
+            // Validate UAN (12 digits)
+            const uan = document.getElementById('fld_EUanNumber');
+            if (uan && uan.value && !/^\\d{12}$/.test(uan.value)) {
+                errors.push('UAN must be 12 digits');
+                uan.classList.add('is-invalid');
+            }
+
+            // Validate IFSC (11 characters)
+            const ifsc = document.getElementById('fld_EIfscCode');
+            if (ifsc && ifsc.value && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc.value.toUpperCase())) {
+                errors.push('IFSC Code format invalid (SBIN0001234)');
+                ifsc.classList.add('is-invalid');
+            }
+
+            // Validate nominee share total <= 100
+            const share1 = parseFloat(document.getElementById('fld_EShare1')?.value) || 0;
+            const share2 = parseFloat(document.getElementById('fld_EShare2')?.value) || 0;
+            if (share1 + share2 > 100) {
+                errors.push('Total nominee share cannot exceed 100%');
+            }
+
+            if (errors.length > 0) {
+                showToast(`Validation failed: ${errors.join(', ')}`, 'error');
+                if (firstError) {
+                    firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    firstError.focus();
+                }
+                return false;
+            }
+            showToast('All validations passed successfully!', 'success');
+            return true;
+        }
+
+        // ==================== NAVIGATION BETWEEN TABS ====================
+        function goToNextTab() 
+        {
+            const activeTab = document.querySelector('.nav-link.active');
+            const nextTab = activeTab.parentElement.nextElementSibling?.querySelector('.nav-link');
+            if (nextTab) {
+                const tab = new bootstrap.Tab(nextTab);
+                tab.show();
+            }
+        }
+
+        function goToPrevTab() 
+        {
+            const activeTab = document.querySelector('.nav-link.active');
+            const prevTab = activeTab.parentElement.previousElementSibling?.querySelector('.nav-link');
+            if (prevTab) {
+                const tab = new bootstrap.Tab(prevTab);
+                tab.show();
+            }
+        }
+
+        // ==================== KEYBOARD SHORTCUTS ====================
+        document.addEventListener('keydown', function(e) {
+            // Ctrl+S to save draft
+            if (e.ctrlKey && e.key === 's') {
+                e.preventDefault();
+                saveDraft();
+            }
+            // Ctrl+Enter to save
+            if (e.ctrlKey && e.key === 'Enter') {
+                e.preventDefault();
+                saveEmployee();
+            }
+        });
+
+        // ==================== REAL-TIME VALIDATION ====================
+        // document.querySelectorAll('input, select, textarea').forEach(el => {
+        //     el.addEventListener('change', function() {
+        //         // updateCounters();
+        //         // updateSaveStatus(false);
+        //         this.classList.remove('is-invalid');
+        //     });
+
+        //     el.addEventListener('input', function() {
+        //         updateSaveStatus(false);
+        //     });
+        // });
+
+        // ==================== MOBILE NUMBER VALIDATION ====================
+        document.getElementById('fld_EMobileNo')?.addEventListener('input', function(e) {
+            this.value = this.value.replace(/\\D/g, '').substring(0, 10);
+        });
+
+        // ==================== AADHAR NUMBER VALIDATION ====================
+        document.getElementById('fld_EAadharNo')?.addEventListener('input', function(e) {
+            this.value = this.value.replace(/\\D/g, '').substring(0, 12);
+        });
+
+        // ==================== UAN NUMBER VALIDATION ====================
+        document.getElementById('fld_EUanNumber')?.addEventListener('input', function(e) {
+            this.value = this.value.replace(/\\D/g, '').substring(0, 12);
+        });
+
+        // ==================== PAN NUMBER FORMATTING ====================
+        document.getElementById('fld_EPanNo')?.addEventListener('input', function(e) {
+            this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 10);
+        });
+
+        // ==================== IFSC CODE FORMATTING ====================
+        document.getElementById('fld_EIfscCode')?.addEventListener('input', function(e) {
+            this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 11);
+        });
+
+        // ==================== NUMBER INPUTS VALIDATION ====================
+        document.querySelectorAll('input[type="number"]').forEach(el => {
+            el.addEventListener('input', function() {
+                if (this.value < 0) this.value = 0;
+            });
+        });
+
+        // ==================== NOMINEE SHARE VALIDATION ====================
+        function validateNomineeShare() {
+            const share1 = parseFloat(document.getElementById('fld_EShare1')?.value) || 0;
+            const share2 = parseFloat(document.getElementById('fld_EShare2')?.value) || 0;
+
+            if (share1 + share2 > 100) {
+                showToast('Total nominee share cannot exceed 100%', 'warning');
+                return false;
+            }
+            return true;
+        }
+
+        document.getElementById('fld_EShare1')?.addEventListener('change', validateNomineeShare);
+        document.getElementById('fld_EShare2')?.addEventListener('change', validateNomineeShare);
+
+        // ==================== DATE VALIDATIONS ====================
+        function validateDates() {
+            const dob = document.getElementById('fld_EDob')?.value;
+            const doj = document.getElementById('fld_EDoj')?.value;
+            const dom = document.getElementById('fld_EDom')?.value;
+
+            if (dob && doj && new Date(dob) >= new Date(doj)) {
+                showToast('Date of Joining must be after Date of Birth', 'warning');
+                return false;
+            }
+
+            if (dob && dom && new Date(dob) >= new Date(dom)) {
+                showToast('Date of Marriage must be after Date of Birth', 'warning');
+                return false;
+            }
+
+            return true;
+        }
+
+        document.getElementById('fld_EDoj')?.addEventListener('change', validateDates);
+        document.getElementById('fld_EDom')?.addEventListener('change', validateDates);
+
+        // ==================== AUTO-SAVE DRAFT ====================
+        let autoSaveTimer;
+        document.querySelectorAll('input, select, textarea').forEach(el => {
+            el.addEventListener('change', function() {
+                clearTimeout(autoSaveTimer);
+                autoSaveTimer = setTimeout(() => {
+                    const formData = collectFormData();
+                    const hasData = Object.values(formData).some(tab =>
+                        Object.values(tab).some(val => val !== '' && val !== false && val !== null)
+                    );
+                    if (hasData) {
+                        saveDraft();
+                    }
+                }, 30000); // Auto-save after 30 seconds of inactivity
+            });
+        });
+
+        // ==================== PRINT FORM ====================
+        function printForm() {
+            window.print();
+        }
+
+        // ==================== SEARCH EMPLOYEE ====================
+        function searchEmployee(employeeCode) {
+            // Simulate fetching employee data
+            const stored = localStorage.getItem('employee_' + employeeCode);
+            if (stored) {
+                const data = JSON.parse(stored);
+                populateFormData(data);
+                showToast(`Employee ${employeeCode} loaded successfully!`, 'success');
+                return true;
+            }
+            showToast(`Employee ${employeeCode} not found!`, 'error');
+            return false;
+        }
+
+        // ==================== DUPLICATE CHECK ====================
+        document.getElementById('fld_ECode')?.addEventListener('blur', function() 
+        {
+            const code = this.value.trim();
+            if (code) {
+                const stored = localStorage.getItem('employee_' + code);
+                if (stored) {
+                    if (confirm(`Employee ${code} already exists. Load existing data?`)) {
+                        const data = JSON.parse(stored);
+                        populateFormData(data);
+                        showToast(`Employee ${code} loaded!`, 'info');
+                    }
+                }
+            }
+        });
+
+        // ==================== INITIALIZE ====================
+        document.addEventListener('DOMContentLoaded', function() 
+        {
+            // Update counters on load
+            // updateCounters();
+
+            // Check for draft on load
+            const draft = localStorage.getItem('employee_draft_new');
+            if (draft) {
+                const parsed = JSON.parse(draft);
+                const hoursSinceSave = (new Date() - new Date(parsed.savedAt)) / (1000 * 60 * 60);
+                if (hoursSinceSave < 24) {
+                    if (confirm('You have an unsaved draft from ' + new Date(parsed.savedAt).toLocaleString() + '. Load it?')) {
+                        populateFormData(parsed.data);
+                        showToast('Draft loaded!', 'info');
+                    }
+                }
+            }
+
+            // Set max date for DOB to today
+            const today = new Date().toISOString().split('T')[0];
+            const dobField = document.getElementById('fld_EDob');
+            if (dobField) dobField.max = today;
+
+            // Set max date for DOM to today
+            const domField = document.getElementById('fld_EDom');
+            if (domField) domField.max = today;
+
+            // Set max date for DOJ to today
+            const dojField = document.getElementById('fld_EDoj');
+            if (dojField) dojField.max = today;
+
+            showToast('Employee Management System ready!', 'info');
+        });
+
+        // ==================== TAB SWITCHING EVENT ====================
+        document.getElementById('empTabs').addEventListener('shown.bs.tab', function(e) {
+            // updateCounters();
+        });
+    </script>
+</body>
+</html>

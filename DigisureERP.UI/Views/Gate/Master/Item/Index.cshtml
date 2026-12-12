@@ -1,0 +1,301 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Item";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Item</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_GATE_ITEM" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Item</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="itemGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="itemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="itemModalTitle">New Item</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editItemId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Gate/Master/Item/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveItem()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+                var canEditPerm = @(Perms.Has("MANAGE_GATE_ITEM", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+                var canDeletePerm = @(Perms.Has("MANAGE_GATE_ITEM", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+                    var gridColumns = [];
+
+// Runtime per-user gating — each permission checked independently.
+(function () {
+    var tmpl = '';
+
+    if (canEditPerm)
+        tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${itemCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+
+    if (canDeletePerm)
+        tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${itemCode}&quot;)"><i class="bi bi-trash"></i></button>';
+
+    if (tmpl) {
+        gridColumns.push({
+            headerText: 'Actions',
+            width: 120,
+            textAlign: 'Center',
+            template: tmpl
+        });
+    }
+})();
+
+gridColumns.push(
+    { field: 'itemCode', headerText: 'Item Code', isPrimaryKey: true, width: 130 },
+    { field: 'itemName', headerText: 'Item Name', width: 200 },
+    { field: 'uom', headerText: 'UOM', width: 100 },
+    { field: 'stock', headerText: 'Stock', width: 120, textAlign: 'Right' },
+    { field: 'stockValue', headerText: 'Stock Value', width: 130, textAlign: 'Right' },
+    { field: 'openingBalance', headerText: 'Opening Balance', width: 150, textAlign: 'Right' },
+    { field: 'openingValue', headerText: 'Opening Value', width: 140, textAlign: 'Right' },
+    { field: 'averageRate', headerText: 'Average Rate', width: 130, textAlign: 'Right' },
+    { field: 'class', headerText: 'Class', width: 100 },
+    { field: 'itemType', headerText: 'Item Type', width: 120 },
+    { field: 'lock', headerText: 'Lock', width: 100, displayAsCheckBox: true, textAlign: 'Center' },
+    { field: 'weightment', headerText: 'Weightment', width: 120 },
+    { field: 'narration', headerText: 'Narration', width: 250 }
+);
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    columns: gridColumns,
+    allowPaging: true,
+    allowSorting: true,
+    allowFiltering: true,
+    filterSettings: {
+        type: 'Excel'
+    },
+    toolbar: [
+        'Search',
+        {
+            text: 'Excel',
+            prefixIcon: 'e-excelexport',
+            id: 'Excel'
+        },
+        {
+            text: 'PDF',
+            prefixIcon: 'e-pdfexport',
+            id: 'PDF'
+        },
+        {
+            text: 'Refresh',
+            prefixIcon: 'e-refresh',
+            id: 'Refresh'
+        }
+    ],
+    toolbarClick: function (args) {
+        switch (args.item.id) {
+            case 'Excel':
+                ReportInExcel();
+                break;
+
+            case 'PDF':
+                ReportInPdf();
+                break;
+
+            case 'Refresh':
+                loadList();
+                break;
+        }
+    }
+});
+
+grid.appendTo('#itemGrid');
+
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+
+setTimeout(function () {
+    loadList();
+}, 300);
+
+        function loadList() {
+                    $.get('/Gate/Master/Item/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editItemId').value = '';
+            document.getElementById('itemModalTitle').textContent = 'New Item';
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#itemModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('itemModal'));
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+            var row = grid.dataSource.find(function (r) {
+                console.log(r)
+                return r.itemCode === id; });
+            if (!row) return;
+            document.getElementById('editItemId').value = id;
+            document.getElementById('itemModalTitle').textContent = 'Edit Item';
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#itemModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('itemModal'));
+            modal.show();
+        }
+
+        function saveItem() {
+                   
+            var dto = {
+            itemCode: document.getElementById('fld_ItemCode').value,
+            itemName: document.getElementById('fld_ItemName').value,
+            uom: document.getElementById('fld_UOM').value,
+            stock: document.getElementById('fld_Stock').value,
+            stockValue: document.getElementById('fld_StockValue').value,
+            openingBalance: document.getElementById('fld_OpeningBalance').value,
+            openingValue: document.getElementById('fld_OpeningValue').value,
+            averageRate: document.getElementById('fld_AverageRate').value,
+            class: document.getElementById('fld_Class').value,
+            itemType: document.getElementById('fld_ItemType').value,
+            lock: document.getElementById('fld_Lock').value === "true",
+            weightment: document.getElementById('fld_Weightment').value === "true",
+            narration: document.getElementById('fld_Narration').value
+        };
+            if (isEdit) {
+                var id = document.getElementById('editItemId').value;
+                        console.log("ID:", id);
+        console.log("DTO:", dto);
+        console.log("JSON:", JSON.stringify(dto));
+                        $.ajax({ url: '/Gate/Master/Item/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                                //console.log(response)
+                                        if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                else{
+                                    AlertBox(response.message, 'error');
+                                            loadList();
+                                        }
+                       
+                         modal.hide(); loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); }
+                        });
+            } else {
+                        $.ajax({ url: '/Gate/Master/Item/Create', method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                            success: function (response) {
+                                        if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                else {
+                                    AlertBox(response.message, 'error');
+                loadList();
+                                        }
+                                 modal.hide(); loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); }
+                        });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#itemModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#itemModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) 
+        {
+            document.getElementById('fld_ItemCode').value = row.itemCode ?? '';
+            document.getElementById('fld_ItemName').value = row.itemName ?? '';
+            document.getElementById('fld_UOM').value = row.uom ?? '';
+            document.getElementById('fld_Stock').value = row.stock ?? '';
+            document.getElementById('fld_StockValue').value = row.stockValue ?? '';
+            document.getElementById('fld_OpeningBalance').value = row.openingBalance ?? '';
+            document.getElementById('fld_OpeningValue').value = row.openingValue ?? '';
+            document.getElementById('fld_AverageRate').value = row.averageRate ?? '';
+            document.getElementById('fld_Class').value = row.class ?? '';
+            document.getElementById('fld_ItemType').value = row.itemType ?? '';
+            document.getElementById('fld_Lock').value = row.lock ? "true" : "false";
+            document.getElementById('fld_Weightment').value = row.weightment ? "true" : "false";
+            document.getElementById('fld_Narration').value = row.narration ?? '';
+        }
+
+                function deleteRecord(id) {
+                    Swal.fire({
+                        title: 'Are you sure?',
+                        text: 'Delete this Plant? This cannot be undone.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#d33',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Yes, delete it!',
+                        cancelButtonText: 'Cancel'
+                    }).then((result) => {
+                        if (!result.isConfirmed) return;
+
+                        $.ajax({
+                            url: '/Gate/Master/Item/Delete?id=' + id,
+                            method: 'DELETE',
+                            success: function (response) {
+                                if (response.success) { AlertBox(response.message, 'success'); }
+                                else {
+                                    AlertBox(response.message, 'error');
+                                }
+
+                                loadList();
+                            },
+                            error: function (x) {
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: x.responseJSON?.error || 'Delete failed.',
+                                    icon: 'error'
+                                });
+                            }
+                        });
+                    });
+                }
+
+// Added PDF and EXECL 
+function ReportInExcel() {
+    window.location.href = '/Gate/Master/Item/ReportExcel';
+}
+
+function ReportInPdf() {
+    window.location.href = '/Gate/Master/Item/ReportPdf';
+}
+//
+    </script>
+
+}

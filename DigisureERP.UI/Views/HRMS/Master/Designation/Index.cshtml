@@ -1,0 +1,634 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Designation";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Designation</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_DESIGNATION" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Designation</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="designationGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="designationModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="designationModalTitle">New Designation</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editDesignationId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/Designation/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveDesignation()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_DESIGNATION", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_DESIGNATION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        
+        // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${dgCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${dgCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'dgCode', headerText: 'Designation Code', isPrimaryKey: true, width: 130 },
+                    { field: 'dgName', headerText: 'Designation Name', width: 150 },
+                    { field: 'dgClass', headerText: 'Class', width: 150, textAlign: 'Right' },
+                    { field: 'dgManpower', headerText: 'Man Power', width: 150, textAlign: 'Right' },
+                    { field: 'dgExpMin', headerText: 'Minimum Experiance', width: 150, textAlign: 'Right' },
+                    { field: 'dgExpIdeal', headerText: 'Ideal Experiance', width: 150, textAlign: 'Right' },
+                    { field: 'dgExpPref', headerText: 'Professional Experiance', width: 150, textAlign: 'Right' },
+        );
+
+                var grid = new ej.grids.Grid({
+                dataSource: [],
+                    columns: gridColumns,
+                    allowPaging: true,
+                    showColumnChooser: true,
+                    enablePersistence: true,
+                    allowSorting: true,
+                    allowFiltering: true,
+                    filterSettings: {
+                        type: 'Excel'
+                    },
+                                //======== Excep & PDF Download ==============
+                                toolbar: [
+                                    'Search',
+                                    'ColumnChooser',
+                                    {
+                                        text: 'Excel',
+                                        prefixIcon: 'e-excelexport',
+                                        id: 'Excel'
+                                    },
+                                    {
+                                        text: 'PDF',
+                                        prefixIcon: 'e-pdfexport',
+                                        id: 'PDF'
+                                    },
+                                    {
+                                        text: 'Refresh',
+                                        prefixIcon: 'e-refresh',
+                                        id: 'Refresh'
+                                    }
+                                ],
+
+                                toolbarClick: function (args) {
+
+                                    switch (args.item.id) {
+
+                                        case 'Excel':
+                                            ReportInExcel();
+                                            break;
+
+                                        case 'PDF':
+                                            ReportInPdf();
+                                            break;
+
+                                        case 'Refresh':
+                                            loadList();
+                                            break;
+                                    }
+                                },
+                                //======== Excep & PDF Download ==============
+
+            });
+            grid.appendTo('#designationGrid');
+            grid.dataBound = function () {
+                this.columns.forEach(col => {
+                    const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                    if (input) {
+                        input.placeholder = col.headerText;
+                    }
+                });
+            };
+            setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/designation/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        //================================== Start Validation========================================
+
+           var DESIGNATION_CODE_REGEX = /^[A-Za-z0-9-]+$/;
+           var DESIGNATION_NAME_REGEX = /^[A-Za-z0-9 .'-]+$/;
+           
+           
+           function validateDesignationForm()
+           {
+               clearValidation();
+           
+               var valid = true;
+           
+               var code = $('#fld_DgCode').val().trim();
+               var name = $('#fld_DgName').val().trim();
+               var dgClass = $('#fld_DgClass').val().trim();
+               var manpower = $('#fld_DgManpower').val().trim();
+               var expMin = $('#fld_DgExpMin').val().trim();
+               var expIdeal = $('#fld_DgExpIdeal').val().trim();
+               var expPref = $('#fld_DgExpPref').val().trim();
+           
+           
+               // Designation Code
+               if (!isEdit)
+               {
+                   if (!code)
+                   {
+                       setError('fld_DgCode', 'err_designationCode', 'Designation Code is required.');
+                       valid = false;
+                   }
+                   else if (code.length > 6)
+                   {
+                       setError('fld_DgCode', 'err_designationCode', 'Designation Code cannot exceed 6 characters.');
+                       valid = false;
+                   }
+                   else if (!DESIGNATION_CODE_REGEX.test(code))
+                   {
+                       setError('fld_DgCode', 'err_designationCode', 'Only letters, numbers, hyphen are allowed.');
+                       valid = false;
+                   }
+               }
+           
+           
+               // Designation Name
+               if (!name)
+               {
+                   setError('fld_DgName', 'err_designationName', 'Designation Name is required.');
+                   valid = false;
+               }
+               else if (name.length > 30)
+               {
+                   setError('fld_DgName', 'err_designationName', 'Designation Name cannot exceed 30 characters.');
+                   valid = false;
+               }
+               else if (!DESIGNATION_NAME_REGEX.test(name))
+               {
+                   setError('fld_DgName', 'err_designationName', 'Only letters, numbers, spaces and .');
+                   valid = false;
+               }
+           
+           
+               // Class
+               if (dgClass)
+               {
+                   if (!/^\d+$/.test(dgClass))
+                   {
+                       setError('fld_DgClass', 'err_dgClass', 'Only numbers are allowed.');
+                       valid = false;
+                   }
+                   else if (parseInt(dgClass) > 255)
+                   {
+                       setError('fld_DgClass', 'err_dgClass', 'Class should be between 0 and 255.');
+                       valid = false;
+                   }
+               }
+           
+           
+               // Man Power
+               if (manpower)
+               {
+                   if (!/^\d+$/.test(manpower))
+                   {
+                       setError('fld_DgManpower', 'err_manpower', 'Only numbers are allowed.');
+                       valid = false;
+                   }
+                   else if (parseInt(manpower) > 32767)
+                   {
+                       setError('fld_DgManpower', 'err_manpower', 'Man Power should be between 0 and 32767.');
+                       valid = false;
+                   }
+               }
+           
+           
+               // Minimum Experience
+               if (expMin)
+               {
+                   if (!/^\d+$/.test(expMin))
+                   {
+                       setError('fld_DgExpMin', 'err_dgExpMin', 'Only numbers are allowed.');
+                       valid = false;
+                   }
+                   else if (parseInt(expMin) > 42)
+                   {
+                       setError('fld_DgExpMin', 'err_dgExpMin', 'Minimum Experience should be between 0 and 42.');
+                       valid = false;
+                   }
+               }
+           
+           
+               // Ideal Experience
+               if (expIdeal)
+               {
+                   if (!/^\d+$/.test(expIdeal))
+                   {
+                       setError('fld_DgExpIdeal', 'err_dgExpIdeal', 'Only numbers are allowed.');
+                       valid = false;
+                   }
+                   else if (parseInt(expIdeal) > 42)
+                   {
+                       setError('fld_DgExpIdeal', 'err_dgExpIdeal', 'Ideal Experience should be between 0 and 42.');
+                       valid = false;
+                   }
+               }
+           
+           
+               // Professional Experience
+               if (expPref)
+               {
+                   if (!/^\d+$/.test(expPref))
+                   {
+                       setError('fld_DgExpPref', 'err_dgExpPref', 'Only numbers are allowed.');
+                       valid = false;
+                   }
+                   else if (parseInt(expPref) > 42)
+                   {
+                       setError('fld_DgExpPref', 'err_dgExpPref', 'Professional Experience should be between 0 and 42.');
+                       valid = false;
+                   }
+               }
+           
+           
+               return valid;
+           }
+
+        //================================== End Validation========================================
+
+         //=============== Clear individual field error when the value becomes valid =========================== Start
+             function validateFieldOnInput(fieldId) {
+                  const field = document.getElementById(fieldId);
+              
+                  if (!field) return;
+              
+                  field.addEventListener('input', function () {
+                      validateDesignationForm();
+                  });
+              }
+              
+              validateFieldOnInput('fld_DgCode');
+              validateFieldOnInput('fld_DgName');
+              validateFieldOnInput('fld_DgClass');
+              validateFieldOnInput('fld_DgManpower');
+              validateFieldOnInput('fld_DgExpMin');
+              validateFieldOnInput('fld_DgExpIdeal');
+              validateFieldOnInput('fld_DgExpPref');
+        //=============== Clear individual field error when the value becomes valid =========================== End
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editDesignationId').value = '';
+            document.getElementById('designationModalTitle').textContent = 'New Designation';
+            clearForm();
+            clearValidation();
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#designationModal [data-pk-field]').forEach(function (el) {
+                 const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('designationModal'));
+            modal.show();
+        }
+
+
+         async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('designationModalTitle').textContent = 'Edit Designation';
+
+                const response = await fetch('/hrms/master/designation/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get designation details.');
+                }
+
+                const designation = await response.json();
+
+                // Store primary key
+                document.getElementById('editDesignationId').value = designation.dgCode;
+
+                // Populate form from API response
+                fillForm(designation);
+
+                document.querySelectorAll('#designationModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('designationModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading designation:', error);
+
+                alert(error.message || 'Unable to load designation details.');
+            }
+        }
+
+        function saveDesignation() 
+        {
+              if (!validateDesignationForm())
+                  return;
+
+            var dto = 
+            {
+                dgCode: document.getElementById('fld_DgCode').value,
+                dgName: document.getElementById('fld_DgName').value,
+                dgClass: parseFloat(document.getElementById('fld_DgClass').value) || 0,
+                dgManpower: parseFloat(document.getElementById('fld_DgManpower').value) || 0,
+                dgExpMin: parseFloat(document.getElementById('fld_DgExpMin').value) || 0,
+                dgExpIdeal: parseFloat(document.getElementById('fld_DgExpIdeal').value) || 0,
+                dgExpPref: parseFloat(document.getElementById('fld_DgExpPref').value) || 0
+            };
+
+            if (isEdit) 
+            {
+                var id = document.getElementById('editDesignationId').value;            
+                $.ajax({
+                        url: '/hrms/master/designation/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            } 
+            else 
+              {
+                $.ajax({
+                        url: '/hrms/master/designation/Create',
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                      
+                        success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                        },                     
+                        error: function (x) {
+                            AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                        }
+                    });
+
+            }
+        }
+
+        function clearForm() 
+        {
+            document.querySelectorAll('#designationModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#designationModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) 
+        {
+            document.getElementById('fld_DgCode').value = row.dgCode ?? '';
+            document.getElementById('fld_DgName').value = row.dgName ?? '';
+            document.getElementById('fld_DgClass').value = row.dgClass ?? '';
+            document.getElementById('fld_DgManpower').value = row.dgManpower ?? '0';
+            document.getElementById('fld_DgExpMin').value = row.dgExpMin ?? '0';
+            document.getElementById('fld_DgExpIdeal').value = row.dgExpIdeal ?? '0';
+            document.getElementById('fld_DgExpPref').value = row.dgExpPref ?? '0';
+        }
+
+             function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Designation? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/designation/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Designation',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Designation deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Designation.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+         
+
+            //=========== ReportInExcel PDF =============
+            function ReportInExcel()
+            {
+                window.location.href = '/hrms/master/designation/ReportExcel';
+            }
+            function ReportInPdf()
+            {
+                window.location = '/hrms/master/designation/ReportPdf';
+            }
+            //=========== ReportInExcel PDF =============
+            function clearValidation()
+            {
+                $('.is-invalid').removeClass('is-invalid');
+            
+                $('#err_designationCode').text('');
+                $('#err_designationName').text('');
+                $('#err_dgClass').text('');
+                $('#err_manpower').text('');
+                $('#err_dgExpMin').text('');
+                $('#err_dgExpIdeal').text('');
+                $('#err_dgExpPref').text('');
+            }
+    </script>
+}

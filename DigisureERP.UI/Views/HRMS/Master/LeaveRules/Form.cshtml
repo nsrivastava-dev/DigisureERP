@@ -1,0 +1,93 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for LeaveRules — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Leave Category <span class="text-danger">*</span></label>
+            @* <input id="fld_LrCategory" class="form-control" type="text" data-pk-field="true" /> *@
+            <select id="fld_LrCategory" class="form-select" data-pk-field="true">
+                <option value="">-- Select Location --</option>
+            </select>
+            <div id="err_lrCategory" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Leave Heads <span class="text-danger">*</span></label>
+            @* <input id="fld_LrLeave" class="form-control" type="text" data-pk-field="true" /> *@
+            <select id="fld_LrLeave" class="form-select" data-pk-field="true">
+                <option value="">-- Select Location --</option>
+            </select>
+            <div id="err_lrLeave" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Max Leave</label>
+            <input id="fld_LrMax" class="form-control" type="number" />
+            <div id="err_lrMax" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Max CF</label>
+            <input id="fld_LrMaxCf" class="form-control" type="number" />
+            <div id="err_lrMaxCf" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Interval</label>
+            <input id="fld_LrInterval" class="form-control" type="number" />
+            <div id="err_lrInterval" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_LrWorking" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_LrWorking"> Working <span class="text-danger">*</span></label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_LrCarry" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_LrCarry">Carry</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_LrExcess" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_LrExcess">Excess</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_LrEncash" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_LrEncash">Encash</label>
+            </div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_LrCrBefore" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_LrCrBefore">CR Before</label>
+            </div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Start Active</label>
+            <input id="fld_LrStartActive" class="form-control" type="date" />
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Expiry Date</label>
+            <input id="fld_LrExpDate" class="form-control" type="date" />
+        </div>
+       
+</div>

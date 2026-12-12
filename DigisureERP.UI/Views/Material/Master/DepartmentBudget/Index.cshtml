@@ -1,0 +1,538 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Department Budget";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Department Budget</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_DEPARTMENT_BUDGET" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Department Budget</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="departmentBudgetGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="departmentBudgetModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="departmentBudgetModalTitle">New Department Budget</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editDepartmentBudgetId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/material/master/DepartmentBudget/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveDepartmentBudget()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+        var gridColumns = [];
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_DEPARTMENT_BUDGET", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_DEPARTMENT_BUDGET", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+        var departmentData = [];
+        var departmentCombo = createLookupCombo("#fld_BDepartment", "/MasterialCostSetupSetup/Department/GetAll", "Department",
+            {
+                textField: "departmentName",
+                valueField: "departmentCode",
+                concatFields: true,
+                callback: function (list) {
+                    departmentData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var budgetData = [];
+        var budgetCombo = createLookupCombo("#fld_BBudgetCode", "/Material/Master/BudgetHead/GetAll", "BudgetHead",
+            {
+                textField: "budgetHeadName",
+                valueField: "budgetHeadCode",
+                concatFields: true,
+                callback: function (list) {
+                    budgetData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var dataPeriodData = [];
+        var dataPeriodCombo = createLookupCombo("#fld_BDataperiod", "/Users/GetDataPeriod", "DataPeriod",
+            {
+                textField: "dName",
+                valueField: "dCode",
+                concatFields: true,
+                callback: function (list) {
+                    dataPeriodData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${bDataperiod}~~${bDepartment}~~${bBudgetCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${bDataperiod}~~${bDepartment}~~${bBudgetCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+ gridColumns.push(
+            { field: 'bDataperiod', headerText: 'Data Period', isPrimaryKey: true, width: 130, valueAccessor: lookupValueAccessor(dataPeriodData, "dCode", "dName") },
+            { field: 'bDepartment', headerText: 'Department', isPrimaryKey: true, width: 130, valueAccessor: lookupValueAccessor(departmentData, "departmentCode", "departmentName") },
+            { field: 'bBudgetCode', headerText: 'Budget Head', isPrimaryKey: true, width: 130, valueAccessor: lookupValueAccessor(budgetData, "budgetHeadCode", "budgetHeadName") },
+            { field: 'bAmount', headerText: 'Amount', width: 150, textAlign: 'Right' },
+            { field: 'bExpLpr', headerText: 'LPR Expense', width: 150, textAlign: 'Right' },
+            { field: 'bExpPo', headerText: 'PO Amount', width: 150, textAlign: 'Right' },
+            { field: 'bExpGi', headerText: 'Gi Amount', width: 150, textAlign: 'Right' },
+            { field: 'bExpIss', headerText: 'Issue Amount', width: 150, textAlign: 'Right' },
+    );
+
+
+
+
+        var exportColumns = gridColumns
+            .filter(col => col.field !== "actions") // Exclude Actions column
+            .map(col => {
+                var exportCol = { ...col }; // Clone column
+
+                delete exportCol.width;      // Remove width
+                delete exportCol.template;   // Remove template
+                delete exportCol.clipMode;
+                delete exportCol.textAlign;  // Optional
+
+                return exportCol;
+            });
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        showColumnChooser: true,
+        enablePersistence: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+                    allowExcelExport: true,
+                    allowPdfExport: true,
+                    toolbar: ['Search', 'ExcelExport', 'PdfExport', , 'ColumnChooser', {
+                        text: 'Refresh',
+                        prefixIcon: 'e-refresh',
+                        id: 'Refresh'
+                    }],
+                    toolbarClick: function (args) {
+
+                        // Excel Export
+                        if (args.item.id.indexOf('excelexport') !== -1) {
+
+                            var exportProperties = {
+
+                                fileName: "DepartmentBudgetMaster.xlsx",
+
+                                columns: exportColumns,
+
+                                header: {
+                                    headerRows: 2,
+                                    rows: [
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "Department Budget Master Report",
+                                                style: {
+                                                    fontSize: 18,
+                                                    bold: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        },
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "Generated On : " + new Date().toLocaleString(),
+                                                style: {
+                                                    fontSize: 11,
+                                                    italic: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.excelExport(exportProperties);
+                        }
+
+                        // PDF Export
+                        if (args.item.id.indexOf('pdfexport') !== -1) {
+
+                            var pdfExportProperties = {
+
+                                fileName: "DepartmentBudgetMaster.pdf",
+                                pageOrientation: "Landscape",
+                                pageSize: "A4",
+                                fitColumnsToPage: true,
+                                columns: exportColumns,
+
+                                header: {
+                                    fromTop: 0,
+                                    height: 70,
+                                    contents: [
+                                        {
+                                            type: 'Text',
+                                            value: 'Department Budget Master Report',
+                                            position: { x: 180, y: 20 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 18,
+                                                hAlign: 'Center',
+                                                bold: true
+                                            }
+                                        },
+                                        {
+                                            type: 'Text',
+                                            value: 'Generated On : ' + new Date().toLocaleString(),
+                                            position: { x: 160, y: 45 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 10,
+                                                hAlign: 'Center',
+                                                italic: true
+                                            }
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.pdfExport(pdfExportProperties);
+                        }
+
+                        if (args.item.id.indexOf('Refresh') !== -1) {
+                            loadList();
+                        }
+                    },
+                    // Excel Header Styling
+                    excelHeaderQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.bold = true;
+                        args.style.backColor = "#4472C4";
+                        args.style.fontColor = "#FFFFFF";
+                        args.style.hAlign = "Center";
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+                    // Excel Data Cell Styling
+                    excelQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+    }
+);
+grid.appendTo('#departmentBudgetGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    $.ajax({
+        url: '/material/master/departmentbudget/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }
+    });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+    document.getElementById('editDepartmentBudgetId').value = '';
+    document.getElementById('departmentBudgetModalTitle').textContent = 'New DepartmentBudget';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#departmentBudgetModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('departmentBudgetModal'));
+    modal.show();
+}
+
+async function openEdit(id) {
+    clearValidation();
+    isEdit = true;
+    try {
+        document.getElementById(
+            'departmentBudgetModalTitle'
+        ).textContent = 'Edit Department Budget';
+        const response = await fetch('/Material/Master/departmentBudget/GetById?compositeKey='+ encodeURIComponent(id),
+            {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json'
+                }
+            }
+        );
+        if (!response.ok) { const error = await response.json().catch(() => null);
+             throw new Error(error?.error || 'Failed to get Department Budget details.'
+            );}
+        const departmentBudget = await response.json();
+
+        // Store complete composite key
+        document.getElementById('editDepartmentBudgetId').value = id;
+
+        // Fill form
+        fillForm(departmentBudget);
+        // Hide Composite Primary Key fields
+        document
+            .querySelectorAll(
+                '#departmentBudgetModal [data-pk-field]'
+            )
+            .forEach(function (el) {
+
+                const col = el.closest('.col-md-6');
+
+                if (col) {
+                    col.style.display = '';
+                           
+                }
+                        el.classList.add('bg-light');
+                        if (el.id === 'fld_BDataperiod' && dataPeriodCombo) {
+                            dataPeriodCombo.enabled = false;
+                        }
+                        else if (el.id === 'fld_BDepartment' && departmentCombo) {
+                            departmentCombo.enabled = false;
+                        }
+                        else if (el.id === 'fld_BBudgetCode' && budgetCombo) {
+                            budgetCombo.enabled = false;
+                        }
+                        else {
+                            // Normal input
+                            el.readOnly = true;
+                        }
+
+            });
+
+        modal = bootstrap.Modal.getOrCreateInstance(
+            document.getElementById(
+                'departmentBudgetModal'
+            )
+        );
+
+        modal.show();
+
+    }
+    catch (error) {
+
+        console.error(
+            'Error loading Department Budget:',
+            error
+        );
+
+        AlertBox(
+            error.message 
+            || 'Unable to load Department Budget details.',
+            'error'
+        );
+
+    }
+}
+
+
+function saveDepartmentBudget() {
+            let valid = true;
+    var dto = {
+                bDataperiod: nullIfEmpty(dataPeriodCombo.value),
+        bDepartment: departmentCombo.value,
+        bBudgetCode: nullIfEmpty(budgetCombo.value),
+        bAmount: nullIfEmpty(document.getElementById('fld_BAmount').value),
+        bExpLpr: nullIfEmpty(document.getElementById('fld_BExpLpr').value),
+        bExpPo: nullIfEmpty(document.getElementById('fld_BExpPo').value),
+        bExpGi: nullIfEmpty(document.getElementById('fld_BExpGi').value),
+        bExpIss: nullIfEmpty(document.getElementById('fld_BExpIss').value)
+    };
+            console.table(dto)
+    if (isEdit) {
+                clearValidation();
+        var id = document.getElementById('editDepartmentBudgetId').value;
+        $.ajax({ url: '/material/master/departmentbudget/Update?compositeKey=' + encodeURIComponent(id), method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        //console.log(response)
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+
+                        modal.hide(); loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error'); }
+                });
+            } else {
+                clearValidation();
+                if (dataPeriodCombo.value == null) {
+                    setError('fld_BDataperiod', 'err_BDataperiod', 'Data Period is required.');
+                    valid = false;
+                }
+
+                if (departmentCombo.value == null) {
+                    console.log("Department validation triggered!");
+
+                    setError(
+                        'fld_BDepartment',
+                        'err_BDepartment',
+                        'Department is required.'
+                    );
+                    console.log("Error element:", $('#err_BDepartment'));
+                    console.log("Error text:", $('#err_BDepartment').text());
+
+                    valid = false;
+                }
+
+                if (budgetCombo.value == null) {
+                    setError('fld_BBudgetCode', 'err_BBudgetCode', 'Budget is required.');
+                    valid = false;
+                }
+                if (!valid)
+                    return;
+        $.ajax({ url: '/material/master/departmentbudget/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                        modal.hide(); loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error'); }
+                });
+            }
+}
+
+function fillForm(row) {
+    dataPeriodCombo.value = row.bDataperiod;
+    departmentCombo.value = row.bDepartment;
+    budgetCombo.value = row.bBudgetCode;
+    document.getElementById('fld_BAmount').value = row.bAmount ?? '';
+    document.getElementById('fld_BExpLpr').value = row.bExpLpr ?? '';
+    document.getElementById('fld_BExpPo').value = row.bExpPo ?? '';
+    document.getElementById('fld_BExpGi').value = row.bExpGi ?? '';
+    document.getElementById('fld_BExpIss').value = row.bExpIss ?? '';
+}
+
+function deleteRecord(id) {
+
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Inventory Group? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    url: '/material/master/departmentbudget/Delete?compositeKey=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); }
+                        else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+
+
+    
+}
+
+function clearValidation() {
+
+    $('.is-invalid').removeClass('is-invalid');
+    $('#err_BDataperiod').text('');
+    $('#err_BDepartment').text('');
+    $('#err_BBudgetCode').text('');
+}
+
+//=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/material/master/DepartmentBudget/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/material/master/DepartmentBudget/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+</script>
+}

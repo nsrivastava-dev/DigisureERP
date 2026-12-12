@@ -1,0 +1,509 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Balance Sheet";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Balance Sheet</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_BALANCE_SHEET" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Balance Sheet</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="bsheetGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="bsheetModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bsheetModalTitle">New Balance Sheet</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBsheetId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/finance/master/Bsheet/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBsheet()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_BALANCE_SHEET", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_BALANCE_SHEET", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser
+        );
+
+        var gridColumns = [];
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${bhCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${bhCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'bhCode', headerText: 'Balance Sheet Code', isPrimaryKey: true, width: 130 },
+                    { field: 'bhName', headerText: 'Balance Sheet Name', width: 150 },
+                    { field: 'bhSDate', headerText: 'Start Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'bhEDate', headerText: 'End Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+        );
+
+        var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: true,
+                allowSorting: true,
+                allowFiltering: true,
+                allowResizing: true,
+                filterSettings: {
+                    type: 'Excel'
+                },
+                allowExcelExport: true,
+                allowPdfExport: true,
+                toolbar: ['Search', 'ColumnChooser','ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                toolbarClick: function (args) {
+                    if (args.item.id === 'Refresh') { loadList(); return; }
+
+                    if (args.item.id === 'bsheetGrid_excelexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var excelExportProperties = {
+                            fileName: "Balance Sheet Master Report.xlsx",
+                            theme: {
+                                header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                            },
+                            header: {
+                                headerRows: 2,
+                                rows: [
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "BALANCE SHEET MASTER REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                ]
+                            }
+                        };
+
+                        grid.excelExport(excelExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('Excel export failed:', err);
+                            AlertBox('Excel export failed. See browser console for details.', 'error');
+                        });
+                    }
+
+                    if (args.item.id === 'bsheetGrid_pdfexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var pdfExportProperties = {
+                            fileName: "Balance Sheet Master Report.pdf",
+                            header: {
+                                fromTop: 0, height: 70,
+                                contents: [
+                                    { type: "Text", value: "BALANCE SHEET MASTER REPORT", position: { x: 180, y: 15 }, style: { textBrushColor: "#000000", fontSize: 18 } },
+                                    { type: "Text", value: "Generated On : " + new Date().toLocaleDateString(), position: { x: 180, y: 40 }, style: { textBrushColor: "#000000", fontSize: 11 } },
+                                    { type: "Line", points: { x1: 20, y1: 60, x2: 570, y2: 60 }, style: { penColor: "#000000", penSize: 1 } }
+                                ]
+                            }
+                        };
+
+                        grid.pdfExport(pdfExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('PDF export failed:', err);
+                            AlertBox('PDF export failed. See browser console for details.', 'error');
+                        });
+                    }
+                },
+            }
+        );
+        grid.appendTo('#bsheetGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            grid.showSpinner();
+            $.ajax
+            ({
+                url: '/finance/master/bsheet/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r)
+                {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                },
+                complete: function ()
+                {
+                    grid.hideSpinner();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editBsheetId').value = '';
+            document.getElementById('bsheetModalTitle').textContent = 'New Balance Sheet';
+            clearForm();
+            clearInvalid();
+
+            // Show the natural-key field for new records.
+          document.querySelectorAll('#bsheetModal [data-pk-field]').forEach(function (el) {
+            el.closest('.col-md-6').style.display = '';
+            el.readOnly = false;
+            el.classList.remove('bg-light');
+        });
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bsheetModal'));
+            modal.show();
+        }
+
+          async function openEdit(id) {
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('bsheetModalTitle').textContent = 'Edit Balance Sheet';
+
+                const response = await fetch('/finance/master/bsheet/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get balance sheet details.');
+                }
+
+                const bsheet = await response.json();
+
+                // Store primary key
+                document.getElementById('editBsheetId').value = bsheet.bhCode;
+                clearInvalid();
+                fillForm(bsheet);
+
+                document.querySelectorAll('#bsheetModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                    el.readOnly = true;
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('bsheetModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading bsheet:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load bsheet details.');
+            }
+        }
+
+        function clearInvalid() {
+            document.querySelectorAll('#bsheetModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+        }
+
+        document.getElementById('bsheetModal').addEventListener('hidden.bs.modal', function () {
+            clearInvalid();
+        });
+
+        ['fld_BhCode', 'fld_BhName', 'fld_BhSDate', 'fld_BhEDate'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('input', function () { this.classList.remove('is-invalid'); });
+            el.addEventListener('change', function () { this.classList.remove('is-invalid'); });
+        });
+
+        function validateForm() {
+            var errs = [];
+            function err(id, msg) { errs.push({ id: id, msg: msg }); }
+            clearInvalid();
+
+            var code = document.getElementById('fld_BhCode').value.trim();
+            var name = document.getElementById('fld_BhName').value.trim();
+            var sDate = document.getElementById('fld_BhSDate').value;
+            var eDate = document.getElementById('fld_BhEDate').value;
+
+            if (!isEdit) {
+                if (!/^\d+$/.test(code) || parseInt(code, 10) === 0) {
+                    err('fld_BhCode', 'Balance Sheet Code is required.');
+                } else if (grid.dataSource.some(function (r) { return String(r.bhCode) === String(parseInt(code, 10)); })) {
+                    err('fld_BhCode', 'This Code already exists.');
+                }
+            }
+            if (!name) err('fld_BhName', 'Balance Sheet Name is required.');
+            if (!sDate) err('fld_BhSDate', 'Start Date is required.');
+            if (!eDate) err('fld_BhEDate', 'End Date is required.');
+            if (sDate && eDate && eDate < sDate)
+                err('fld_BhEDate', 'End Date cannot be before Start Date.');
+
+            return errs;
+        }
+
+        function showErrors(errs) {
+            errs.forEach(function (e) {
+                var el = document.getElementById(e.id);
+                if (el) el.classList.add('is-invalid');
+            });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                var first = document.getElementById(errs[0].id);
+                if (first) first.focus();
+            });
+        }
+        function saveBsheet() 
+            {
+            var errs = validateForm();
+            if (errs.length) { showErrors(errs); return; }
+
+            var dto = {
+                bhCode: parseFloat(document.getElementById('fld_BhCode').value) || 0,
+                bhName: document.getElementById('fld_BhName').value.trim(),
+                bhSDate: document.getElementById('fld_BhSDate').value,
+                bhEDate: document.getElementById('fld_BhEDate').value
+            };
+            if (isEdit) {
+                var id = document.getElementById('editBsheetId').value;
+                $.ajax({
+                    url: '/finance/master/bsheet/Update?id=' + id,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                        else { AlertBox(response.message, 'error'); }
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                });
+            }
+            else
+            {
+                $.ajax({
+                    url: '/finance/master/bsheet/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                        else { AlertBox(response.message, 'error'); }
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                });
+            }
+        }
+        
+        function fillForm(row) {
+            setValue('fld_BhCode', row.bhCode);
+            setValue('fld_BhName', row.bhName);
+            document.getElementById('fld_BhSDate').value = row.bhSDate ? row.bhSDate.substring(0, 10) : '';
+            document.getElementById('fld_BhEDate').value = row.bhEDate ? row.bhEDate.substring(0, 10) : '';
+        }
+
+
+            function deleteRecord(id) {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete this Balance Sheet? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/finance/master/bsheet/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete Balance Sheet',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'Balance Sheet deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete Balance Sheet.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+
+    </script>
+}

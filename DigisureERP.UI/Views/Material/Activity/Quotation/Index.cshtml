@@ -1,0 +1,139 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Quotation Entry";
+    var materialDataPeriod = (short)(ViewBag.MaterialDataPeriod ?? 0);
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-file-earmark-text me-2 text-primary"></i>Quotation Entry</h4>
+    <a class="btn btn-primary" asp-permission="MANAGE_MATERIAL_QUOTATION" asp-permission-op="Add"
+       href="/Material/Activity/Quotation/Entry">
+        <i class="bi bi-plus-lg me-1"></i>New Quotation
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Supplier</label>
+                <input type="text" id="flt_SuppCode" class="form-control form-control-sm" placeholder="All suppliers" />
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Date From</label>
+                <input type="date" id="flt_DateFrom" class="form-control form-control-sm" />
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Date To</label>
+                <input type="date" id="flt_DateTill" class="form-control form-control-sm" />
+            </div>
+            <div class="col-12 col-md-auto">
+                <button class="btn btn-sm btn-primary" onclick="loadList()"><i class="bi bi-search me-1"></i>Apply</button>
+                <button class="btn btn-sm btn-secondary ms-1" onclick="clearFilter()"><i class="bi bi-x-circle me-1"></i>Clear</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="quotationGrid"></div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var MATERIAL_DATA_PERIOD = @materialDataPeriod;
+var canEdit   = @(Perms.Has("MANAGE_MATERIAL_QUOTATION", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDelete = @(Perms.Has("MANAGE_MATERIAL_QUOTATION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+ej.grids.Grid.Inject(ej.grids.Page, ej.grids.Sort, ej.grids.Toolbar, ej.grids.ColumnChooser, ej.grids.ExcelExport);
+
+var gridColumns = [];
+(function() {
+    var tmpl = '';
+    if (canEdit)   tmpl += '<a class="btn btn-sm btn-outline-primary me-1" title="Edit" href="/Material/Activity/Quotation/Entry?dataPeriod=${dataPeriod}&suppCode=${encodeURIComponent(suppCode)}&quotNo=${encodeURIComponent(quotNo)}"><i class="bi bi-pencil"></i></a>';
+    if (canDelete) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(\'${dataPeriod}\',\'${suppCode}\',\'${quotNo}\')"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+gridColumns.push(
+    { field: 'quotNo',    headerText: 'Quot No',    width: 130 },
+    { field: 'quotDate',  headerText: 'Date',       width: 110, type: 'date', format: { type: 'date', format: 'dd-MM-yyyy' } },
+    { field: 'suppCode',  headerText: 'Supp Code',  width: 100 },
+    { field: 'suppName',  headerText: 'Supplier',   width: 200 },
+    { field: 'enqNo',     headerText: 'Enq No',     width: 90,  textAlign: 'Right' },
+    { field: 'indNo',     headerText: 'Indent No',  width: 90,  textAlign: 'Right' },
+    { field: 'negoLabel', headerText: 'Type',       width: 110 },
+    { field: 'itemCount', headerText: 'Items',      width: 70,  textAlign: 'Right' }
+);
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    columns: gridColumns,
+    allowPaging: true,
+    allowSorting: true,
+    allowFiltering: true,
+    showColumnChooser: true,
+    filterSettings: { type: 'Excel' },
+    toolbar: ['Search', 'ColumnChooser',
+        { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+        { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+    ],
+    toolbarClick: function(args) {
+        if (args.item.id === 'Excel') grid.excelExport();
+        if (args.item.id === 'Refresh') loadList();
+    }
+});
+grid.appendTo('#quotationGrid');
+setTimeout(loadList, 300);
+
+function loadList() {
+    var filter = {
+        dataPeriod: MATERIAL_DATA_PERIOD,
+        suppCode:   document.getElementById('flt_SuppCode').value.trim() || null,
+        dateFrom:   document.getElementById('flt_DateFrom').value || null,
+        dateTill:   document.getElementById('flt_DateTill').value || null
+    };
+    fetch('/Material/Activity/Quotation/GetList', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(filter)
+    })
+    .then(r => r.json())
+    .then(data => { grid.dataSource = data || []; grid.refresh(); })
+    .catch(err => AlertBox('Failed to load: ' + err.message, 'error'));
+}
+
+function clearFilter() {
+    document.getElementById('flt_SuppCode').value = '';
+    document.getElementById('flt_DateFrom').value = '';
+    document.getElementById('flt_DateTill').value = '';
+    loadList();
+}
+
+function deleteRecord(dataPeriod, suppCode, quotNo) {
+    Swal.fire({
+        title: 'Are you sure?',
+        text: 'Delete Quotation ' + quotNo + '? This cannot be undone.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#6c757d',
+        confirmButtonText: 'Yes, delete it!'
+    }).then(result => {
+        if (!result.isConfirmed) return;
+        fetch('/Material/Activity/Quotation/Delete?dataPeriod=' + dataPeriod +
+              '&suppCode=' + encodeURIComponent(suppCode) +
+              '&quotNo='   + encodeURIComponent(quotNo), { method: 'DELETE' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) { AlertBox('Quotation deleted.', 'success'); loadList(); }
+            else AlertBox(data.error || 'Delete failed.', 'error');
+        })
+        .catch(err => AlertBox('Delete failed: ' + err.message, 'error'));
+    });
+}
+</script>
+}
+

@@ -1,0 +1,258 @@
+<ul class="nav nav-tabs" id="faTab" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#fa-general" type="button">General</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#fa-cost" type="button">Cost Structure</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#fa-location" type="button">Location</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#fa-depreciation" type="button">Depreciation</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#fa-misc" type="button">Miscellenous</button>
+    </li>
+</ul>
+
+<div class="tab-content pt-3">
+
+    <div class="tab-pane fade show active" id="fa-general">
+        <div class="row gx-3">
+            <div class="col-md-4 mb-2">
+                <label class="form-label">Code <span class="text-danger">*</span></label>
+                <input id="fld_FaCode" class="form-control form-control-sm" type="number" data-pk-field="true" />
+            </div>
+            <div class="col-md-8 mb-2">
+                <label class="form-label">Name <span class="text-danger">*</span></label>
+                <input id="fld_FaName" class="form-control form-control-sm" type="text" maxlength="40" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Block</label>
+                <input id="fld_FaBlock" class="form-control form-control-sm sync-clear" type="text" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Account</label>
+                <input id="fld_FaAcCode" class="form-control form-control-sm sync-clear" type="text" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Prov.Depri.A/c</label>
+                <input id="fld_FaProvDepreAc" class="form-control form-control-sm sync-clear" type="text" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Depri. A/c</label>
+                <input id="fld_FaDepreAc" class="form-control form-control-sm sync-clear" type="text" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Location Code</label>
+                <input id="fld_FaLocationCode" class="form-control form-control-sm" type="number" />
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="fa-cost">
+        <div class="row gx-3">
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Original Quantity</label>
+                <input id="fld_FaOrgQty" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Original Cost</label>
+                <input id="fld_FaOrgCost" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-12 mb-2">
+                <label class="form-label">Unit of Measurement</label>
+                <input id="fld_FaUom" class="form-control form-control-sm" type="text" maxlength="15" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Purchase Price</label>
+                <input id="fld_FaPurchasePrice" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Duty</label>
+                <input id="fld_FaDuty" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Transport Charges</label>
+                <input id="fld_FaTransport" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Loading Charges</label>
+                <input id="fld_FaLoading" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Installation</label>
+                <input id="fld_FaInstallCharges" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Store</label>
+                <input id="fld_FaStoreCharges" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Labour Charges</label>
+                <input id="fld_FaLabourCharges" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Other Charges</label>
+                <input id="fld_FaOtherCharges" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Misc. Charges</label>
+                <input id="fld_FaMiscCharges" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="fa-location">
+        <div class="row gx-3">
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Folio No.</label>
+                <input id="fld_FaFolioNo" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Make</label>
+                <input id="fld_FaMake" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Machine</label>
+                <input id="fld_FaMachineNo" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Reg No.</label>
+                <input id="fld_FaRegNo" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Engine</label>
+                <input id="fld_FaEngNo" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Chasis</label>
+                <input id="fld_FaChasisNo" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-12 mb-2">
+                <label class="form-label">Location</label>
+                <input id="fld_FaLocation" class="form-control form-control-sm" type="text" maxlength="40" />
+            </div>
+            <div class="col-md-12 mb-2">
+                <label class="form-label">Narration</label>
+                <textarea id="fld_FaNarration" class="form-control form-control-sm" rows="4"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="fa-depreciation">
+        <div class="row gx-3">
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Install Date</label>
+                <input id="fld_FaInstallDate" class="form-control form-control-sm" type="date" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Start Date</label>
+                <input id="fld_FaStartDate" class="form-control form-control-sm" type="date" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Depre. Date</label>
+                <input id="fld_FaDepriDate" class="form-control form-control-sm" type="date" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">End Date</label>
+                <input id="fld_FaEndDate" class="form-control form-control-sm" type="date" />
+            </div>
+        </div>
+        <div class="row gx-3 mt-1">
+            <div class="col-md-6">
+                <fieldset class="border rounded p-2 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6 mb-2">Company Accounts</legend>
+                    <div class="mb-2">
+                        <label class="form-label">Depri. Type</label>
+                        <input id="fld_FaDepriType" class="form-control form-control-sm sync-clear" type="text" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Depre. Rate</label>
+                        <input id="fld_FaDepriRate" class="form-control form-control-sm" type="number" step="0.01" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Depri. Amt.</label>
+                        <input id="fld_FaDepriAmount" class="form-control form-control-sm" type="number" step="0.01" />
+                    </div>
+                </fieldset>
+            </div>
+            <div class="col-md-6">
+                <fieldset class="border rounded p-2 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6 mb-2">Income Tax</legend>
+                    <div class="mb-2">
+                        <label class="form-label">Depri. Type</label>
+                        <input id="fld_FaDepriTypeIt" class="form-control form-control-sm sync-clear" type="text" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Depre. Rate</label>
+                        <input id="fld_FaDepriRateIt" class="form-control form-control-sm" type="number" step="0.01" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Depri. Amt.</label>
+                        <input id="fld_FaDepriAmountIt" class="form-control form-control-sm" type="number" step="0.01" />
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+        <div class="row gx-3">
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Depri. Rate For First Year</label>
+                <input id="fld_FaFirstYearDepretiationRate" class="form-control form-control-sm" type="number" step="0.01" />
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="fa-misc">
+        <div class="row gx-3">
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Manufacturer</label>
+                <input id="fld_FaManufacturer" class="form-control form-control-sm" type="text" maxlength="50" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">MFG Year</label>
+                <input id="fld_FaMfgYear" class="form-control form-control-sm" type="number" />
+            </div>
+            <div class="col-md-12 mb-2">
+                <label class="form-label">Supplier</label>
+                <input id="fld_FaSupplier" class="form-control form-control-sm" type="text" maxlength="50" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Floor Space</label>
+                <input id="fld_FaFloorSpace" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Maintainance By</label>
+                <input id="fld_FaMaintBy" class="form-control form-control-sm" type="text" maxlength="20" />
+            </div>
+            <div class="col-md-3 mb-2">
+                <label class="form-label d-block">Insurance Spare</label>
+                <div class="form-check mt-1">
+                    <input id="fld_FaInsuranceSpare" class="form-check-input" type="checkbox" />
+                </div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="form-label">Parent Asset</label>
+                <input id="fld_FaParentAsset" class="form-control form-control-sm sync-clear" type="text" />
+            </div>
+            <div class="col-md-5 mb-2">
+                <label class="form-label">Equipment Type</label>
+                <input id="fld_FaEquipmentType" class="form-control form-control-sm" type="number" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Insurance Policy No.</label>
+                <input id="fld_FaInsurancePolicyNo" class="form-control form-control-sm" type="text" maxlength="15" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label class="form-label">Policy Date</label>
+                <input id="fld_FaInsuranceDate" class="form-control form-control-sm" type="date" />
+            </div>
+            <div class="col-md-12 mb-2">
+                <label class="form-label">Insurer Person</label>
+                <input id="fld_FaInsurerPerson" class="form-control form-control-sm" type="text" maxlength="25" />
+            </div>
+        </div>
+    </div>
+
+</div>

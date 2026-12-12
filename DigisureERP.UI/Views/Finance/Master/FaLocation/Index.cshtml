@@ -1,0 +1,537 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Location";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Location</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_LOCATION" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Location</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="faLocationGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="faLocationModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="faLocationModalTitle">New Location</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editFaLocationId" />
+                @await Html.PartialAsync("~/Views/finance/master/FaLocation/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveFaLocation()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_LOCATION", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_LOCATION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+      // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${lCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${lCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push
+        (
+                    { field: 'lCode', headerText: 'Location Code', isPrimaryKey: true, width: 130 },
+                    { field: 'lName', headerText: 'Location Name', width: 150 },
+        );
+
+        var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: true,
+                allowSorting: true,
+                allowResizing: true,
+                allowFiltering: true,
+                filterSettings: {
+                    type: 'Excel'
+                },
+                allowExcelExport: true,
+                allowPdfExport: true,
+                  toolbar: ['Search', 'ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                toolbarClick: function (args) {
+                    if (args.item.id === 'Refresh') { loadList(); return; }
+
+                    if (args.item.id === 'faLocationGrid_excelexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var excelExportProperties = {
+                            fileName: "Location Master Report.xlsx",
+                            theme: {
+                                header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                            },
+                            header: {
+                                headerRows: 2,
+                                rows: [
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "LOCATION MASTER REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                ]
+                            }
+                        };
+
+                        grid.excelExport(excelExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('Excel export failed:', err);
+                            AlertBox('Excel export failed. See browser console for details.', 'error');
+                        });
+                    }
+
+                    if (args.item.id === 'faLocationGrid_pdfexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var pdfExportProperties = {
+                            fileName: "Location Master Report.pdf",
+                            header: {
+                                fromTop: 0, height: 70,
+                                contents: [
+                                    { type: "Text", value: "LOCATION MASTER REPORT", position: { x: 180, y: 15 }, style: { textBrushColor: "#000000", fontSize: 18 } },
+                                    { type: "Text", value: "Generated On : " + new Date().toLocaleDateString(), position: { x: 180, y: 40 }, style: { textBrushColor: "#000000", fontSize: 11 } },
+                                    { type: "Line", points: { x1: 20, y1: 60, x2: 570, y2: 60 }, style: { penColor: "#000000", penSize: 1 } }
+                                ]
+                            }
+                        };
+
+                        grid.pdfExport(pdfExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('PDF export failed:', err);
+                            AlertBox('PDF export failed. See browser console for details.', 'error');
+                        });
+                    }
+                },
+            }
+        );
+        grid.appendTo('#faLocationGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            grid.showSpinner();
+            $.ajax
+            ({
+                url: '/finance/master/falocation/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r)
+                {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                },
+                complete: function ()
+                {
+                    grid.hideSpinner();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editFaLocationId').value = '';
+            document.getElementById('faLocationModalTitle').textContent = 'New Location';
+            clearForm();
+            clearInvalid();
+
+            document.querySelectorAll('#faLocationModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+                el.classList.remove('bg-light');
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('faLocationModal'));
+            modal.show();
+        }
+
+        async function openEdit(id) {
+            isEdit = true;
+            try {
+                document.getElementById('faLocationModalTitle').textContent = 'Edit Location';
+
+                const response = await fetch('/finance/master/falocation/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get faLocation details.');
+                }
+
+                const faLocation = await response.json();
+
+                document.getElementById('editFaLocationId').value = faLocation.lCode;
+
+                clearInvalid();
+                fillForm(faLocation);
+
+                document.querySelectorAll('#faLocationModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                    el.readOnly = true;
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('faLocationModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading faLocation:', error);
+                alert(error.message || 'Unable to load faLocation details.');
+            }
+        }
+
+        function clearInvalid() {
+            document.querySelectorAll('#faLocationModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+            document.querySelectorAll('#faLocationModal .field-error-msg').forEach(function (e) { e.remove(); });
+        }
+
+        function clearFieldError(el) {
+            el.classList.remove('is-invalid');
+            var next = el.nextElementSibling;
+            if (next && next.classList.contains('field-error-msg')) next.remove();
+        }
+
+        function setFieldError(el, msg) {
+            clearFieldError(el);
+            el.classList.add('is-invalid');
+            var div = document.createElement('div');
+            div.className = 'field-error-msg text-danger small mt-1';
+            div.textContent = msg;
+            el.insertAdjacentElement('afterend', div);
+        }
+
+        function validateFaLocationForm() {
+            var errs = [];
+            function err(id, msg) { errs.push({ id: id, msg: msg }); }
+
+            clearInvalid();
+
+            var codeEl = document.getElementById('fld_LCode');
+            var nameEl = document.getElementById('fld_LName');
+            var code = codeEl.value.trim();
+            var name = nameEl.value.trim();
+
+            if (!isEdit) {
+                if (!code) {
+                    err('fld_LCode', 'Location Code is required.');
+                } else if (grid.dataSource.some(function (r) { return String(r.lCode).trim() === code; })) {
+                    err('fld_LCode', 'This Location Code already exists.');
+                }
+            }
+
+            if (!name) err('fld_LName', 'Location Name is required.');
+
+            if (errs.length) {
+                errs.forEach(function (e) {
+                    var el = document.getElementById(e.id);
+                    if (el) setFieldError(el, e.msg);
+                });
+                var first = document.getElementById(errs[0].id);
+                if (first) first.focus();
+                return false;
+            }
+
+            return true;
+        }
+
+        var liveCodeEl = document.getElementById('fld_LCode');
+        if (liveCodeEl) {
+            liveCodeEl.addEventListener('input', function () {
+                var code = liveCodeEl.value.trim();
+                if (!code) { clearFieldError(liveCodeEl); return; }
+                if (!isEdit && grid.dataSource.some(function (r) { return String(r.lCode).trim() === code; })) {
+                    setFieldError(liveCodeEl, 'This Location Code already exists.');
+                } else {
+                    clearFieldError(liveCodeEl);
+                }
+            });
+        }
+
+        var liveNameEl = document.getElementById('fld_LName');
+        if (liveNameEl) {
+            liveNameEl.addEventListener('input', function () {
+                if (liveNameEl.value.trim()) clearFieldError(liveNameEl);
+            });
+        }
+
+        function saveFaLocation() {
+            if (!validateFaLocationForm()) return;
+            var dto = {
+                lCode: parseFloat(document.getElementById('fld_LCode').value) || 0,
+                lName: document.getElementById('fld_LName').value
+            };
+            if (isEdit) {
+                var id = document.getElementById('editFaLocationId').value;
+                $.ajax
+                ({ url: '/finance/master/falocation/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response)
+                    {
+                        if (response.success)
+                        {
+                            AlertBox(response.message, 'success');loadList();
+                        }
+                        else
+                        {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                        modal.hide(); loadList();
+                    },
+                    error: function (x)
+                    {
+                        var raw = x.responseJSON && (x.responseJSON.message || x.responseJSON.error);
+                        var friendly = (raw && raw.indexOf('PRIMARY KEY') !== -1) ? 'This Location Code already exists.' : (raw || 'Update failed.');
+                        AlertBox(friendly, 'error');
+                    }
+                });
+            } else {
+                $.ajax
+                ({ url: '/finance/master/falocation/Create', method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response)
+                    {
+                        if (response.success)
+                        {
+                            AlertBox(response.message, 'success');loadList();
+                        }
+                        else
+                        {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                        modal.hide(); loadList();
+                    },
+                    error: function (x)
+                    {
+                        var raw = x.responseJSON && (x.responseJSON.message || x.responseJSON.error);
+                        var friendly = (raw && raw.indexOf('PRIMARY KEY') !== -1) ? 'This Location Code already exists.' : (raw || 'Create failed.');
+                        AlertBox(friendly, 'error');
+                    }
+                });
+            }
+        }
+
+        function fillForm(row) {
+            setValue('fld_LCode', row.lCode);
+            setValue('fld_LName', row.lName);
+        }
+
+        
+          function deleteRecord(id) {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete this FaLocation? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/finance/master/falocation/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete FaLocation',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'FaLocation deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete FaLocation.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+
+    </script>
+}

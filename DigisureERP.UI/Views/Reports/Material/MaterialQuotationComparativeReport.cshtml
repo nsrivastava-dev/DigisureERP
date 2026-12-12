@@ -1,0 +1,123 @@
+@{
+    ViewData["Title"] = "Quotation Comparative Report";
+    var materialDataPeriod = ViewBag.MaterialDataPeriod as int? ?? 0;
+}
+
+<div class="view-header mb-3">
+    <h4><i class="bi bi-bar-chart-steps me-2 text-primary"></i>Rate Comparative Chart Before Negotiation</h4>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+
+            <div class="col-12 col-md-auto">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="chkByIndent" checked>
+                    <label class="form-check-label fw-semibold" for="chkByIndent">Search by Indent No</label>
+                </div>
+            </div>
+
+            <!-- By Indent -->
+            <div id="indentSection" class="col-12 col-md-auto d-flex align-items-end gap-2">
+                <div>
+                    <label class="form-label small fw-semibold text-muted mb-1">Indent No</label>
+                    <input type="number" id="txtIndNo" class="form-control form-control-sm" placeholder="e.g. 53" style="width:120px;" />
+                </div>
+            </div>
+
+            <!-- By Date Range -->
+            <div id="dateSection" class="col-12 col-md-auto d-flex align-items-end gap-2 d-none">
+                <div>
+                    <label class="form-label small fw-semibold text-muted mb-1">From Date</label>
+                    <input type="date" id="txtDateFrom" class="form-control form-control-sm" style="width:150px;" />
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold text-muted mb-1">To Date</label>
+                    <input type="date" id="txtDateTill" class="form-control form-control-sm" style="width:150px;" />
+                </div>
+            </div>
+
+            <div class="col-12 col-md-auto">
+                <button id="btnGeneratePdf" class="btn btn-danger shadow-sm" type="button">
+                    <i class="bi bi-file-earmark-pdf me-1"></i> Generate PDF
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<div id="statusArea" class="alert d-none" role="alert"></div>
+
+@section Scripts {
+<script>
+    const MATERIAL_DATA_PERIOD = @materialDataPeriod;
+
+    document.getElementById('chkByIndent').addEventListener('change', function () {
+        document.getElementById('indentSection').classList.toggle('d-none', !this.checked);
+        document.getElementById('dateSection').classList.toggle('d-none', this.checked);
+    });
+
+    document.getElementById('btnGeneratePdf').addEventListener('click', async function () {
+        const byIndent = document.getElementById('chkByIndent').checked;
+        const btn = this;
+        let dto = {};
+
+        if (byIndent) {
+            const indNo = document.getElementById('txtIndNo').value.trim();
+            if (!indNo) { showStatus('danger', 'Please enter Indent No.'); return; }
+            dto.indNo      = parseInt(indNo);
+            dto.dataPeriod = MATERIAL_DATA_PERIOD;
+        } else {
+            const dateFrom = document.getElementById('txtDateFrom').value;
+            const dateTill = document.getElementById('txtDateTill').value;
+            if (!dateFrom || !dateTill) { showStatus('danger', 'Please select both From and To dates.'); return; }
+            dto.dateFrom = dateFrom;
+            dto.dateTill = dateTill;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generating...';
+        hideStatus();
+
+        try {
+            const response = await fetch('/Material/Reports/QuotationComparativePdf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(dto)
+            });
+
+            if (!response.ok) {
+                const err = await response.json().catch(() => ({ error: response.statusText }));
+                showStatus('danger', 'Error: ' + (err.error || response.statusText));
+                return;
+            }
+
+            const blob = await response.blob();
+            const url  = URL.createObjectURL(blob);
+            const a    = document.createElement('a');
+            a.href     = url;
+            a.download = `QuotationComparative_${new Date().toISOString().slice(0,10)}.pdf`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showStatus('success', 'PDF generated successfully.');
+        } catch (ex) {
+            showStatus('danger', 'Request failed: ' + ex.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-file-earmark-pdf me-1"></i> Generate PDF';
+        }
+    });
+
+    function showStatus(type, msg) {
+        const el = document.getElementById('statusArea');
+        el.className = `alert alert-${type}`;
+        el.textContent = msg;
+        el.classList.remove('d-none');
+    }
+    function hideStatus() {
+        document.getElementById('statusArea').classList.add('d-none');
+    }
+</script>
+}

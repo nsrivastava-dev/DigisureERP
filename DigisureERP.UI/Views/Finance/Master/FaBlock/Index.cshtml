@@ -1,0 +1,525 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Fixed Asset Block";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Fixed Asset Block</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_FIXED_ASSET_BLOCK" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Fixed Asset Block</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="faBlockGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="faBlockModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="faBlockModalTitle">New Fixed Asset Block</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editFaBlockId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/finance/master/FaBlock/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveFaBlock()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_FIXED_ASSET_BLOCK", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_FIXED_ASSET_BLOCK", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${fbCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${fbCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'fbCode', headerText: 'Fixed Asset Code', isPrimaryKey: true, width: 130 },
+                    { field: 'fbName', headerText: 'Fixed Asset Name', width: 150 },
+                    { field: 'fbRate1', headerText: 'Rate 1', width: 150, textAlign: 'Right' },
+                    { field: 'fbRate2', headerText: 'Rate 2', width: 150, textAlign: 'Right' },
+                    { field: 'fbRate3', headerText: 'Rate 3', width: 150, textAlign: 'Right' },
+                    { field: 'fbRate4', headerText: 'Rate 4', width: 150, textAlign: 'Right' },
+                    { field: 'fbRate5', headerText: 'Rate 5', width: 150, textAlign: 'Right' },
+        );
+
+        var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: true,
+                allowSorting: true,
+                allowResizing: true,
+                allowFiltering: true,
+                filterSettings: {
+                    type: 'Excel'
+                },
+                allowExcelExport: true,
+                allowPdfExport: true,
+                toolbar: ['Search','ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                toolbarClick: function (args) {
+                    if (args.item.id === 'Refresh') { loadList(); return; }
+
+                    if (args.item.id === 'faBlockGrid_excelexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var excelExportProperties = {
+                            fileName: "Fixed Asset Block Master Report.xlsx",
+                            theme: {
+                                header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                            },
+                            header: {
+                                headerRows: 2,
+                                rows: [
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "FIXED ASSET BLOCK MASTER REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                ]
+                            }
+                        };
+
+                        grid.excelExport(excelExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('Excel export failed:', err);
+                            AlertBox('Excel export failed. See browser console for details.', 'error');
+                        });
+                    }
+
+                    if (args.item.id === 'faBlockGrid_pdfexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var pdfExportProperties = {
+                            fileName: "Fixed Asset Block Master Report.pdf",
+                            header: {
+                                fromTop: 0, height: 70,
+                                contents: [
+                                    { type: "Text", value: "FIXED ASSET BLOCK MASTER REPORT", position: { x: 180, y: 15 }, style: { textBrushColor: "#000000", fontSize: 18 } },
+                                    { type: "Text", value: "Generated On : " + new Date().toLocaleDateString(), position: { x: 180, y: 40 }, style: { textBrushColor: "#000000", fontSize: 11 } },
+                                    { type: "Line", points: { x1: 20, y1: 60, x2: 570, y2: 60 }, style: { penColor: "#000000", penSize: 1 } }
+                                ]
+                            }
+                        };
+
+                        grid.pdfExport(pdfExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('PDF export failed:', err);
+                            AlertBox('PDF export failed. See browser console for details.', 'error');
+                        });
+                    }
+                },
+            }
+        );
+        grid.appendTo('#faBlockGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            grid.showSpinner();
+            $.ajax
+            ({
+                url: '/finance/master/fablock/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r)
+                {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                },
+                complete: function ()
+                {
+                    grid.hideSpinner();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editFaBlockId').value = '';
+            document.getElementById('faBlockModalTitle').textContent = 'New Fixed Asset Block';
+            clearForm();
+            clearInvalid();
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#faBlockModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+                el.classList.remove('bg-light');
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('faBlockModal'));
+            modal.show();
+        }
+
+         async function openEdit(id) {
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('faBlockModalTitle').textContent = 'Edit Fixed Asset Block';
+
+                const response = await fetch('/finance/master/fablock/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get faBlock details.');
+                }
+
+                const faBlock = await response.json();
+
+                // Store primary key
+                document.getElementById('editFaBlockId').value = faBlock.fbCode;
+                clearInvalid();
+                // Populate form from API response
+                fillForm(faBlock);
+
+               // Hide Fixed Asset Code while editing
+                document.querySelectorAll('#faBlockModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                  el.readOnly = true;
+                  el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('faBlockModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading faBlock:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load faBlock details.');
+            }
+        }
+
+            function clearInvalid() {
+            document.querySelectorAll('#faBlockModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+        }
+
+        document.getElementById('faBlockModal').addEventListener('hidden.bs.modal', function () {
+            clearInvalid();
+        });
+
+        ['fld_FbCode', 'fld_FbName', 'fld_FbRate1', 'fld_FbRate2', 'fld_FbRate3', 'fld_FbRate4', 'fld_FbRate5'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('input', function () { this.classList.remove('is-invalid'); });
+        });
+
+        function validateForm() {
+            var errs = [];
+            function err(id, msg) { errs.push({ id: id, msg: msg }); }
+            clearInvalid();
+
+            var code = document.getElementById('fld_FbCode').value.trim();
+            var name = document.getElementById('fld_FbName').value.trim();
+
+            if (!isEdit) {
+                if (!/^\d+$/.test(code) || parseInt(code, 10) < 1 || parseInt(code, 10) > 255) {
+                    err('fld_FbCode', 'Fixed Asset Code is required (number between 1 and 255).');
+                } else if (grid.dataSource.some(function (r) { return String(r.fbCode) === String(parseInt(code, 10)); })) {
+                    err('fld_FbCode', 'This Code already exists.');
+                }
+            }
+
+            if (!name) err('fld_FbName', 'Fixed Asset Name is required.');
+            else if (!/[A-Za-z0-9]/.test(name)) err('fld_FbName', 'Fixed Asset Name must contain at least one letter or digit.');
+            else if (name.length > 60) err('fld_FbName', 'Fixed Asset Name cannot exceed 60 characters.');
+
+            [1, 2, 3, 4, 5].forEach(function (n) {
+                var v = document.getElementById('fld_FbRate' + n).value.trim();
+                if (v === '') return;
+                if (!/^\d{1,14}(\.\d{1,4})?$/.test(v))
+                    err('fld_FbRate' + n, 'Rate ' + n + ' must be a positive number (max 4 decimals).');
+            });
+
+            return errs;
+        }
+
+        function showErrors(errs) {
+            errs.forEach(function (e) {
+                var el = document.getElementById(e.id);
+                if (el) el.classList.add('is-invalid');
+            });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                var first = document.getElementById(errs[0].id);
+                if (first) first.focus();
+            });
+        }
+
+        function saveFaBlock() {
+            var errs = validateForm();
+            if (errs.length) { showErrors(errs); return; }
+
+            var dto = {
+                fbCode: parseInt(document.getElementById('fld_FbCode').value, 10) || 0,
+                fbName: document.getElementById('fld_FbName').value.trim(),
+                fbRate1: parseFloat(document.getElementById('fld_FbRate1').value) || 0,
+                fbRate2: parseFloat(document.getElementById('fld_FbRate2').value) || 0,
+                fbRate3: parseFloat(document.getElementById('fld_FbRate3').value) || 0,
+                fbRate4: parseFloat(document.getElementById('fld_FbRate4').value) || 0,
+                fbRate5: parseFloat(document.getElementById('fld_FbRate5').value) || 0
+            };
+            if (isEdit) {
+                var id = document.getElementById('editFaBlockId').value;
+                $.ajax({
+                    url: '/finance/master/fablock/Update?id=' + id,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                        else { AlertBox(response.message, 'error'); }
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                });
+            } else {
+                $.ajax({
+                    url: '/finance/master/fablock/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                        else { AlertBox(response.message, 'error'); }
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                });
+            }
+        }
+
+        //    
+        function fillForm(row) {
+            setValue('fld_FbCode', row.fbCode);
+            setValue('fld_FbName', row.fbName);
+            setValue('fld_FbRate1', row.fbRate1);
+            setValue('fld_FbRate2', row.fbRate2);
+            setValue('fld_FbRate3', row.fbRate3);
+            setValue('fld_FbRate4', row.fbRate4);
+            setValue('fld_FbRate5', row.fbRate5);
+        }
+
+        
+          function deleteRecord(id) {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete this Fixed Asset Block? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/finance/master/fablock/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete Fixed Asset Block',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'Fixed Asset Block deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete Fixed Asset Block.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+
+    </script>
+}

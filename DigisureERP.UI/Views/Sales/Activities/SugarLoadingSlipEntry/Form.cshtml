@@ -1,0 +1,352 @@
+﻿@*
+    //==============================UI@Views======================================
+    //== AUTHOR NAME : GAURAV SHUKLA
+    //== CREATE DATE : 16 Oct 2026
+    //============================================================================
+    Create / Edit field inputs for Sugar Loading Slip Entry
+    Field ids = fld_<DTO property name> (SugarLoadingSlipDto)
+    Party / Agent / Ship To / Organisation / Transporter = Syncfusion DropDownList (script attach karti hai, isliye type="text")
+*@
+
+<div id="sugarLoadingSlipForm">
+
+    <!-- Tabs -->
+    <ul class="nav nav-tabs mb-3" id="sugarLoadingSlipTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="basic-tab" data-bs-toggle="tab" data-bs-target="#basic-pane"
+                    type="button" role="tab">
+                <i class="bi bi-file-earmark-text me-1"></i> Basic Details
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="rate-tab" data-bs-toggle="tab" data-bs-target="#rate-pane"
+                    type="button" role="tab">
+                <i class="bi bi-list-ul me-1"></i> Rate Details
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="duty-tab" data-bs-toggle="tab" data-bs-target="#duty-pane"
+                    type="button" role="tab">
+                <i class="bi bi-calculator me-1"></i> Duties &amp; Amounts
+            </button>
+        </li>
+     @*    <li class="nav-item" role="presentation">
+            <button class="nav-link" id="other-tab" data-bs-toggle="tab" data-bs-target="#other-pane"
+                    type="button" role="tab">
+                <i class="bi bi-truck me-1"></i> Transport &amp; Other
+            </button>
+        </li> *@
+    </ul>
+
+    <div class="tab-content" id="sugarLoadingSlipTabContent">
+
+        <!-- TAB 1: BASIC DETAILS -->
+        <div class="tab-pane fade show active" id="basic-pane" role="tabpanel">
+            <div class="row pt-2">
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Product <span class="text-danger">*</span></label>
+                    <div class="input-group">
+                        <input id="fld_ProductCode" class="form-control" type="number" style="max-width:90px;"
+                               data-label="Product" required min="1" step="1" />
+                        <input id="fld_ProductName" class="form-control" type="text" readonly tabindex="-1" />
+                    </div>
+                    <div class="invalid-feedback" id="err_ProductCode"></div>
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Loading Slip No <span class="text-danger">*</span></label>
+                    <input id="fld_InvoiceNumber" class="form-control" type="number"
+                           data-label="Loading Slip No" data-pk-field="true" required min="1" step="1" />
+                    <div class="invalid-feedback" id="err_InvoiceNumber"></div>
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Date <span class="text-danger">*</span></label>
+                    <input id="fld_InvoiceDate" class="form-control" type="date" data-label="Date" required />
+                    <div class="invalid-feedback" id="err_InvoiceDate"></div>
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Vehicle No</label>
+                    <input id="fld_VehicleNo" class="form-control" type="text" data-label="Vehicle No" maxlength="20" />
+                </div>
+
+                <!-- Pay RECD No + Dataperiod ya Deal No daalte hi party / agent / DO / grades auto-fill hote hain -->
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Pay RECD Dataperiod</label>
+                    <input id="fld_PaymentReceiptDataPeriod" class="form-control" type="number"
+                           data-label="Pay RECD Dataperiod" value="501" step="1" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Pay RECD No</label>
+                    <input id="fld_PaymentReceiptNo" class="form-control" type="number"
+                           data-label="Pay RECD No" data-lookup="payment-receipt" min="1" step="1" />
+                    <div class="invalid-feedback" id="err_PaymentReceiptNo"></div>
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Deal No</label>
+                    <input id="fld_SaleOrderNo" class="form-control" type="text"
+                           data-label="Deal No" data-lookup="deal" maxlength="20" />
+                    <div class="invalid-feedback" id="err_SaleOrderNo"></div>
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Destination</label>
+                    <input id="fld_Destination" class="form-control" type="text" data-label="Destination" maxlength="60" />
+                </div>
+
+                <div class="col-xl-6 col-lg-6 col-md-12 mb-3">
+                    <label class="form-label">Party <span class="text-danger">*</span></label>
+                    <input id="fld_PartyCode" class="form-control" type="text" data-label="Party" />
+                    <div class="invalid-feedback" id="err_PartyCode"></div>
+                </div>
+
+                <div class="col-xl-6 col-lg-6 col-md-12 mb-3">
+                    <label class="form-label">Agent</label>
+                    <input id="fld_AgentCode" class="form-control" type="text" data-label="Agent" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">D.O. No</label>
+                    <input id="fld_DoNumber" class="form-control" type="text" data-label="D.O. No" maxlength="20" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">D.O. Date</label>
+                    <input id="fld_DoDate" class="form-control" type="date" data-label="D.O. Date" />
+                </div>
+
+                <div class="col-xl-6 col-lg-6 col-md-12 mb-3">
+                    <label class="form-label">Ship To</label>
+                    <input id="fld_ConsigneePartyCode" class="form-control" type="text" data-label="Ship To" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">S.Type</label>
+                    <select id="fld_SaleType" class="form-select" data-label="S.Type">
+                        <option value="0">0 - In State</option>
+                        <option value="1">1 - Central</option>
+                        <option value="2">2 - Export</option>
+                    </select>
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">T.Type</label>
+                    <select id="fld_TaxType" class="form-select" data-label="T.Type">
+                        <option value="0">0 - Full</option>
+                        <option value="1">1 - Concessional</option>
+                        <option value="2">2 - Exempted</option>
+                    </select>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- TAB 2: RATE DETAILS -->
+        <div class="tab-pane fade" id="rate-pane" role="tabpanel">
+
+            <div class="d-flex justify-content-between align-items-center mb-2 pt-2">
+                <h6 class="mb-0">Rate Details</h6>
+                <button type="button" id="btnAddSugarLoadingSlipDetail" class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-lg me-1"></i> Add Detail
+                </button>
+            </div>
+
+            <div class="table-responsive">
+                <table id="sugarLoadingSlipDetailTable" class="table table-bordered table-sm align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:70px;">S.No.</th>
+                            <th style="min-width:230px;">Grade</th>
+                            <th style="min-width:230px;">Stock Location</th>
+                            <th style="width:120px;">Unit</th>
+                            <th style="width:130px;">Quantity</th>
+                            <th style="width:130px;">Rate</th>
+                            <th style="width:140px;">Season</th>
+                            <th style="width:140px;">Amount</th>
+                            <th style="width:80px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sugarLoadingSlipDetailBody"></tbody>
+                </table>
+            </div>
+
+            <div class="row">
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Total Qty</label>
+                    <!-- Detail rows ki Quantity ka sum, script se auto-calculate hota hai -->
+                    <input id="fld_TotalQuantity" class="form-control" type="number" data-label="Total Qty"
+                           readonly tabindex="-1" title="Auto-calculated from detail quantities" />
+                </div>
+            </div>
+
+        </div>
+
+        <!-- TAB 3: DUTIES & AMOUNTS -->
+        <div class="tab-pane fade" id="duty-pane" role="tabpanel">
+            <div class="row pt-3">
+
+                <!-- Duties: GetDuties (product / sale type / tax type) ke hisaab se script yahan fields banati hai -->
+                <div class="col-xl-6 col-lg-6 col-md-12 mb-3">
+                    <h6 class="mb-2">Duties</h6>
+                    <div class="row" id="sugarLoadingSlipDutyBody"></div>
+                </div>
+
+                <div class="col-xl-6 col-lg-6 col-md-12 mb-3">
+                    <h6 class="mb-2">Amount Summary</h6>
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label">Product Amount</label>
+                            <input id="fld_Amount" class="form-control" type="number" data-label="Product Amount"
+                                   readonly tabindex="-1" title="Server par Qty x Rate ke sum se dobara nikalta hai" />
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label">Tot. Duty</label>
+                            <input id="fld_TotalDuty" class="form-control" type="number" data-label="Tot. Duty"
+                                   readonly tabindex="-1" />
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label">Round Off (-/+)</label>
+                            <input id="fld_RoundOff" class="form-control" type="number" data-label="Round Off"
+                                   readonly tabindex="-1" title="VB6 mein round off comment hai, isliye hamesha 0" />
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label">Total Amount</label>
+                            <input id="fld_TotalAmount" class="form-control" type="number" data-label="Total Amount"
+                                   readonly tabindex="-1" />
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- TAB 4: TRANSPORT & OTHER -->
+        @* <div class="tab-pane fade" id="other-pane" role="tabpanel">
+            <div class="row pt-3">
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">RO / AO No</label>
+                    <input id="fld_RoNumber" class="form-control" type="text" data-label="RO / AO No" maxlength="20" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Organisation Party</label>
+                    <input id="fld_OrganisationPartyCode" class="form-control" type="text" data-label="Organisation Party" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Transporter</label>
+                    <input id="fld_TransporterCode" class="form-control" type="text" data-label="Transporter" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Distance</label>
+                    <input id="fld_Distance" class="form-control" type="number" data-label="Distance" step="0.01" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Transporter Amount</label>
+                    <input id="fld_TransporterAmount" class="form-control" type="number"
+                           data-label="Transporter Amount" step="0.01" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Gross</label>
+                    <input id="fld_Gross" class="form-control" type="number" data-label="Gross" step="0.01" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Tare</label>
+                    <input id="fld_Tare" class="form-control" type="number" data-label="Tare" step="0.01" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Per Tank Wt</label>
+                    <input id="fld_PerTankWeight" class="form-control" type="number" data-label="Per Tank Wt" step="0.01" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Counter From</label>
+                    <input id="fld_CounterFrom" class="form-control" type="number" data-label="Counter From" step="1" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Counter To</label>
+                    <input id="fld_CounterTo" class="form-control" type="number" data-label="Counter To" step="1" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Nikashi Time</label>
+                    <input id="fld_NikashiTime" class="form-control" type="datetime-local" data-label="Nikashi Time" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Pariwahan Time</label>
+                    <input id="fld_PariwahanTime" class="form-control" type="datetime-local" data-label="Pariwahan Time" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">Pariwahan Marg</label>
+                    <input id="fld_PariwahanMarg" class="form-control" type="text" data-label="Pariwahan Marg" maxlength="60" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">TCS Applicable</label>
+                    <input id="fld_TcsApplicableValue" class="form-control" type="number" data-label="TCS Applicable" step="0.01" />
+                </div>
+
+                <div class="col-xl-3 col-lg-4 col-md-6 mb-3">
+                    <label class="form-label">TCS Value</label>
+                    <input id="fld_TcsValue" class="form-control" type="number" data-label="TCS Value" step="0.01" />
+                </div>
+
+                <div class="col-xl-6 col-lg-8 col-md-12 mb-3">
+                    <label class="form-label">Penalty Change Reason</label>
+                    <input id="fld_PenaltyChangeReason" class="form-control" type="text"
+                           data-label="Penalty Change Reason" maxlength="100" />
+                </div>
+
+                <div class="col-12 mb-3 d-flex flex-wrap align-items-center gap-4">
+                    <div class="form-check">
+                        <input id="fld_IsDutyFree" class="form-check-input" type="checkbox" data-label="Duty Free" />
+                        <label class="form-check-label" for="fld_IsDutyFree">Duty Free</label>
+                    </div>
+                    <div class="form-check">
+                        <input id="fld_IsRoad" class="form-check-input" type="checkbox" data-label="Road" />
+                        <label class="form-check-label" for="fld_IsRoad">Road</label>
+                    </div>
+                    <div class="form-check">
+                        <input id="fld_IsDelivered" class="form-check-input" type="checkbox" data-label="Delivered" />
+                        <label class="form-check-label" for="fld_IsDelivered">Delivered</label>
+                    </div>
+                </div>
+
+            </div>
+        </div> *@
+
+    </div>
+</div>
+
+<style>
+    #sugarLoadingSlipForm .is-invalid { border-color: #dc3545 !important; }
+    #sugarLoadingSlipForm .is-invalid ~ .invalid-feedback { display: block; }
+    #sugarLoadingSlipForm .input-group ~ .invalid-feedback { display: block; }
+    /* Dropdown ke error div input ke sibling nahi hote, isliye text aate hi dikhao */
+    #sugarLoadingSlipForm .invalid-feedback:not(:empty) { display: block; }
+
+    #sugarLoadingSlipTabs { flex-wrap: wrap; gap: 2px; }
+    #sugarLoadingSlipTabs .nav-link { font-weight: 500; color: #495057; }
+    #sugarLoadingSlipTabs .nav-link.active { font-weight: 600; }
+    #sugarLoadingSlipTabContent { min-height: 300px; }
+
+    #sugarLoadingSlipForm .e-control-wrapper,
+    #sugarLoadingSlipForm .e-input-group,
+    #sugarLoadingSlipForm .e-ddl { width: 100%; }
+
+    #sugarLoadingSlipDetailTable th,
+    #sugarLoadingSlipDetailTable td { vertical-align: middle; }
+</style>

@@ -1,0 +1,21 @@
+@* Create / Edit field inputs for UOM — rendered inside the modal in Index.cshtml *@
+<div class="row">
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Unit of Measurement Code <span class="text-danger">*</span></label>
+        <input id="fld_UomCode" class="form-control" type="text" maxlength="3" data-pk-field="true" />
+        <div id="err_UomCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Unit of Measurement Name <span class="text-danger">*</span></label>
+            <input id="fld_UomName" class="form-control" type="text" />
+        <div id="err_UomName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Unit of Measurement Pres.</label>
+            <input id="fld_UomPres" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Unit of Measurement Old Code</label>
+            <input id="fld_UomOldCode" class="form-control" type="string" />
+        </div>
+</div>

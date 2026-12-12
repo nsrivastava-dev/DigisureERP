@@ -1,0 +1,660 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Category";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Category</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_CATEGORY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Category</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="categoryGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="categoryModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="categoryModalTitle">New Category</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editCategoryId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/Category/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveCategory()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_CATEGORY", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_CATEGORY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+          // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function ()
+        {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${cCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${cCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+            { field: 'cCode', headerText: 'Category Code', isPrimaryKey: true, width: 130 },
+            { field: 'cName', headerText: 'Category Name', width: 150 },
+            { field: 'cManpower', headerText: 'Man Power', width: 150, textAlign: 'Right' },
+            { field: 'cExpMin', headerText: 'Minimum Experiance', width: 150, textAlign: 'Right' },
+            { field: 'cExpIdeal', headerText: 'Ideal Experiance', width: 150, textAlign: 'Right' },
+            { field: 'cExpPref', headerText: 'Professional Experiance', width: 150, textAlign: 'Right' },
+            { field: 'cNoHolidayOnRest', headerText: 'No Holiday On Rest', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'cBonusPercent', headerText: 'Bonus Percent', width: 150, textAlign: 'Right' },
+            { field: 'cPfLimitFlag', headerText: 'PF Limit Flag', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'cPfAmount', headerText: 'PF Amount', width: 150, textAlign: 'Right' },
+            { field: 'cDailyPaid', headerText: 'Daily Paid', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'cDailyPaidRate', headerText: 'Daily Paid Rate', width: 150, textAlign: 'Right' },
+        );
+
+        var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                allowSorting: true,
+                allowFiltering: true,
+                filterSettings: 
+                {
+                    type: 'Excel'
+                },
+                //======== Excep & PDF Download ==============
+                toolbar: [
+                    'Search',
+                    'ColumnChooser',
+                    {
+                        text: 'Excel',
+                        prefixIcon: 'e-excelexport',
+                        id: 'Excel'
+                    },
+                    {
+                        text: 'PDF',
+                        prefixIcon: 'e-pdfexport',
+                        id: 'PDF'
+                    },
+                    {
+                        text: 'Refresh',
+                        prefixIcon: 'e-refresh',
+                        id: 'Refresh'
+                    }
+                ],
+
+                toolbarClick: function (args) {
+
+                    switch (args.item.id) {
+
+                        case 'Excel':
+                            ReportInExcel();
+                            break;
+
+                        case 'PDF':
+                            ReportInPdf();
+                            break;
+
+                        case 'Refresh':
+                            loadList();
+                            break;
+                    }
+                },
+                //======== Excep & PDF Download ==============
+            }
+        );
+        grid.appendTo('#categoryGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/category/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        //====================== Start of Validation ===============================      
+
+         var CATEGORY_CODE_REGEX = /^[A-Za-z0-9_-]+$/;
+         var CATEGORY_NAME_REGEX = /^[A-Za-z0-9 .&'-]+$/;
+         
+         function validateCategoryForm()
+         {
+             clearValidation();
+             var valid = true;
+         
+             var code = $('#fld_CCode').val().trim();
+             var name = $('#fld_CName').val().trim();
+             var manpower = $('#fld_CManpower').val().trim();
+             var expMin = $('#fld_CExpMin').val().trim();
+             var expIdeal = $('#fld_CExpIdeal').val().trim();
+             var expPref = $('#fld_CExpPref').val().trim();
+             var bonusPercent = $('#fld_CBonusPercent').val().trim();
+             var pfAmount = $('#fld_CPfAmount').val().trim();
+             var dailyPaidRate = $('#fld_CDailyPaidRate').val().trim();
+         
+             // Category Code
+             if (!isEdit)
+             {
+                 if (!code)
+                 {
+                     setError('fld_CCode', 'err_categoryCode', 'Category Code is required.');
+                     valid = false;
+                 }
+                 else if (code.length > 6)
+                 {
+                     setError('fld_CCode', 'err_categoryCode', 'Category Code cannot exceed 6 characters.');
+                     valid = false;
+                 }
+                 else if (!CATEGORY_CODE_REGEX.test(code))
+                 {
+                     setError('fld_CCode', 'err_categoryCode', 'Only letters, numbers, hyphen and underscore are allowed.');
+                     valid = false;
+                 }
+             }
+         
+             // Category Name
+             if (!name)
+             {
+                 setError('fld_CName', 'err_categoryName', 'Category Name is required.');
+                 valid = false;
+             }
+             else if (name.length > 30)
+             {
+                 setError('fld_CName', 'err_categoryName', 'Category Name cannot exceed 30 characters.');
+                 valid = false;
+             }
+             else if (!CATEGORY_NAME_REGEX.test(name))
+             {
+                 setError('fld_CName', 'err_categoryName', 'Only letters, numbers, spaces and . & - are allowed.');
+                 valid = false;
+             }
+         
+             // Man Power
+             if (!manpower)
+             {
+                 setError('fld_CManpower', 'err_manpower', 'Man Power is required.');
+                 valid = false;
+             }
+             else if (!/^\d+$/.test(manpower))
+             {
+                 setError('fld_CManpower', 'err_manpower', 'Only numbers are allowed.');
+                 valid = false;
+             }
+             else if (parseInt(manpower) < 0 || parseInt(manpower) > 9999)
+             {
+                 setError('fld_CManpower', 'err_manpower', 'Man Power should be between 0 and 9999.');
+                 valid = false;
+             }
+         
+             // Minimum Experience
+             if (!expMin)
+             {
+                 setError('fld_CExpMin', 'err_cExpMin', 'Minimum Experience is required.');
+                 valid = false;
+             }
+             else if (!/^\d+$/.test(expMin))
+             {
+                 setError('fld_CExpMin', 'err_cExpMin', 'Only numbers are allowed.');
+                 valid = false;
+             }
+             else if (parseInt(expMin) < 0 || parseInt(expMin) > 42)
+             {
+                 setError('fld_CExpMin', 'err_cExpMin', 'Minimum Experience should be 0 to 42.');
+                 valid = false;
+             }
+         
+             // Ideal Experience
+             if (!/^\d+$/.test(expIdeal))
+             {
+                 setError('fld_CExpIdeal', 'err_cExpIdeal', 'Only numbers are allowed.');
+                 valid = false;
+             }
+             else if (parseInt(expIdeal) < 3 || parseInt(expIdeal) > 42)
+             {
+                 setError('fld_CExpIdeal', 'err_cExpIdeal', 'Ideal Experience should be 3 to 42.');
+                 valid = false;
+             }
+         
+             // Professional Experience
+             if (!/^\d+$/.test(expPref))
+             {
+                 setError('fld_CExpPref', 'err_cExpPref', 'Only numbers are allowed.');
+                 valid = false;
+             }
+             else if (parseInt(expPref) < 3 || parseInt(expPref) > 42)
+             {
+                 setError('fld_CExpPref', 'err_cExpPref', 'Professional Experience should be 3 to 42.');
+                 valid = false;
+             }
+         
+             // Bonus Percent
+             if (!/^\d+(\.\d{1,2})?$/.test(bonusPercent))
+             {
+                 setError('fld_CBonusPercent', 'err_cBonusPercent', 'Enter a valid percentage.');
+                 valid = false;
+             }
+             else if (parseFloat(bonusPercent) < 0 || parseFloat(bonusPercent) > 100)
+             {
+                 setError('fld_CBonusPercent', 'err_cBonusPercent', 'Bonus Percent should be 0 to 100.');
+                 valid = false;
+             }
+         
+             // PF Amount
+             if (pfAmount && !/^\d+(\.\d{1,2})?$/.test(pfAmount))
+             {
+                 setError('fld_CPfAmount', 'err_cPfAmount', 'Enter a valid amount with up to 2 decimal places.');
+                 valid = false;
+             }
+         
+             // Daily Paid Rate
+             if (dailyPaidRate && !/^\d+(\.\d{1,2})?$/.test(dailyPaidRate))
+             {
+                 setError('fld_CDailyPaidRate', 'err_cDailyPaidRate', 'Enter a valid amount with up to 2 decimal places.');
+                 valid = false;
+             }
+         
+             return valid;
+         }
+
+
+        //====================== End of Validation ===============================
+
+
+        //=============== Clear individual field error when the value becomes valid =========================== Start
+
+        function validateFieldOnInput(fieldId) {
+             const field = document.getElementById(fieldId);
+         
+             if (!field) return;
+         
+             field.addEventListener('input', function () {
+                 validateCategoryForm();
+             });
+         }
+         
+         validateFieldOnInput('fld_CCode'); 
+         validateFieldOnInput('fld_CName');
+         validateFieldOnInput('fld_CManpower');
+         validateFieldOnInput('fld_CExpMin');
+         validateFieldOnInput('fld_CExpIdeal');
+         validateFieldOnInput('fld_CExpPref');
+         validateFieldOnInput('fld_CBonusPercent');
+         validateFieldOnInput('fld_CPfAmount');
+         validateFieldOnInput('fld_CDailyPaidRate');
+
+        //=============== Clear individual field error when the value becomes valid =========================== End
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editCategoryId').value = '';
+            document.getElementById('categoryModalTitle').textContent = 'New Category';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#categoryModal [data-pk-field]').forEach(function (el) {
+                const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('categoryModal'));
+            modal.show();
+        }
+
+
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('categoryModalTitle').textContent = 'Edit Category';
+
+                const response = await fetch('/hrms/master/category/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get category details.');
+                }
+
+                const category = await response.json();
+
+                // Store primary key
+                document.getElementById('editCategoryId').value = category.cCode;
+
+                // Populate form from API response
+                fillForm(category);
+
+                document.querySelectorAll('#categoryModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('categoryModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading category:', error);
+
+                alert(error.message || 'Unable to load category details.');
+            }
+        }
+
+
+
+        function saveCategory()
+        {
+              if (!validateCategoryForm())
+                  return;
+            var dto =
+            {
+                cCode: document.getElementById('fld_CCode').value,
+                cName: document.getElementById('fld_CName').value,
+                cManpower: parseFloat(document.getElementById('fld_CManpower').value) || 0,
+                cExpMin: parseFloat(document.getElementById('fld_CExpMin').value) || 0,
+                cExpIdeal: parseFloat(document.getElementById('fld_CExpIdeal').value) || 0,
+                cExpPref: parseFloat(document.getElementById('fld_CExpPref').value) || 0,
+                cPfLimitFlag: document.getElementById('fld_CPfLimitFlag').checked,
+                cDailyPaid: document.getElementById('fld_CDailyPaid').checked,
+                cDailyPaidRate: parseFloat(document.getElementById('fld_CDailyPaidRate').value) || 0,
+                cNoHolidayOnRest: document.getElementById('fld_CNoHolidayOnRest').checked,
+                cPfAmount: parseFloat(document.getElementById('fld_CPfAmount').value) || 0,
+                cBonusPercent: parseFloat(document.getElementById('fld_CBonusPercent').value) || 0
+            };
+
+            if (isEdit)
+            {
+                var id = document.getElementById('editCategoryId').value;  
+                      $.ajax({
+                        url: '/hrms/master/category/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+               }
+               else
+               {
+                    $.ajax({
+                            url: '/hrms/master/category/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+               }
+            }        
+
+
+        function clearForm()
+        {
+            document.querySelectorAll('#categoryModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#categoryModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row)
+        {
+            document.getElementById('fld_CCode').value = row.cCode ?? '';
+            document.getElementById('fld_CName').value = row.cName ?? '';
+            document.getElementById('fld_CManpower').value = row.cManpower ?? '';
+            document.getElementById('fld_CExpMin').value = row.cExpMin ?? '';
+            document.getElementById('fld_CExpIdeal').value = row.cExpIdeal ?? '';
+            document.getElementById('fld_CExpPref').value = row.cExpPref ?? '';
+            document.getElementById('fld_CPfLimitFlag').checked = !!row.cPfLimitFlag;
+            document.getElementById('fld_CDailyPaid').checked = !!row.cDailyPaid;
+            document.getElementById('fld_CDailyPaidRate').value = row.cDailyPaidRate ?? '';
+            document.getElementById('fld_CNoHolidayOnRest').checked = !!row.cNoHolidayOnRest;
+            document.getElementById('fld_CPfAmount').value = row.cPfAmount ?? '';
+            document.getElementById('fld_CBonusPercent').value = row.cBonusPercent ?? '';
+        }
+
+           function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Category? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/category/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Category',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Category deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Category.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+            //=========== ReportInExcel PDF =============
+            function ReportInExcel()
+            {
+                        window.location.href = '/hrms/master/category/ReportExcel';
+            }
+            function ReportInPdf()
+            {
+                        window.location = '/hrms/master/category/ReportPdf';
+            }
+            //=========== ReportInExcel PDF =============
+           function clearValidation()
+           {
+               $('.is-invalid').removeClass('is-invalid');
+           
+               $('#err_categoryCode').text('');
+               $('#err_categoryName').text('');
+               $('#err_manpower').text('');
+               $('#err_cExpMin').text('');
+               $('#err_cExpIdeal').text('');
+               $('#err_cExpPref').text('');
+               $('#err_cBonusPercent').text('');
+               $('#err_cPfAmount').text('');
+               $('#err_cDailyPaidRate').text('');
+           }
+    </script>
+}

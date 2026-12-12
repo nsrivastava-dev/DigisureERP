@@ -1,0 +1,585 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Party";
+}
+<div class="view-header">
+    <h4><i class="bi bi-person-lines-fill me-2 text-primary"></i>Party</h4>
+
+    <div class="d-flex gap-2">     
+
+        <!-- New Party -->
+        <button class="btn btn-primary"
+                asp-permission="MANAGE_FINANCE_PARTY"
+                asp-permission-op="Add"
+                onclick="openCreate()">
+            <i class="bi bi-plus-lg me-1"></i>New Party
+        </button>
+
+    </div>
+</div>
+
+
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="partyGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="partyModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+    
+                <h6 class="modal-title" id="partyModalTitle">New Party</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editPartyId" />
+                @await Html.PartialAsync("~/Views/Finance/Activities/Party/Form.cshtml")
+            </div>
+           
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveParty()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+        var accountsLookup = [];
+        var partyTypesLookup = [];
+
+        var acCombo = createLookupCombo("#fld_AcCode", "/finance/master/accounts/GetLookup", "A/c",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { accountsLookup.push.apply(accountsLookup, list); grid.refresh(); }
+            }
+        );
+        var tdsCombo = createLookupCombo("#fld_TdsCode", "/finance/master/accounts/GetLookup", "TDS A/c",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var wctAcCombo = createLookupCombo("#fld_WctAcCode", "/finance/master/accounts/GetLookup", "WCT A/c",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var partyTypeCombo = createLookupCombo("#fld_PartyTypeCode", "/finance/master/PartyType/GetLookup", "Type",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { partyTypesLookup.push.apply(partyTypesLookup, list); grid.refresh(); }
+            }
+        );
+
+        // Grid shows "code — name"; kept as page-local helpers since the shared lookupValueAccessor only returns the name.
+        function accountDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = accountsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function partyTypeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = partyTypesLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_PARTY", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_PARTY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${partyCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${partyCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push(
+            { field: 'partyCode', headerText: 'Code', isPrimaryKey: true, width: 100 },
+            { field: 'partyName', headerText: 'Name', width: 200 },
+            { field: 'partyTypeCode', headerText: 'Type', width: 140, valueAccessor: function (field, data) { return partyTypeDisplay(data[field]); } },
+            { field: 'city', headerText: 'City', width: 130 },
+            { field: 'state', headerText: 'State', width: 130 },
+            { field: 'acCode', headerText: 'A/c Code', width: 200, valueAccessor: function (field, data) { return accountDisplay(data[field]); } },
+            { field: 'panNo', headerText: 'PAN No', width: 120 },
+            { field: 'gstin', headerText: 'GSTIN', width: 160 },
+            { field: 'mobile', headerText: 'Mobile', width: 120 },
+            { field: 'email', headerText: 'Email', width: 180 },
+            { field: 'isIndividual', headerText: 'Individual', width: 100, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'isLock', headerText: 'Is Lock', width: 90, displayAsCheckBox: true, textAlign: 'Center' }
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowResizing: true,
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+        grid.appendTo('#partyGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) input.placeholder = col.headerText;
+            });
+        };
+
+        setTimeout(function () { loadList(); }, 300);
+
+        // ================= Validation According to Procedure =================
+
+        var fieldRules = {
+            fld_PartyCode:        { max: 9,   filter: 'digits', noZero: true },
+            fld_PartyName:        { max: 60,  filter: 'name' },
+            fld_PrimaryAddress:   { max: 255, filter: 'address' },
+            fld_SecondaryAddress: { max: 255, filter: 'address' },
+            fld_City:             { max: 30,  filter: 'letters' },
+            fld_State:            { max: 30,  filter: 'letters' },
+            fld_StateCode:        { max: 2,   filter: 'digits' },
+            fld_PinCode:          { max: 6,   filter: 'pin' },
+            fld_PanNo:            { max: 10,  filter: 'alnumUpper' },
+            fld_RegdNumber:       { max: 30,  filter: 'refNo' },
+            fld_Grade:            { max: 1,   filter: 'alnumUpper' },
+            fld_TdsRate:          { max: 8,   filter: 'decimal', dec: 4 },
+            fld_GstRate:          { max: 6,   filter: 'decimal', dec: 2 },
+            fld_BeneficiaryAcNo:  { max: 18,  filter: 'digits' },
+            fld_IfscCode:         { max: 11,  filter: 'alnumUpper' },
+            fld_Gstin:            { max: 15,  filter: 'alnumUpper' },
+            fld_Sac:              { max: 8,   filter: 'digits' },
+            fld_LstNo:            { max: 30,  filter: 'refNo' },
+            fld_CstNo:            { max: 30,  filter: 'refNo' },
+            fld_Mobile:           { max: 10,  filter: 'mobile' },
+            fld_Email:            { max: 30,  filter: 'email' },
+            fld_LandLineNo:       { max: 30,  filter: 'phone' }
+        };
+
+        function tidySpaces(v) { return v.replace(/^\s+/, '').replace(/\s{2,}/g, ' '); }
+
+        function cleanValue(v, rule) {
+            switch (rule.filter) {
+                case 'digits':
+                    v = v.replace(/\D/g, '');
+                    return rule.noZero ? v.replace(/^0+/, '') : v;
+                case 'mobile':     return v.replace(/\D/g, '').replace(/^[0-5]+/, '');   // 6,7,8,9 tart
+                case 'pin':        return v.replace(/\D/g, '').replace(/^0+/, '');       // 0 no start 
+                case 'name':       return tidySpaces(v.replace(/[^A-Za-z0-9 .,&'()\/-]/g, ''));
+                case 'address':    return tidySpaces(v.replace(/[^A-Za-z0-9 .,&'()\/#:-]/g, ''));
+                case 'letters':    return tidySpaces(v.replace(/[^A-Za-z .'-]/g, ''));
+                case 'alnumUpper': return v.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                case 'refNo':      return v.replace(/[^A-Za-z0-9\/-]/g, '').toUpperCase();
+                case 'email':      return v.replace(/[^A-Za-z0-9\x40._+-]/g, '');       // \x40 = at-sign
+                case 'phone':      return v.replace(/[^0-9+\-() ]/g, '');
+                case 'decimal':
+                    v = v.replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '');
+                    var i = v.indexOf('.');
+                    if (i === -1) return v;
+                    return v.substring(0, i + 1) + v.substring(i + 1).replace(/\./g, '').substring(0, rule.dec);
+            }
+            return v;
+        }
+
+        function applyInputRules() {
+            Object.keys(fieldRules).forEach(function (id) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                var rule = fieldRules[id];
+
+                if (el.type === 'number') el.type = 'text';   
+                el.maxLength = rule.max;
+
+                el.addEventListener('input', function () {
+                    var cleaned = cleanValue(el.value, rule);
+                    if (cleaned !== el.value) el.value = cleaned;
+                    el.classList.remove('is-invalid');
+                });
+            });
+
+            var d = document.getElementById('fld_RegdDate');
+            if (d) d.max = new Date().toLocaleDateString('en-CA');
+        }
+        applyInputRules();
+
+        function validateForm() {
+            var errs = [];
+            function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+            function err(id, msg) { errs.push({ id: id, msg: msg }); }
+
+            document.querySelectorAll('#partyModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+
+            var code = val('fld_PartyCode');
+            var name = val('fld_PartyName');
+            var pan = val('fld_PanNo').toUpperCase();
+            var gstin = val('fld_Gstin').toUpperCase();
+            var stateCode = val('fld_StateCode');
+            var ifsc = val('fld_IfscCode').toUpperCase();
+            var acNo = val('fld_BeneficiaryAcNo');
+            var email = val('fld_Email');
+            var mobile = val('fld_Mobile');
+            var landline = val('fld_LandLineNo');
+            var pin = val('fld_PinCode');
+            var regdDate = val('fld_RegdDate');
+            var tdsRate = val('fld_TdsRate');
+            var gstRate = val('fld_GstRate');
+            var sac = val('fld_Sac');
+
+            if (!isEdit && (!/^\d+$/.test(code) || parseInt(code) === 0))
+                err('fld_PartyCode', 'Code must be a number greater than 0.');
+            if (name.length < 2)
+                err('fld_PartyName', 'Name is required (minimum 2 characters).');
+
+            // ---- PAN ----
+            if (pan) {
+                if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan))
+                    err('fld_PanNo', 'PAN format is invalid (e.g. ABCDE1234F).');
+                else if (document.getElementById('fld_IsIndividual').checked && pan[3] !== 'P')
+                    err('fld_PanNo', 'For Individual, 4th character of PAN must be P.');
+            }
+
+            // ---- Address ----
+            if (pin && !/^[1-9][0-9]{5}$/.test(pin))
+                err('fld_PinCode', 'Pin Code must be 6 digits and cannot start with 0.');
+            if (stateCode && (parseInt(stateCode) < 1 || parseInt(stateCode) > 99))
+                err('fld_StateCode', 'State Code must be between 1 and 99.');
+
+            // ---- Registration date ----
+            if (regdDate && regdDate > new Date().toLocaleDateString('en-CA'))
+                err('fld_RegdDate', 'Regd Date cannot be a future date.');
+
+            // ---- GST ----
+            if (gstin) {
+                if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
+                    err('fld_Gstin', 'GSTIN format is invalid (e.g. 09ABCDE1234F1Z5).');
+                } else {
+                    if (pan && gstin.substring(2, 12) !== pan)
+                        err('fld_Gstin', 'GSTIN does not match the PAN.');
+                    if (stateCode && parseInt(gstin.substring(0, 2)) !== parseInt(stateCode))
+                        err('fld_Gstin', 'First 2 digits of GSTIN must match State Code.');
+                }
+            }
+            if (sac && !/^\d{4,8}$/.test(sac))
+                err('fld_Sac', 'SAC must be 4 to 8 digits.');
+            if (gstRate && (isNaN(gstRate) || parseFloat(gstRate) < 0 || parseFloat(gstRate) > 100))
+                err('fld_GstRate', 'GST Rate must be between 0 and 100.');
+
+            // ---- TDS ----
+            if (tdsRate && (isNaN(tdsRate) || parseFloat(tdsRate) < 0 || parseFloat(tdsRate) > 100))
+                err('fld_TdsRate', 'TDS Rate must be between 0 and 100.');
+
+            // ---- Bank ----
+            if (acNo && !/^\d{9,18}$/.test(acNo))
+                err('fld_BeneficiaryAcNo', 'Beneficiary A/c No must be 9 to 18 digits.');
+            if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))
+                err('fld_IfscCode', 'IFSC format is invalid (e.g. SBIN0001234).');
+
+            // ---- Contact ----
+            if (mobile && !/^[6-9]\d{9}$/.test(mobile))
+                err('fld_Mobile', 'Mobile must be 10 digits and start with 6, 7, 8 or 9.');
+            if (email && !/^[^\s\x40]+\x40[^\s\x40]+\.[^\s\x40]{2,}$/.test(email))
+                err('fld_Email', 'Email format is invalid.');
+            if (landline && landline.replace(/\D/g, '').length < 6)
+                err('fld_LandLineNo', 'Landline number is too short.');
+
+            return errs;
+        }
+
+        function showErrors(errs) {
+            errs.forEach(function (e) {
+                var el = document.getElementById(e.id);
+                if (el) el.classList.add('is-invalid');
+            });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                var first = document.getElementById(errs[0].id);
+                if (first) first.focus();
+            });
+        }
+
+        // ================= END VALIDATION =================
+
+        // Test Purpose Start
+
+
+
+
+        // Test Purpose End
+
+        function loadList() {
+            $.ajax({
+                url: '/Finance/Activities/Party/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editPartyId').value = '';
+            document.getElementById('partyModalTitle').textContent = 'New Party';
+            clearForm();
+
+            document.querySelectorAll('#partyModal [data-pk-field]').forEach(function (el) {
+                el.closest('.mb-2').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('partyModal'));
+            modal.show();
+        }
+
+        // function openEdit(id) {
+        //     isEdit = true;
+        //     var row = grid.dataSource.find(function (r) { return r.partyCode === id; });
+        //     if (!row) return;
+        //     document.getElementById('editPartyId').value = id;
+        //     document.getElementById('partyModalTitle').textContent = 'Edit Party';
+        //     clearForm();
+        //     fillForm(row);
+
+        //     document.querySelectorAll('#partyModal [data-pk-field]').forEach(function (el) {
+        //         el.closest('.mb-2').style.display = 'none';
+        //     });
+
+        //     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('partyModal'));
+        //     modal.show();
+        // }
+
+
+  async function openEdit(id) {
+    isEdit = true;
+
+    var row = grid.dataSource.find(function (r) {
+        return r.partyCode === id;
+    });
+
+    if (!row) return;
+
+    try {
+        document.getElementById('editPartyId').value = id;
+        document.getElementById('partyModalTitle').textContent = 'Edit Party';
+
+        clearForm();
+
+        const response = await fetch('/Finance/Activities/Party/GetById?id=' + encodeURIComponent(id),
+            {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json'
+                }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error('Failed to get Party details.');
+        }
+
+        const party = await response.json();
+        console.log('GetById Data:', party);
+        fillForm(party);
+
+        document.querySelectorAll('#partyModal [data-pk-field]').forEach(function (el) {
+            el.closest('.mb-2').style.display = 'none';
+        });
+
+        modal = bootstrap.Modal.getOrCreateInstance(
+            document.getElementById('partyModal')
+        );
+
+        modal.show();
+    }
+    catch (error) {
+        console.error('Error loading Party:', error);
+        alert(error.message || 'Unable to load Party details.');
+    }
+}
+
+
+
+
+        function saveParty() {
+            var errs = validateForm();
+            if (errs.length) { showErrors(errs); return; }
+
+            var dto = {
+                partyCode: parseInt(document.getElementById('fld_PartyCode').value) || 0,
+                partyName: document.getElementById('fld_PartyName').value.trim(),
+                panNo: document.getElementById('fld_PanNo').value.trim() || null,
+                isIndividual: document.getElementById('fld_IsIndividual').checked,
+                isNonCompany: document.getElementById('fld_IsNonCompany').checked,
+                primaryAddress: document.getElementById('fld_PrimaryAddress').value.trim() || null,
+                secondaryAddress: document.getElementById('fld_SecondaryAddress').value.trim() || null,
+                city: document.getElementById('fld_City').value.trim() || null,
+                state: document.getElementById('fld_State').value.trim() || null,
+                stateCode: parseInt(document.getElementById('fld_StateCode').value) || null,
+                pinCode: parseInt(document.getElementById('fld_PinCode').value) || null,
+                regdNumber: document.getElementById('fld_RegdNumber').value.trim() || null,
+                regdDate: document.getElementById('fld_RegdDate').value || null,
+                partyTypeCode: partyTypeCombo.value || null,
+                grade: document.getElementById('fld_Grade').value.trim() || null,
+                isLock: document.getElementById('fld_IsLock').checked,
+                isSsi: document.getElementById('fld_IsSsi').checked,
+                acCode: acCombo.value || null,
+                tdsCode: tdsCombo.value || null,
+                tdsRate: parseFloat(document.getElementById('fld_TdsRate').value) || null,
+                wctAcCode: wctAcCombo.value || null,
+                beneficiaryAcNo: document.getElementById('fld_BeneficiaryAcNo').value.trim() || null,
+                ifscCode: document.getElementById('fld_IfscCode').value.trim() || null,
+                gstRate: parseFloat(document.getElementById('fld_GstRate').value) || null,
+                gstin: document.getElementById('fld_Gstin').value.trim() || null,
+                sac: document.getElementById('fld_Sac').value.trim() || null,
+                lstNo: document.getElementById('fld_LstNo').value.trim() || null,
+                cstNo: document.getElementById('fld_CstNo').value.trim() || null,
+                mobile: document.getElementById('fld_Mobile').value.trim() || null,
+                email: document.getElementById('fld_Email').value.trim() || null,
+                landLineNo: document.getElementById('fld_LandLineNo').value.trim() || null,
+                sendSms: document.getElementById('fld_SendSms').checked,
+            };
+
+            if (isEdit) {
+                var id = document.getElementById('editPartyId').value;
+                $.ajax({
+                    url: '/Finance/Activities/Party/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        AlertBox(response.message, response.success ? 'success' : 'error');
+                        modal.hide(); loadList();
+                    },
+                    error: function (x) {
+                        AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error');
+                    }
+                });
+            } else {
+                $.ajax({
+                    url: '/Finance/Activities/Party/Create', method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        AlertBox(response.message, response.success ? 'success' : 'error');
+                        modal.hide(); loadList();
+                    },
+                    error: function (x) {
+                        AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error');
+                    }
+                });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#partyModal input.form-control, #partyModal textarea.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#partyModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            document.querySelectorAll('#partyModal .is-invalid').forEach(function (i) { i.classList.remove('is-invalid'); });
+            partyTypeCombo.value = null;
+            acCombo.value = null;
+            tdsCombo.value = null;
+            wctAcCombo.value = null;
+        }
+
+        function fillForm(row) {
+            setValue('fld_PartyCode', row.partyCode);
+            setValue('fld_PartyName', row.partyName);
+            setValue('fld_PanNo', row.panNo);
+            setChecked('fld_IsIndividual', row.isIndividual);
+            setChecked('fld_IsNonCompany', row.isNonCompany);
+            setValue('fld_PrimaryAddress', row.primaryAddress);
+            setValue('fld_SecondaryAddress', row.secondaryAddress);
+            setValue('fld_City', row.city);
+            setValue('fld_State', row.state);
+            setValue('fld_StateCode', row.stateCode);
+            setValue('fld_PinCode', row.pinCode);
+            setValue('fld_RegdNumber', row.regdNumber);
+            setDateValue('fld_RegdDate', row.regdDate);
+            partyTypeCombo.value = row.partyTypeCode;
+            setValue('fld_Grade', row.grade);
+            setChecked('fld_IsLock', row.isLock);
+            setChecked('fld_IsSsi', row.isSsi);
+            acCombo.value = row.acCode;
+            tdsCombo.value = row.tdsCode;
+            setValue('fld_TdsRate', row.tdsRate);
+            wctAcCombo.value = row.wctAcCode;
+            setValue('fld_BeneficiaryAcNo', row.beneficiaryAcNo);
+            setValue('fld_IfscCode', row.ifscCode);
+            setValue('fld_GstRate', row.gstRate);
+            setValue('fld_Gstin', row.gstin);
+            setValue('fld_Sac', row.sac);
+            setValue('fld_LstNo', row.lstNo);
+            setValue('fld_CstNo', row.cstNo);
+            setValue('fld_Mobile', row.mobile);
+            setValue('fld_Email', row.email);
+            setValue('fld_LandLineNo', row.landLineNo);
+            setChecked('fld_SendSms', row.sendSms);
+        }
+
+        function setDateValue(id, value) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.value = value ? value.substring(0, 10) : '';
+        }
+
+          function deleteRecord(id) {
+                    Swal.fire({
+                        title: 'Are you sure?',
+                        text: 'Delete this Party? This cannot be undone.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#d33',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Yes, delete it!',
+                        cancelButtonText: 'Cancel'
+                    }).then((result) => {
+                        if (!result.isConfirmed) return;
+
+                        $.ajax({
+                            url: '/Finance/Activities/Party/Delete?id=' + id,
+                            method: 'DELETE',
+                            success: function (response) {
+                                AlertBox(response.message, response.success ? 'success' : 'error');
+                                loadList();
+                            },
+                            error: function (x) {
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: x.responseJSON?.message || x.responseJSON?.error || 'Delete failed.',
+                                    icon: 'error'
+                                });
+                            }
+                        });
+                    });
+                }
+
+        function ReportInExcel() {
+            window.location.href = '/Finance/Activities/Party/ReportExcel';
+        }
+        function ReportInPdf() {
+            window.location = '/Finance/Activities/Party/ReportPdf';
+        }
+    </script>
+}

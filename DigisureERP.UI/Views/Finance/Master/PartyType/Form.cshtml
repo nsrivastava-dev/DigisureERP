@@ -1,0 +1,90 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : Jaya Srivastava
+//== CREATE DATE : 10 Jul 2026
+//============================================================================
+
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Party Code <span class="text-danger">*</span></label>
+        <input id="fld_PtCode" class="form-control" type="text" placeholder="Enter Code" data-pk-field="true" maxlength="1" />
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Party Name <span class="text-danger">*</span></label>
+            <input id="fld_PtName" class="form-control" type="text" placeholder="Enter Name" />
+        </div>
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+            <div class="fw-semibold text-primary mb-2">TDS</div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label">Company <span class="text-danger">*</span></label>
+                    <input id="fld_PtCTds" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label">Individual <span class="text-danger">*</span></label>
+                    <input id="fld_PtITds" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+            <div class="fw-semibold text-primary mb-2">Surcharge</div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label">Company <span class="text-danger">*</span></label>
+                    <input id="fld_PtCSc" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label">Individual <span class="text-danger">*</span></label>
+                    <input id="fld_PtISc" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+            <div class="fw-semibold text-primary mb-2">Education Cess</div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label">Company <span class="text-danger">*</span></label>
+                    <input id="fld_PtCEc" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label">Individual <span class="text-danger">*</span></label>
+                    <input id="fld_PtIEc" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+            <div class="fw-semibold text-primary mb-2">Secondary Higher Education Cess</div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label">Company <span class="text-danger">*</span></label>
+                    <input id="fld_PtCShEducationCess" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label">Individual <span class="text-danger">*</span></label>
+                    <input id="fld_PtIShEducationCess" class="form-control" type="number" step="0.01" placeholder="Enter Rate" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Tax Ded. A/c <span class="text-danger">*</span></label>
+            <input id="fld_PtTaxDeductionAccount" class="form-control" type="text" placeholder="Enter Tax Ded. A/c" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Section <span class="text-danger">*</span></label>
+            <input id="fld_PtSection" class="form-control" type="text" placeholder="Enter Section" />
+        </div>
+</div>

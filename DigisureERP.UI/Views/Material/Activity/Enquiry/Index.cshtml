@@ -1,0 +1,281 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Enquiries";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Enquiries</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_ENQUIRY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>Create New</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="enquiryGrid"></div>
+    </div>
+</div>
+<div id="enquiryViewDialog" class="enquiry-dialog-overlay" style="display:none;">
+    <div class="enquiry-dialog">
+
+        <div class="enquiry-dialog-header">
+            <div>
+                <h5 class="mb-1">
+                    <i class="bi bi-file-earmark-text me-2"></i>Enquiry Details
+                </h5>
+                <small>View enquiry information</small>
+            </div>
+
+            <button type="button" class="enquiry-close-btn"
+                    onclick="closeEnquiryDialog()">
+                &times;
+            </button>
+        </div>
+
+        <div class="enquiry-dialog-body">
+            <div class="enquiry-detail-grid">
+
+                <div class="enquiry-detail">
+                    <span>Enquiry No.</span>
+                    <strong id="viewEnquiryNo">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Enquiry Date</span>
+                    <strong id="viewEnquiryDate">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Data Period</span>
+                    <strong id="viewDataPeriod">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Enquiry Type</span>
+                    <strong id="viewEnquiryType">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Indent No.</span>
+                    <strong id="viewIndentNo">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Indent Data Period</span>
+                    <strong id="viewIndentDataPeriod">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Item Code</span>
+                    <strong id="viewItemCode">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Item Name</span>
+                    <strong id="viewItemName">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Quantity</span>
+                    <strong id="viewQuantity">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Supplier Code</span>
+                    <strong id="viewSupplierCode">-</strong>
+                </div>
+
+                <div class="enquiry-detail">
+                    <span>Supplier Name</span>
+                    <strong id="viewSupplierName">-</strong>
+                </div>
+
+                <div class="enquiry-detail full-width">
+                    <span>Narration</span>
+                    <strong id="viewNarration">-</strong>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="enquiry-dialog-footer">
+            <button type="button" class="btn btn-secondary"
+                    onclick="closeEnquiryDialog()">
+                Close
+            </button>
+        </div>
+
+    </div>
+</div>
+@section Scripts {
+<script>
+  
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_BUDGET_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_BUDGET_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+var gridColumns = [];
+
+
+
+
+
+gridColumns.push
+            ({
+                headerText: 'Action',
+                width: 100,
+                textAlign: 'Center',
+                allowFiltering: false,
+                allowSorting: false,
+                template: '<button type="button" class="btn btn-sm btn-outline-primary view-enquiry-btn"><i class="bi bi-eye me-1"></i>View</button>'
+            },
+                { field: 'dataPeriod', headerText: 'Data Period', isPrimaryKey: true, width: 130 },
+                { field: 'enquiryNo', headerText: 'Enquiry No.', width: 150, textAlign: 'Right' },
+                { field: 'itemCode', headerText: 'Item Code', width: 150, textAlign: 'Right' },
+                { field: 'itemName', headerText: 'Item Name', width: 150, textAlign: 'Right' },
+                { field: 'quantity', headerText: 'Quantity', width: 150, textAlign: 'Right' },
+                { field: 'supplierCode', headerText: 'Supplier Code', width: 150, textAlign: 'Right' },
+                { field: 'supplierName', headerText: 'Supplier Name', width: 150, textAlign: 'Right' },
+                { field: 'enquiryDate', headerText: 'Enquiry Date', width: 150, textAlign: 'Right' },
+                { field: 'indentDataPeriod', headerText: 'Indent Data Period', width: 150, textAlign: 'Right' },
+                { field: 'indentNo', headerText: 'Indent No', width: 150, textAlign: 'Right' },
+                { field: 'narration', headerText: 'Narration', width: 150, textAlign: 'Right' },
+                { field: 'enquiryType', headerText: 'Enquiry Type', width: 150 },
+);
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+        toolbar: 
+        [
+            'Search',
+            {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }
+        ],
+        toolbarClick: function (args) 
+        {
+            switch (args.item.id) 
+            {
+                case 'Refresh':
+                    loadList();
+                    break;
+            }
+        },
+        //======== Excep & PDF Download ==============
+    }
+);
+        grid.appendTo('#enquiryGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    grid.showSpinner();
+    $.ajax
+    ({
+                    url: '/MATERIAL/Activity/enquiry/GetAllEnquiry',
+        type: 'GET',
+        cache: false,
+        success: function (r) 
+        {
+            grid.dataSource = r.result || [];
+                        console.table(r.result)
+            grid.refresh();
+        }, 
+        complete: function () 
+        {
+            grid.hideSpinner();
+        }
+    });
+}
+
+function openCreate() {
+            window.location.href = "/Material/activity/Enquiry/CreateEnquiryIndex"
+}
+        // View button click
+        grid.element.addEventListener('click', function (e) {
+            const button = e.target.closest('.view-enquiry-btn');
+
+            if (!button) return;
+
+            const rowElement = button.closest('.e-row');
+
+            if (!rowElement) return;
+
+            const rowInfo = grid.getRowInfo(rowElement);
+            const data = rowInfo.rowData;
+
+            if (!data) return;
+
+            openEnquiryDialog(data);
+        });
+
+        function openEnquiryDialog(data) {
+            const setText = (id, value) => {
+                document.getElementById(id).textContent =
+                    value === null || value === undefined || value === ''
+                        ? '-'
+                        : value;
+            };
+
+            setText('viewEnquiryNo', data.enquiryNo);
+            setText('viewEnquiryDate', data.enquiryDate);
+            setText('viewDataPeriod', data.dataPeriod);
+            setText('viewEnquiryType', data.enquiryType);
+            setText('viewIndentNo', data.indentNo);
+            setText('viewIndentDataPeriod', data.indentDataPeriod);
+            setText('viewItemCode', data.itemCode);
+            setText('viewItemName', data.itemName);
+            setText(
+                'viewQuantity',
+                data.quantity == null
+                    ? '-'
+                    : Number(data.quantity).toLocaleString('en-IN', {
+                        maximumFractionDigits: 2
+                    })
+            );
+            setText('viewSupplierCode', data.supplierCode);
+            setText('viewSupplierName', data.supplierName);
+            setText('viewNarration', data.narration);
+
+            document.getElementById('enquiryViewDialog').style.display = 'flex';
+        }
+
+        function closeEnquiryDialog() {
+            document.getElementById('enquiryViewDialog').style.display = 'none';
+        }
+
+        // Dialog ke bahar click karne par close
+        // document.getElementById('enquiryViewDialog').addEventListener('click', function (e) {
+        //     if (e.target === this) {
+        //         closeEnquiryDialog();
+        //     }
+        // });
+
+        // Escape key se close
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeEnquiryDialog();
+            }
+        });
+
+</script>
+}

@@ -1,0 +1,40 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 26 Jun 2026
+//============================================================================
+Create / Edit field inputs for Location — rendered inside the modal in Index.cshtml *@
+<div class="row">
+    <!-- Row 1 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Location Code <span class="text-danger">*</span>
+        </label>
+        <input id="fld_locationCode"
+               class="form-control"
+               type="number"
+               data-pk-field="true" />
+        <div id="err_locationCode" class="invalid-feedback"></div>
+    </div>
+
+    <!-- Row 2 - Full width -->
+    <div class="col-md-12 mb-3">
+        <label class="form-label">
+            Location Name <span class="text-danger">*</span>
+        </label>
+        <input id="fld_locationName"
+               class="form-control"
+               type="text" />
+        <div id="err_locationName" class="invalid-feedback"></div>
+    </div>
+
+    <!-- Row 3 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Man Power
+        </label>
+        <input id="fld_Manpower"
+               class="form-control"
+               type="number" />
+        <div id="err_manpower" class="invalid-feedback"></div>
+    </div>
+</div>

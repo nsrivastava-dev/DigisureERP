@@ -1,0 +1,31 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : Jaya Srivastava
+//== CREATE DATE : 10 Jul 2026
+//============================================================================
+Create / Edit field inputs for TransactionType — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Transaction Type Code <span class="text-danger">*</span></label>
+        <input id="fld_TtCode" class="form-control" type="number" data-pk-field="true" />
+        <div class="invalid-feedback">Transaction Type Code is required.</div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Transaction Type Name <span class="text-danger">*</span></label>
+        <input id="fld_TtName" class="form-control" type="text" maxlength="60" />
+        <div class="invalid-feedback">Transaction Type Name is required.</div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Voucher Type <span class="text-danger">*</span></label>
+        <input id="fld_TtVchType" class="form-control sync-clear" type="text" />
+        <div class="invalid-feedback" id="err_TtVchType" style="display:none;">Please select Voucher Type.</div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label d-block">&nbsp;</label>
+        <div class="form-check mt-1">
+            <input id="fld_TtPymtRecpt" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_TtPymtRecpt">Is Payment</label>
+        </div>
+    </div>
+</div>

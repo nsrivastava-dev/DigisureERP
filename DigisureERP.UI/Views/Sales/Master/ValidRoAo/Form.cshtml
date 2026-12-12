@@ -1,0 +1,42 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for ValidRoAo — rendered inside the modal in Index.cshtml 
+*@
+
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Release Order Number <span class="text-danger">*</span></label>
+        <input id="fld_RoNo" class="form-control" type="text" data-pk-field="true" required maxlength="80" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Release Order Date <span class="text-danger">*</span></label>
+        <input id="fld_RoDate" class="form-control" type="date" required />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Date From <span class="text-danger">*</span></label>
+        <input id="fld_RoDtFr" class="form-control" type="date" required />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Date Till <span class="text-danger">*</span></label>
+        <input id="fld_RoDtTl" class="form-control" type="date" required />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Release Order Quantity <span class="text-danger">*</span></label>
+        <input id="fld_RoQty" class="form-control" type="number" min="0" step="0.01" required />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label d-block">&nbsp;</label>
+        <div class="form-check mt-1">
+            <input id="fld_RoOrAo" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_RoOrAo">Is Allotment Order</label>
+        </div>
+    </div>
+</div>

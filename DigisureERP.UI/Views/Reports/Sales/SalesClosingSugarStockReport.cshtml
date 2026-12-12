@@ -1,0 +1,436 @@
+﻿@{
+    ViewData["Title"] = "SalesClosingSugarStockReport";
+}
+<style>
+    #progressOverlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.35);
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        visibility: hidden;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+    }
+
+        #progressOverlay.show {
+            visibility: visible;
+            opacity: 1;
+        }
+
+    #progressCard {
+        width: 420px;
+        max-width: 90%;
+        background: #fff;
+        border-radius: 16px;
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.18);
+        padding: 24px 22px;
+        text-align: center;
+        animation: progressPopIn 0.25s ease-out;
+    }
+
+    #progressCardHeader {
+        font-size: 20px;
+        font-weight: 600;
+        color: #222;
+        margin-bottom: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    #progressText {
+        font-size: 14px;
+        color: #555;
+        margin-bottom: 14px;
+    }
+
+    #syncProgressBar {
+        margin-top: 8px;
+    }
+
+    #progressPercentText {
+        margin-top: 14px;
+        font-size: 18px;
+        font-weight: 700;
+        color: #222;
+    }
+
+    @@keyframes progressPopIn {
+        from {
+            opacity: 0;
+            transform: translateY(12px) scale(0.98);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    #colTable {
+        overflow: auto;
+        max-height: 700px;
+        border: 1px solid #ddd;
+    }
+
+        #colTable table {
+            border-collapse: collapse;
+            width: auto;
+            min-width: 100%;
+        }
+
+        #colTable thead th {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: #f8f9fa;
+        }
+
+        #colTable th:first-child,
+        #colTable td:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 10;
+            background: #fff;
+            white-space: nowrap;
+        }
+
+        #colTable thead th:first-child {
+            z-index: 30;
+            background: #f8f9fa;
+        }
+
+        #colTable th,
+        #colTable td {
+            padding: 6px 10px;
+            white-space: nowrap;
+        }
+
+        #colTable tbody tr:hover {
+            background-color: #f5f5f5;
+        }
+
+            #colTable tbody tr:hover td:first-child {
+                background-color: #f5f5f5;
+            }
+</style>
+<div class="container mt-4">
+
+    <div class="row mb-3">
+        <div class="col-md-4">
+            <label>Sales Closing Sugar Stock Date</label>
+            <input id="closingSugarStockDate" /> 
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-3">
+            <button id="btnShowReport" class="btn btn-secondary" onclick="ShowReport()">
+                Show Report
+            </button>
+        </div>
+        <div class="col-md-3">
+            <button id="ExcelButton" class="btn btn-success" onclick="ReportInExcel()">
+                Download Excel
+            </button>
+        </div>
+        <div class="col-md-3">
+
+            <button id="PdfButton" class="btn btn-danger" onclick="ReportInPdf()">
+                Download PDF
+            </button>
+        </div>
+
+        <div class="col-md-3">
+            <button id="TextButton" class="btn btn-dark" onclick="ReportInText()">
+                Download Text
+            </button>
+        </div>
+        
+    </div>
+
+</div>
+<div id="colTable" class="mt-5"></div>
+<div id="progressOverlay">
+    <div id="progressCard">
+        <div id="progressCardHeader">
+            <i class="fa fa-file-excel-o" style="color:green; margin-right:8px;"></i>
+            <span>Generating Report</span>
+        </div>
+
+        <div id="progressText">Preparing...</div>
+        <div id="syncProgressBar"></div>
+        <div id="progressPercentText">0%</div>
+    </div>
+</div>
+@section Scripts {
+    <script>
+
+        // Syncfusion TextBoxes
+        new ej.calendars.DatePicker({
+            placeholder: "Select Sales Closing Sugar Stock Date",
+            format: "dd/MM/yyyy"
+        }).appendTo('#closingSugarStockDate');
+
+        // Product Code
+
+        
+
+            var progressBarObj = null;
+            var progressTimer = null;
+
+            var progressBarObj = null;
+            var progressTimer = null;
+
+
+            function getSelectedStockDate() {
+                const picker =
+                    document.querySelector('#closingSugarStockDate').ej2_instances[0];
+            
+                if (!picker.value) {
+                    alert("Please select Sales Closing Sugar Stock Date.");
+                    return null;
+                }
+            
+                const date = picker.value;
+                const day = String(date.getDate()).padStart(2, '0');
+                const month = String(date.getMonth() + 1).padStart(2, '0');
+                const year = date.getFullYear();
+            
+                return `${day}/${month}/${year}`;
+            }
+
+
+
+            function startReportProcess(options) {
+
+                const {
+                    buttonId,
+                    startUrl,
+                    progressUrl,
+                    downloadUrl,
+                    startMessage,
+                    processingMessage,
+                    readyMessage,
+                    renderingType
+                } = options;
+
+            const StockDatePicker = document.querySelector('#closingSugarStockDate').ej2_instances[0];
+           // const dateTillPicker = document.querySelector('#txtDateTill').ej2_instances[0];
+
+            const stockDate = getSelectedStockDate();
+                if (!stockDate) { return; }const request = {
+                StockDate: stockDate,
+                ReportCode: 7,
+                RenderingType: options.renderingType
+            };
+
+
+                console.log(options)
+                $(buttonId).prop("disabled", true);
+                showProgressOverlay();
+                updateProgressUI(0, startMessage);
+
+                fetch(startUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(request)
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        startPolling(data.jobId, {
+                            buttonId,
+                            progressUrl,
+                            downloadUrl,
+                            processingMessage,
+                            readyMessage
+                        });
+                    })
+                    .catch(error => {
+                        $("#progressText").text("Failed to start report");
+                        $(buttonId).prop("disabled", false);
+
+                        setTimeout(hideProgressOverlay, 1200);
+                        console.error(error);
+                    });
+            }
+
+            function startPolling(jobId, options) {
+
+                const {
+                    buttonId,
+                    progressUrl,
+                    downloadUrl,
+                    processingMessage,
+                    readyMessage
+                } = options;
+
+                if (progressTimer) clearInterval(progressTimer);
+
+                progressTimer = setInterval(function () {
+
+                    fetch(progressUrl + '?jobId=' + encodeURIComponent(jobId))
+                        .then(res => res.json())
+                        .then(data => {
+
+                            updateProgressUI(
+                                data.percentage || 0,
+                                data.message || processingMessage
+                            );
+
+                            if (data.isFailed) {
+                                clearInterval(progressTimer);
+
+                                $("#progressText").text("Error: " + data.errorMessage);
+                                $(buttonId).prop("disabled", false);
+
+                                setTimeout(hideProgressOverlay, 1200);
+                                return;
+                            }
+
+                            if (data.isCompleted) {
+                                clearInterval(progressTimer);
+
+                                updateProgressUI(100, readyMessage);
+
+                                setTimeout(function () {
+                                    hideProgressOverlay();
+                                    $(buttonId).prop("disabled", false);
+
+                                    window.location.href =
+                                        downloadUrl + '?jobId=' + encodeURIComponent(jobId);
+                                }, 800);
+
+                                return;
+                            }
+                        })
+                        .catch(error => {
+                            clearInterval(progressTimer);
+
+                            $("#progressText").text("Progress fetch failed");
+                            $(buttonId).prop("disabled", false);
+
+                            setTimeout(hideProgressOverlay, 1200);
+                            console.error(error);
+                        });
+
+                }, 500);
+            }
+
+            document.addEventListener("DOMContentLoaded", function () {
+                progressBarObj = new ej.progressbar.ProgressBar({
+                    type: 'Linear',
+                    height: '24',
+                    width: '100%',
+                    minimum: 0,
+                    maximum: 100,
+                    value: 0,
+                    animation: {
+                        enable: true,
+                        duration: 200
+                    }
+                });
+
+                progressBarObj.appendTo('#syncProgressBar');
+            });
+
+            function showProgressOverlay() {
+                $("#progressOverlay").addClass("show");
+            }
+
+            function hideProgressOverlay() {
+                $("#progressOverlay").removeClass("show");
+            }
+
+            function updateProgressUI(value, message) {
+                if (progressBarObj) {
+                    progressBarObj.value = value || 0;
+                    progressBarObj.refresh();
+                }
+
+                $("#progressText").text(message || "Processing...");
+                $("#progressPercentText").text((value || 0) + "%");
+            }
+
+
+            function ReportInExcel() {
+                startReportProcess({
+                    buttonId: "#ExcelButton",
+                startUrl: '@Url.Action("ReportExcel", "SalesReport")',
+                    progressUrl: '/ReportDownload/GetProgress',
+                    downloadUrl: '/ReportDownload/DownloadGeneratedFile',
+                    startMessage: "Starting Excel generation...",
+                    processingMessage: "Processing Excel...",
+                    readyMessage: "Excel ready",
+                    renderingType: 1
+                });
+            }
+
+            function ReportInPdf() {
+                startReportProcess({
+                    buttonId: "#PdfButton",
+                startUrl: '@Url.Action("ReportPdf", "SalesReport")',
+                    progressUrl: '/ReportDownload/GetProgress',
+                    downloadUrl: '/ReportDownload/DownloadGeneratedFile',
+                    startMessage: "Starting PDF generation...",
+                    processingMessage: "Processing PDF...",
+                    readyMessage: "PDF ready",
+                    renderingType: 2
+                });
+            }
+
+            function ReportInText() {
+                startReportProcess({
+                    buttonId: "#TextButton",
+                startUrl: '@Url.Action("ReportText", "SalesReport")',
+                    progressUrl: '/ReportDownload/GetProgress',
+                    downloadUrl: '/ReportDownload/DownloadGeneratedFile',
+                    startMessage: "Starting Text generation...",
+                    processingMessage: "Processing Text...",
+                    readyMessage: "Text ready",
+                    renderingType: 3
+                });
+            }
+
+               function ShowReport() {
+                    const stockDate = getSelectedStockDate();
+                
+                    if (!stockDate) {
+                        return;
+                    }
+                
+                    const request = {
+                        StockDate: stockDate,
+                        ReportCode: 7,
+                        RenderingType: 4
+                    };
+                
+                    $.ajax({
+                        url: '@Url.Action("ReportHTML", "SalesReport")',
+                        type: "POST",
+                        contentType: "application/json",
+                        data: JSON.stringify(request),
+                
+                        success: function (response) {
+                            $("#colTable").html(
+                                '<div class="report-table-wrapper">' +
+                                response +
+                                '</div>'
+                            );
+                        },
+                
+                        error: function (xhr) {
+                            console.error(xhr.responseText || xhr);
+                            alert("Report load failed");
+                        }
+                    });
+                }
+
+    </script>
+}

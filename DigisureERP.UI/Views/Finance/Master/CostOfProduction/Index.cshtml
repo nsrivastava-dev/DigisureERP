@@ -1,0 +1,446 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Cost of Production";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Cost of Production</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_COST_OF_PRODUCTION" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Cost of Production</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="costOfProductionGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="costOfProductionModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="costOfProductionModalTitle">New Cost of Production</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editCostOfProductionId" />
+                @await Html.PartialAsync("~/Views/Finance/Master/CostOfProduction/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveCostOfProduction()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_FINANCE_COST_OF_PRODUCTION", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_COST_OF_PRODUCTION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+
+            if (canEditPerm)
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(${costOfProductionCode})"><i class="bi bi-pencil"></i></button>';
+
+            if (canDeletePerm)
+                tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(${costOfProductionCode})"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl
+                });
+            }
+        })();
+
+        gridColumns.push(
+            { field: 'costOfProductionCode', headerText: 'Cost Of Production Code', isPrimaryKey: true, width: 110 },
+            { field: 'costOfProductionName', headerText: 'Cost Of Production Name', width: 220 },
+            { field: 'costOfProductionConsiderForCop', headerText: 'Consider For COP', width: 150, displayAsCheckBox: true, textAlign: 'Center' }
+        );
+
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            allowSorting: true,
+            allowResizing: true,
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                'ColumnChooser',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+       
+        grid.appendTo('#costOfProductionGrid');
+
+        ['fld_CpCode', 'fld_CpName'].forEach(function (id) {
+            document.getElementById(id).addEventListener('input', function () {
+                this.classList.remove('is-invalid');
+            });
+        });
+          document.getElementById('costOfProductionModal').addEventListener('hidden.bs.modal', function () {
+          document.querySelectorAll('#costOfProductionModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+        });
+        loadList();
+
+        //=========== ReportInExcel / ReportInPdf =============
+        function ReportInExcel() {
+            window.location.href = '/Finance/Master/CostOfProduction/ReportExcel';
+        }
+        function ReportInPdf() {
+            window.location = '/Finance/Master/CostOfProduction/ReportPdf';
+        }
+        //=========== ReportInExcel / ReportInPdf =============
+
+        function loadList() {
+                    $.get('/Finance/Master/CostOfProduction/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editCostOfProductionId').value = '';
+            document.getElementById('costOfProductionModalTitle').textContent = 'New Cost of Production';
+            clearForm();
+            document.querySelectorAll('#costOfProductionModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#costOfProductionModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+                el.classList.remove('bg-light');
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('costOfProductionModal'));
+            modal.show();
+        }
+
+         async function openEdit(id) {
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('costOfProductionModalTitle').textContent = 'Edit Cost Of Production';
+
+                const response = await fetch('/Finance/Master/CostOfProduction/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get costOfProduction details.');
+                }
+
+                const costOfProduction = await response.json();
+
+                // Store primary key
+                document.getElementById('editCostOfProductionId').value = costOfProduction.costOfProductionCode;
+
+                // Populate form from API response
+                fillForm(costOfProduction);
+
+               // Hide Cost of Production Code while editing
+                document.querySelectorAll('#costOfProductionModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                    el.readOnly = true;
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('costOfProductionModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading costOfProduction:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load costOfProduction details.');
+            }
+        }
+
+
+       function saveCostOfProduction()
+       {
+        // ---- Required validation ----
+        var errs = [];
+        var codeEl = document.getElementById('fld_CpCode');
+        var nameEl = document.getElementById('fld_CpName');
+
+        codeEl.classList.remove('is-invalid');
+        nameEl.classList.remove('is-invalid');
+
+        if (!isEdit) {
+            if (!codeEl.value.trim() || parseInt(codeEl.value, 10) <= 0)
+                errs.push({ id: 'fld_CpCode', msg: 'Cost Of Production Code is required.' });
+        }
+        if (!nameEl.value.trim())
+            errs.push({ id: 'fld_CpName', msg: 'Cost Of Production Name is required.' });
+
+        if (errs.length) {
+            errs.forEach(function (e) { document.getElementById(e.id).classList.add('is-invalid'); });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                document.getElementById(errs[0].id).focus();
+            });
+            return;
+        }
+
+        var dto = {
+                    costOfProductionCode: codeEl.value,
+                    costOfProductionName: nameEl.value.trim(),
+                    costOfProductionConsiderForCop: document.getElementById('fld_CpConsiderForCop').checked
+        };
+            if (isEdit) {
+                var id = document.getElementById('editCostOfProductionId').value;
+                        $.ajax({ url: '/Finance/Master/CostOfProduction/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                   success: function (response)
+                   {
+                    if (response.success)
+                    { 
+                        AlertBox(response.message, 'success');
+                        modal.hide(); 
+                        loadList(); 
+                    }
+                    else
+                    {
+                        AlertBox(response.message, 'error');
+                        loadList();
+                    }
+                },
+                error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); }
+                        });
+                } 
+                else 
+                    {
+                        $.ajax({ url: '/Finance/Master/CostOfProduction/Create', method: 'POST', contentType: 'application/json',
+                        data: JSON.stringify(dto),
+                    success: function (response)
+                    {
+                     if (response.success)
+                     {
+                         AlertBox(response.message, 'success');
+                         modal.hide();
+                         loadList();
+                     }
+                     else
+                     {
+                         AlertBox(response.message, 'error');
+                         loadList();
+                     }
+                 },
+                   error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); }
+                        });
+            }
+        }
+
+        // clearForm() is a shared common function (see wwwroot/js/app.js) — reused as-is
+        function fillForm(row) {
+            setValue('fld_CpCode', row.costOfProductionCode);
+            setValue('fld_CpName', row.costOfProductionName);
+            setChecked('fld_CpConsiderForCop', row.costOfProductionConsiderForCop);
+        }
+
+                
+          function deleteRecord(id) {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete this Cost of Production? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/Finance/Master/CostOfProduction/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete Cost of Production',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'Cost of Production deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete Cost of Production.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+
+    </script>
+}

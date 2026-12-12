@@ -1,0 +1,29 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for Holiday — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Date<span class="text-danger">*</span></label>
+            <input id="fld_HyDate" class="form-control" type="date" data-pk-field="true" />
+            <div id="err_holidayDate" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Reason<span class="text-danger">*</span></label>
+            <input id="fld_HyReason" class="form-control" type="text" />
+            <div id="err_holidayReason" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Number Of Days<span class="text-danger">*</span></label>
+            <input id="fld_HyNoofdays" class="form-control" type="text" />
+            <div id="err_NumberOfDays" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Gudgeted Holiday</label>
+            <input id="fld_HyGudgetedholiday" class="form-control" type="text" />
+            <div id="err_holidayGudgeted" class="invalid-feedback"></div>
+        </div>
+</div>

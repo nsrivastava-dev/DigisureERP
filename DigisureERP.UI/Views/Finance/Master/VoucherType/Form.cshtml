@@ -1,0 +1,43 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : Jaya Srivastava
+//== CREATE DATE : 10 Jul 2026
+//============================================================================
+Create / Edit field inputs for VoucherType — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Voucher Type Code <span class="text-danger">*</span></label>
+        <input id="fld_VtCode" class="form-control" type="text" data-pk-field="true" maxlength="4" />
+        <div class="invalid-feedback">Voucher Type Code is required.</div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label d-block">&nbsp;</label>
+        <div class="form-check mt-1">
+            <input id="fld_VtDatewiseNumber" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_VtDatewiseNumber">Apply Datewise Number</label>
+        </div>
+    </div>
+    <div class="col-md-12 mb-3">
+        <label class="form-label">Voucher Type Name <span class="text-danger">*</span></label>
+        <input id="fld_VtName" class="form-control" type="text" maxlength="60" />
+        <div class="invalid-feedback">Voucher Type Name is required.</div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Last Number</label>
+        <input id="fld_VtLNumber" class="form-control" type="number" min="0" max="2147483647" step="1" />
+        <div class="invalid-feedback">Last Number must be a whole number between 0 and 2147483647.</div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label d-block">&nbsp;</label>
+        <div class="form-check mt-1">
+            <input id="fld_VtMonthlyNumber" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_VtMonthlyNumber">Apply Monthly Number</label>
+        </div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Nature <span class="text-danger">*</span></label>
+        <input id="fld_VtNature" class="sync-clear" />
+        <div class="invalid-feedback" id="err_VtNature" style="display:none;">Please select Nature.</div>
+    </div>
+</div>

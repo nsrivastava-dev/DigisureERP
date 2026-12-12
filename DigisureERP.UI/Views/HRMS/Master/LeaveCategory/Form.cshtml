@@ -1,0 +1,46 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for LeaveCategory — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+    <!-- Row 1 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Leave Category Code <span class="text-danger">*</span>
+        </label>
+        <input id="fld_LcCode"
+               class="form-control"
+               type="text" maxlength="6"
+               data-pk-field="true" />
+        <div id="err_leaveCategoryCode" class="invalid-feedback"></div>
+    </div>
+
+    <!-- Row 2 - Full width -->
+    <div class="col-md-12 mb-3">
+        <label class="form-label">
+            Leave Category Name <span class="text-danger">*</span>
+        </label>
+        <input id="fld_LcName"
+               class="form-control" maxlength="30"
+               type="text" />
+        <div id="err_leaveCategoryName" class="invalid-feedback"></div>
+    </div>
+
+    <!-- Row 3 -->
+    <div class="col-md-6 mb-3">
+        <label class="form-label d-block">&nbsp;</label>
+        <div class="form-check mt-1">
+            <input id="fld_LcSlNotAllow"
+                   class="form-check-input"
+                   type="checkbox" />
+            <label class="form-check-label" for="fld_LcSlNotAllow">
+                Sick Leave Not Allowed
+            </label>
+        </div>
+    </div>
+
+</div>
+

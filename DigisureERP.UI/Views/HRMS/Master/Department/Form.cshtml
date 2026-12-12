@@ -1,0 +1,64 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 27 Jun 2026
+//============================================================================
+Create / Edit field inputs for Department — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Department Code <span class="text-danger">*</span></label>
+            <input id="fld_DCode" class="form-control" type="number" data-pk-field="true" />
+            <div id="err_departmentCode" class="invalid-feedback"></div>            
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Department Name <span class="text-danger">*</span></label>
+            <input id="fld_DName" class="form-control" type="text" />
+            <div id="err_departmentName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Man Power </label>
+            <input id="fld_DManpower" class="form-control" type="number" />
+            <div id="err_manpower" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Head Of Department</label>
+            <input id="fld_DHead" class="form-control" type="text" />
+            <div id="err_departmentHead" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Location</label>
+            @* <input id="fld_DLocation" class="form-control" type="number" /> *@
+            <select id="fld_DLocation" class="form-select">
+                <option value="">-- Select Location --</option>
+            </select>
+            <div id="err_departmentLocation" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Account Code</label>
+            <input id="fld_DAcCode" class="form-control" type="text" />
+            <div id="err_departmentAcCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Department Head (DC)</label>
+            <input id="fld_DDcHead" class="form-control" type="text" />
+            <div id="err_departmentDcHead" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">CC Code</label>
+            <input id="fld_DCcCode" class="form-control" type="number" />
+            <div id="err_departmentCcCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_DPfDebit" class="form-check-input" type="checkbox" />
+                <div id="err_departmentFinanceDcHead" class="invalid-feedback"></div>
+                <label class="form-check-label" for="fld_DPfDebit">PF Debit</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Finance DC Head</label>
+            <input id="fld_DFinanceDcHead" class="form-control" type="text" />
+        </div>
+</div>

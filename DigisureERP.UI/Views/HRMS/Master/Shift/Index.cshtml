@@ -1,0 +1,595 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Shift";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Shift</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_SHIFT" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Shift</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="shiftGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="shiftModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="shiftModalTitle">New Shift</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editShiftId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/Shift/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveShift()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_SHIFT", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_SHIFT", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+         // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${stCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${stCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'stCode', headerText: 'Shift Code', isPrimaryKey: true, width: 130 },
+                    { field: 'stName', headerText: 'Shift Name', width: 150 },
+                    { field: 'stStart', headerText: 'Start', width: 150, textAlign: 'Right' },
+                    { field: 'stEnd', headerText: 'End', width: 150, textAlign: 'Right' },
+                    { field: 'stBreakStart', headerText: 'Break Start', width: 150, textAlign: 'Right' },
+                    { field: 'stBreakEnd', headerText: 'Break End', width: 150, textAlign: 'Right' },
+                    { field: 'stGeneralShift', headerText: 'General Shift', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'stNextShift', headerText: 'Next Shift', width: 150 },
+                    { field: 'stBreakApplicable', headerText: 'Break Applicable', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+        );
+
+                var grid = new ej.grids.Grid({
+                            dataSource: [],
+                                columns: gridColumns,
+                                allowPaging: true,
+                                showColumnChooser: true,
+                                enablePersistence: true,
+                                allowSorting: true,
+                                allowFiltering: true,
+                                filterSettings: {
+                                    type: 'Excel'
+                                },
+                                            //======== Excep & PDF Download ==============
+                                            toolbar: [
+                                                'Search',
+                                                'ColumnChooser',
+                                                {
+                                                    text: 'Excel',
+                                                    prefixIcon: 'e-excelexport',
+                                                    id: 'Excel'
+                                                },
+                                                {
+                                                    text: 'PDF',
+                                                    prefixIcon: 'e-pdfexport',
+                                                    id: 'PDF'
+                                                },
+                                                {
+                                                    text: 'Refresh',
+                                                    prefixIcon: 'e-refresh',
+                                                    id: 'Refresh'
+                                                }
+                                            ],
+
+                                            toolbarClick: function (args) {
+
+                                                switch (args.item.id) {
+
+                                                    case 'Excel':
+                                                        ReportInExcel();
+                                                        break;
+
+                                                    case 'PDF':
+                                                        ReportInPdf();
+                                                        break;
+
+                                                    case 'Refresh':
+                                                        loadList();
+                                                        break;
+                                                }
+                                            },
+                                            //======== Excep & PDF Download ==============
+
+                        });
+                        grid.appendTo('#shiftGrid');
+                        grid.dataBound = function () {
+                            this.columns.forEach(col => {
+                                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                                if (input) {
+                                    input.placeholder = col.headerText;
+                                }
+                            });
+                        };
+                        setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/shift/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        //========================== Start Validation ==============================
+        
+        var SHIFT_CODE_REGEX = /^[A-Za-z]+$/;
+        var SHIFT_NAME_REGEX = /^[A-Za-z]+(?:[ ]+[A-Za-z]+)*$/;
+        
+        function validateShift()
+        {
+            let valid = true;
+        
+            var stCode = $('#fld_StCode').val().trim();
+            var stName = $('#fld_StName').val().trim();
+            var stStart = $('#fld_StStart').val().trim();
+            var stEnd = $('#fld_StEnd').val().trim();
+            var stBreakStart = $('#fld_StBreakStart').val().trim();
+            var stBreakEnd = $('#fld_StBreakEnd').val().trim();
+            var stNextShift = $('#fld_StNextShift').val().trim();
+        
+            // Shift Code
+            if (!stCode)
+            {
+                setError('fld_StCode', 'err_shiftCode', 'Shift Code is required.');
+                valid = false;
+            }
+            else if (stCode.length > 1)
+            {
+                setError('fld_StCode', 'err_shiftCode', 'Shift Code cannot exceed 1 character.');
+                valid = false;
+            }
+            else if (!SHIFT_CODE_REGEX.test(stCode))
+            {
+                setError('fld_StCode', 'err_shiftCode', 'Only letters are allowed.');
+                valid = false;
+            }
+        
+            // Shift Name
+            if (!stName)
+            {
+                setError('fld_StName', 'err_shiftName', 'Shift Name is required.');
+                valid = false;
+            }
+            else if (stName.length > 15)
+            {
+                setError('fld_StName', 'err_shiftName', 'Shift Name cannot exceed 15 characters.');
+                valid = false;
+            }
+            else if (!SHIFT_NAME_REGEX.test(stName))
+            {
+                setError('fld_StName', 'err_shiftName', 'Only letters and spaces are allowed.');
+                valid = false;
+            }
+        
+            // Start
+            if (!stStart)
+            {
+                setError('fld_StStart', 'err_shiftStart', 'Start is required.');
+                valid = false;
+            }
+            else
+            {
+                var start = Number(stStart);
+        
+                if (!Number.isInteger(start) || start < 0 || start > 32767)
+                {
+                    setError('fld_StStart', 'err_shiftStart', 'Start must be between 0 and 32767.');
+                    valid = false;
+                }
+            }
+        
+            // End
+            if (!stEnd)
+            {
+                setError('fld_StEnd', 'err_shiftEnd', 'End is required.');
+                valid = false;
+            }
+            else
+            {
+                var end = Number(stEnd);
+        
+                if (!Number.isInteger(end) || end < 0 || end > 32767)
+                {
+                    setError('fld_StEnd', 'err_shiftEnd', 'End must be between 0 and 32767.');
+                    valid = false;
+                }
+            }
+        
+            // Break Start
+            if (stBreakStart)
+            {
+                var breakStart = Number(stBreakStart);
+        
+                if (!Number.isInteger(breakStart) || breakStart < 0 || breakStart > 32767)
+                {
+                    setError('fld_StBreakStart', 'err_shiftBreakStart', 'Break Start must be between 0 and 32767.');
+                    valid = false;
+                }
+            }
+        
+            // Break End
+            if (stBreakEnd)
+            {
+                var breakEnd = Number(stBreakEnd);
+        
+                if (!Number.isInteger(breakEnd) || breakEnd < 0 || breakEnd > 32767)
+                {
+                    setError('fld_StBreakEnd', 'err_shiftBreakEnd', 'Break End must be between 0 and 32767.');
+                    valid = false;
+                }
+            }
+        
+            // Next Shift
+            if (stNextShift.length > 2)
+            {
+                setError('fld_StNextShift', 'err_shiftNextShift', 'Next Shift cannot exceed 2 characters.');
+                valid = false;
+            }
+        
+            return valid;
+        }
+        
+        //========================== End Validation ==============================
+
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editShiftId').value = '';
+            document.getElementById('shiftModalTitle').textContent = 'New Shift';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#shiftModal [data-pk-field]').forEach(function (el) {
+                const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('shiftModal'));
+            modal.show();
+        }
+
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('shiftModalTitle').textContent = 'Edit Shift';
+
+                const response = await fetch('/hrms/master/shift/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get shift details.');
+                }
+
+                const shift = await response.json();
+
+                // Store primary key
+                document.getElementById('editShiftId').value = shift.stCode;
+
+                // Populate form from API response
+                fillForm(shift);
+
+                document.querySelectorAll('#shiftModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('shiftModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading shift:', error);
+
+                alert(error.message || 'Unable to load shift details.');
+            }
+        }
+
+
+        function saveShift() 
+        {
+               clearValidation();
+              
+               if (!validateShift())
+                   return;
+               
+            var dto = 
+            {
+                stCode: document.getElementById('fld_StCode').value,
+                stName: document.getElementById('fld_StName').value,
+                stStart: parseFloat(document.getElementById('fld_StStart').value) || 0,
+                stEnd: parseFloat(document.getElementById('fld_StEnd').value) || 0,
+                stBreakStart: parseFloat(document.getElementById('fld_StBreakStart').value) || 0,
+                stBreakEnd: parseFloat(document.getElementById('fld_StBreakEnd').value) || 0,
+                stGeneralShift: document.getElementById('fld_StGeneralShift').checked,
+                stNextShift: document.getElementById('fld_StNextShift').value,
+                stBreakApplicable: document.getElementById('fld_StBreakApplicable').checked
+            };
+
+            if (isEdit) 
+            {
+                     var id = document.getElementById('editShiftId').value;
+                     $.ajax({
+                        url: '/hrms/master/shift/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            } 
+            else 
+            {
+
+                    $.ajax({
+                            url: '/hrms/master/shift/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#shiftModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#shiftModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) {
+            document.getElementById('fld_StCode').value = row.stCode ?? '';
+            document.getElementById('fld_StName').value = row.stName ?? '';
+            document.getElementById('fld_StStart').value = row.stStart ?? '';
+            document.getElementById('fld_StEnd').value = row.stEnd ?? '';
+            document.getElementById('fld_StBreakStart').value = row.stBreakStart ?? '';
+            document.getElementById('fld_StBreakEnd').value = row.stBreakEnd ?? '';
+            document.getElementById('fld_StGeneralShift').checked = !!row.stGeneralShift;
+            document.getElementById('fld_StNextShift').value = row.stNextShift ?? '';
+            document.getElementById('fld_StBreakApplicable').checked = !!row.stBreakApplicable;
+        }
+
+                function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Shift? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/shift/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Shift',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Shift deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Shift.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/shift/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/shift/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+        
+            $('#err_shiftCode').text('');
+            $('#err_shiftName').text('');
+            $('#err_shiftStart').text('');
+            $('#err_shiftEnd').text('');
+            $('#err_shiftBreakStart').text('');
+            $('#err_shiftBreakEnd').text('');
+            $('#err_shiftNextShift').text('');
+        }
+    </script>
+}

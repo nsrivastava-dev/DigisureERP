@@ -1,0 +1,539 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Trial Groups";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-diagram-3 me-2 text-primary"></i>Trial Groups</h4>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="trialGroupsGrid"></div>
+    </div>
+</div>
+
+@* Add / Rename modal *@
+<div class="modal fade" id="tgModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="tgModalTitle">Add Group</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="tg_mode" />           @* {{!-- 'add' | 'rename' --}} *@
+                <input type="hidden" id="tg_editCode" />
+
+                <div class="row g-3">
+                    <div class="col-md-4" id="codeWrap">
+                        <label class="form-label fw-semibold">Code <span class="text-danger">*</span></label>
+                        <input type="text" id="tg_Code" class="form-control text-uppercase" maxlength="50" placeholder="e.g. AST0101" />
+                        <div class="invalid-feedback">Required.</div>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label fw-semibold">Name <span class="text-danger">*</span></label>
+                        <input type="text" id="tg_Name" class="form-control" maxlength="255" placeholder="Group name" />
+                        <div class="invalid-feedback">Required.</div>
+                    </div>
+                    <div class="col-md-6" id="parentWrap">
+                        <label class="form-label fw-semibold">Parent Group</label>
+                        <input type="text" id="tg_ParentDisplay" class="form-control bg-light" readonly />
+                        <input type="hidden" id="tg_ParentCode" />
+                    </div>
+                    <div class="col-md-6" id="typeWrap">
+                        <label class="form-label fw-semibold">Type</label>
+                        <select id="tg_IsLastLevel" class="form-select">
+                            <option value="false">Node (has children)</option>
+                            <option value="true">Leaf (holds accounts)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4" id="stmtWrap">
+                        <label class="form-label fw-semibold">Statement</label>
+                        <input type="text" id="tg_StatementType" class="form-control bg-light" readonly />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Display Order</label>
+                        <input type="number" id="tg_DisplayOrder" class="form-control" placeholder="e.g. 100" />
+                    </div>
+                    <div class="col-12" id="bsplWrap" style="display:none">
+                        <label class="form-label fw-semibold">BS / PL Face Head <span class="text-muted fw-normal small">(links this group to Balance Sheet or P&amp;L)</span></label>
+                        <select id="tg_BsplHeadCode" class="form-select">
+                            <option value="">— Not mapped —</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveGroup()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    var canAdd    = @(Perms.Has("MANAGE_FINANCE_TRIAL_GROUPS", DigisureERP.Application.DTOs.PermissionAction.Add)    ? "true" : "false");
+    var canEdit   = @(Perms.Has("MANAGE_FINANCE_TRIAL_GROUPS", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+    var canDelete = @(Perms.Has("MANAGE_FINANCE_TRIAL_GROUPS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+    var allRows     = [];
+    var bsplHeads   = [];   // [{bsplHeadCode, bsplHeadName, bsplHeadPrintNumber, bsplHeadIsMain}]
+    var modal       = null;
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+
+    function stmtBadge(st) {
+        if (!st) return '';
+        return st === 'BS'
+            ? '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle ms-1">BS</span>'
+            : '<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle ms-1">P&L</span>';
+    }
+
+    function acBadge(count) {
+        if (!count) return '';
+        return '<span class="badge bg-light text-dark border border-secondary-subtle ms-2" title="Accounts assigned">' + count + ' A/c</span>';
+    }
+
+    function levelIcon(level) {
+        var icons = ['bi-diagram-3', 'bi-folder2', 'bi-folder2-open', 'bi-collection', 'bi-files', 'bi-file-earmark'];
+        return '<i class="bi ' + (icons[level - 1] || 'bi-file-earmark') + ' me-1 text-muted small"></i>';
+    }
+
+    function actionBtns(data) {
+        var html = '';
+        var isRoot = !data.parentGroupCode;
+
+        if (canAdd && !isRoot)
+            html += '<button class="btn btn-sm btn-outline-secondary me-1" title="Add child group" onclick="openAdd(\'' + esc(data.groupCode) + '\')"><i class="bi bi-plus-lg"></i></button>';
+        if (canEdit && !isRoot)
+            html += '<button class="btn btn-sm btn-outline-primary me-1" title="Rename" onclick="openRename(\'' + esc(data.groupCode) + '\')"><i class="bi bi-pencil"></i></button>';
+        if (canDelete && data.isLastLevel && data.accountCount === 0)
+            html += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteGroup(\'' + esc(data.groupCode) + '\')"><i class="bi bi-trash"></i></button>';
+
+        return html;
+    }
+
+    function esc(s) { return String(s).replace(/'/g, "\\'"); }
+
+    // ── tree grid ─────────────────────────────────────────────────────────────
+
+    var columns = [
+        {
+            field: 'groupCode', headerText: 'Code', isPrimaryKey: true, width: 200,
+            template: function (data) {
+                return levelIcon(data.groupLevel) + '<strong>' + data.groupCode + '</strong>';
+            }
+        },
+        {
+            field: 'groupName', headerText: 'Name', width: 360,
+            template: function (data) {
+                return data.groupName + stmtBadge(data.statementType) + (data.isLastLevel ? acBadge(data.accountCount) : '');
+            }
+        },
+        { field: 'groupLevel',   headerText: 'Level',     width: 80,  textAlign: 'Center' },
+        { field: 'displayOrder', headerText: 'Order',     width: 80,  textAlign: 'Center' },
+        {
+            field: 'isLastLevel', headerText: 'Type', width: 100, textAlign: 'Center',
+            template: function (data) {
+                return data.isLastLevel
+                    ? '<span class="badge bg-success-subtle text-success border border-success-subtle">Leaf</span>'
+                    : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Node</span>';
+            }
+        },
+        {
+            field: 'bsplHeadCode', headerText: 'BS/PL Face Head', width: 260,
+            template: function (data) {
+                if (!data.bsplHeadCode) return '<span class="text-muted small">—</span>';
+                var h = bsplHeads.find(function (b) { return b.bsplHeadCode == data.bsplHeadCode; });
+                if (!h) return '<span class="text-muted small">' + data.bsplHeadCode + '</span>';
+                var note = h.bsplHeadPrintNumber ? '<span class="badge bg-info-subtle text-info border border-info-subtle ms-1">Note ' + h.bsplHeadPrintNumber + '</span>' : '';
+                return '<span class="small">' + h.bsplHeadName.trim() + '</span>' + note;
+            }
+        },
+        {
+            headerText: 'Actions', width: 140, textAlign: 'Center',
+            template: function (data) { return actionBtns(data); }
+        }
+    ];
+
+    var grid = new ej.treegrid.TreeGrid({
+        dataSource:        [],
+        idMapping:         'groupCode',
+        parentIdMapping:   'parentGroupCode',
+        treeColumnIndex:   0,
+        allowPaging:       false,
+        allowSorting:      false,
+        allowResizing:     true,
+        allowFiltering:    true,
+        filterSettings:    { type: 'Excel' },
+        columns:           columns,
+        toolbar:           ['Search', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+        toolbarClick: function (args) {
+            if (args.item.id === 'Refresh') loadList();
+        }
+    });
+    grid.appendTo('#trialGroupsGrid');
+    loadList();
+
+    // ── data ──────────────────────────────────────────────────────────────────
+
+    function loadList() {
+        $.get('/Finance/Master/TrialGroups/GetAll', function (r) {
+            allRows = r.result || [];
+            grid.dataSource = [];
+            grid.refresh();
+            setTimeout(function () {
+                grid.dataSource = allRows;
+                grid.refresh();
+            }, 50);
+        });
+    }
+
+    function loadBsplHeads() {
+        $.get('/Finance/Master/TrialGroups/GetBsplHeads', function (data) {
+            // keep only items with a Note number (face items), sorted by print order
+            bsplHeads = (data || []).filter(function (b) { return b.bsplHeadIsMain; });
+            bsplHeads.sort(function (a, b) { return (a.bsplHeadExcelRow || 0) - (b.bsplHeadExcelRow || 0); });
+
+            var sel = document.getElementById('tg_BsplHeadCode');
+            sel.innerHTML = '<option value="">— Not mapped —</option>';
+            bsplHeads.forEach(function (b) {
+                var opt = document.createElement('option');
+                opt.value = b.bsplHeadCode;
+                var note = b.bsplHeadPrintNumber ? ' [Note ' + b.bsplHeadPrintNumber + ']' : '';
+                opt.textContent = b.bsplHeadCode + ' — ' + b.bsplHeadName.trim() + note;
+                sel.appendChild(opt);
+            });
+            // grid may have rendered before bsplHeads loaded — refresh to show face head names
+            if (grid.dataSource && grid.dataSource.length) grid.refresh();
+        });
+    }
+    loadBsplHeads();
+
+    // ── open add ──────────────────────────────────────────────────────────────
+
+    function openAdd(parentCode) {
+        var parent = allRows.find(function (r) { return r.groupCode === parentCode; });
+        if (!parent) return;
+
+        document.getElementById('tg_mode').value        = 'add';
+        document.getElementById('tg_editCode').value    = '';
+        document.getElementById('tg_Code').value        = '';
+        document.getElementById('tg_Name').value        = '';
+        document.getElementById('tg_ParentCode').value  = parentCode;
+        document.getElementById('tg_ParentDisplay').value = parentCode + ' — ' + parent.groupName;
+        document.getElementById('tg_StatementType').value = parent.statementType || '';
+        document.getElementById('tg_IsLastLevel').value = 'true';
+        document.getElementById('tg_DisplayOrder').value = '';
+
+        document.getElementById('tgModalTitle').textContent = 'Add Child under ' + parentCode;
+        document.getElementById('codeWrap').style.display   = '';
+        document.getElementById('parentWrap').style.display = '';
+        document.getElementById('typeWrap').style.display   = '';
+        document.getElementById('stmtWrap').style.display   = '';
+
+        clearInvalid();
+        modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tgModal'));
+        modal.show();
+    }
+
+    // ── open rename ───────────────────────────────────────────────────────────
+
+    function openRename(code) {
+        var row = allRows.find(function (r) { return r.groupCode === code; });
+        if (!row) return;
+
+        document.getElementById('tg_mode').value         = 'rename';
+        document.getElementById('tg_editCode').value     = code;
+        document.getElementById('tg_Code').value         = code;
+        document.getElementById('tg_Name').value         = row.groupName || '';
+        document.getElementById('tg_DisplayOrder').value = row.displayOrder || '';
+
+        document.getElementById('tg_BsplHeadCode').value = row.bsplHeadCode != null ? row.bsplHeadCode : '';
+
+        document.getElementById('tgModalTitle').textContent = 'Edit ' + code;
+        document.getElementById('codeWrap').style.display   = 'none';
+        document.getElementById('parentWrap').style.display = 'none';
+        document.getElementById('typeWrap').style.display   = 'none';
+        document.getElementById('stmtWrap').style.display   = 'none';
+        // show BsplHead mapping only for leaf nodes (those that hold accounts)
+        document.getElementById('bsplWrap').style.display   = row.isLastLevel ? '' : 'none';
+
+        clearInvalid();
+        modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tgModal'));
+        modal.show();
+    }
+
+    // ── save ──────────────────────────────────────────────────────────────────
+
+    function saveGroup() {
+        clearInvalid();
+        var mode = document.getElementById('tg_mode').value;
+        var name = document.getElementById('tg_Name').value.trim();
+        var errs = [];
+
+        if (mode === 'add') {
+            var code = document.getElementById('tg_Code').value.trim().toUpperCase();
+            if (!code) errs.push({ id: 'tg_Code', msg: 'Code is required.' });
+            else if (allRows.some(function (r) { return r.groupCode.toUpperCase() === code; }))
+                errs.push({ id: 'tg_Code', msg: 'Code already exists.' });
+        }
+        if (!name) errs.push({ id: 'tg_Name', msg: 'Name is required.' });
+
+        if (errs.length) { showErrs(errs); return; }
+
+        if (mode === 'add') {
+            var dto = {
+                groupCode:       document.getElementById('tg_Code').value.trim().toUpperCase(),
+                groupName:       name,
+                parentGroupCode: document.getElementById('tg_ParentCode').value,
+                isLastLevel:     document.getElementById('tg_IsLastLevel').value === 'true',
+                displayOrder:    parseInt(document.getElementById('tg_DisplayOrder').value) || null
+            };
+            $.ajax({
+                url: '/Finance/Master/TrialGroups/Create', method: 'POST',
+                contentType: 'application/json', data: JSON.stringify(dto),
+                success: function (r) { handleResponse(r); },
+                error:   function (x) { AlertBox(x.responseJSON?.error || 'Save failed.', 'error'); }
+            });
+        } else {
+            var code2        = document.getElementById('tg_editCode').value;
+            var bsplRaw      = document.getElementById('tg_BsplHeadCode').value;
+            var dto2  = {
+                groupName:    name,
+                displayOrder: parseInt(document.getElementById('tg_DisplayOrder').value) || null,
+                bsplHeadCode: bsplRaw ? parseFloat(bsplRaw) : null
+            };
+            $.ajax({
+                url: '/Finance/Master/TrialGroups/Update?code=' + encodeURIComponent(code2),
+                method: 'PUT', contentType: 'application/json', data: JSON.stringify(dto2),
+                success: function (r) { handleResponse(r); },
+                error:   function (x) { AlertBox(x.responseJSON?.error || 'Update failed.', 'error'); }
+            });
+        }
+    }
+
+    function handleResponse(r) {
+        if (r.success) {
+            AlertBox(r.message, 'success');
+            modal.hide();
+            loadList();
+        } else {
+            AlertBox(r.message, 'error');
+        }
+    }
+
+    // ── delete ────────────────────────────────────────────────────────────────
+
+
+       
+          function deleteGroup(code)  {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete "' + code + '"? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/Finance/Master/TrialGroups/Delete?code=' + encodeURIComponent(code),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete TrialGroups',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'TrialGroups deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete TrialGroups.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+    // function deleteGroup(code) {
+    //     Swal.fire({
+    //         title: 'Delete Group?',
+    //         text: 'Delete "' + code + '"? This cannot be undone.',
+    //         icon: 'warning',
+    //         showCancelButton: true,
+    //         confirmButtonColor: '#d33',
+    //         cancelButtonColor: '#6c757d',
+    //         confirmButtonText: 'Yes, delete',
+    //         cancelButtonText: 'Cancel'
+    //     }).then(function (result) {
+    //         if (!result.isConfirmed) return;
+    //         $.ajax({
+    //             url: '/Finance/Master/TrialGroups/Delete?code=' + encodeURIComponent(code),
+    //             method: 'DELETE',
+    //             success: function (r) { handleResponse(r); },
+    //             error:   function (x) { AlertBox(x.responseJSON?.error || 'Delete failed.', 'error'); }
+    //         });
+    //     });
+    // }
+
+    // ── validation helpers ────────────────────────────────────────────────────
+
+    function clearInvalid() {
+        document.querySelectorAll('#tgModal .is-invalid').forEach(function (el) {
+            el.classList.remove('is-invalid');
+        });
+    }
+
+    function showErrs(errs) {
+        errs.forEach(function (e) {
+            var el = document.getElementById(e.id);
+            if (el) el.classList.add('is-invalid');
+        });
+        Swal.fire({
+            icon: 'warning',
+            title: 'Please correct the following',
+            html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+        }).then(function () {
+            var first = document.getElementById(errs[0].id);
+            if (first) first.focus();
+        });
+    }
+
+    // Auto-uppercase Code input
+    document.getElementById('tg_Code').addEventListener('input', function () {
+        this.value = this.value.toUpperCase();
+        this.classList.remove('is-invalid');
+    });
+    document.getElementById('tg_Name').addEventListener('input', function () {
+        this.classList.remove('is-invalid');
+    });
+</script>
+}

@@ -1,0 +1,585 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Stock";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Stock</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_SALES_STOCK" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Stock</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="stockGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="stockModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="stockModalTitle">New Stock</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editStockId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/sales/master/Stock/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveStock()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_SALES_STOCK", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_STOCK", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+
+            if (canEditPerm)
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${stType}~~${stProduct}~~${stGrade}&quot;)"><i class="bi bi-pencil"></i></button>';
+
+            if (canDeletePerm)
+                tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${stType}~~${stProduct}~~${stGrade}&quot;)"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl,
+                    showInColumnChooser: false
+                });
+            }
+        })();
+
+        gridColumns.push(
+            { field: 'stType', headerText: 'Stock Type', isPrimaryKey: true, width: 130 },
+            { field: 'stName', headerText: 'Name', width: 150 },
+            { field: 'stOpQty', headerText: 'Opening Quantity', width: 150, textAlign: 'Right' },
+            { field: 'stCurQty', headerText: 'Current Quantity', width: 150, textAlign: 'Right' },
+            { field: 'stBrix', headerText: 'BRIX', width: 150, textAlign: 'Right' },
+            { field: 'stPol', headerText: 'POL', width: 150, textAlign: 'Right' },
+            { field: 'stTankType', headerText: 'Tank Type', width: 150 },
+            { field: 'stFree', headerText: 'Is Free', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'stPrevOrCurrYear', headerText: 'Previous Or Current Year', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'stPolicyNo', headerText: 'Policy Number', width: 150 },
+            { field: 'stInsuredAmount', headerText: 'Insured Amount', width: 150, textAlign: 'Right' },
+            { field: 'stSeason', headerText: 'Season', width: 150 },
+            { field: 'stGodown', headerText: 'Godown', width: 150 },
+            { field: 'stOpLevyQty', headerText: 'Opening LEVY Quantity', width: 150, textAlign: 'Right' },
+            { field: 'stInside', headerText: 'Is Inside', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'stRawSugar', headerText: 'Is Raw Sugar', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'stCapacity', headerText: 'Capacity', width: 150, textAlign: 'Right' },
+            { field: 'stHeight', headerText: 'Height', width: 150, textAlign: 'Right' },
+            { field: 'stDrierHouse', headerText: 'Drier House', width: 150, textAlign: 'Right' },
+            { field: 'stLocation', headerText: 'Location', width: 150, textAlign: 'Right' }
+        );
+
+        // Required EJ2 Grid modules.
+        // If already injected in your shared layout, avoid duplicate injection.
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Filter,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            allowExcelExport: true,
+            allowPdfExport: true,
+            showColumnChooser: true,
+
+            toolbar: [
+                'Search',
+                'ExcelExport',
+                'PdfExport',
+                'ColumnChooser',
+                {
+                    text: 'Refresh',
+                    tooltipText: 'Refresh Stock List',
+                    prefixIcon: 'e-refresh',
+                    id: 'stockGrid_refresh'
+                }
+            ],
+
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            columns: gridColumns,
+
+            toolbarClick: function (args) {
+
+                // Refresh
+                if (args.item.id === 'stockGrid_refresh') {
+                    loadList();
+                    return;
+                }
+
+                // Excel Export
+                if (args.item.id === 'stockGrid_excelexport') {
+                    grid.columns[0].visible = false;
+                    grid.refreshColumns();
+
+                    var excelExportProperties = {
+                        fileName: "Stock Master Report.xlsx",
+
+                        theme: {
+                            header: {
+                                fontName: "Calibri",
+                                fontSize: 12,
+                                bold: true,
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            },
+                            record: {
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            }
+                        },
+
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                {
+                                    cells: [{
+                                        colSpan: grid.columns.length - 1,
+                                        value: "STOCK MASTER REPORT",
+                                        style: {
+                                            bold: true,
+                                            fontSize: 18,
+                                            hAlign: "Center",
+                                            backColor: "#D9EAD3",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+                                {
+                                    cells: [{
+                                        colSpan: grid.columns.length - 1,
+                                        value: "Generated On : " + new Date().toLocaleDateString(),
+                                        style: {
+                                            italic: true,
+                                            fontSize: 11,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.excelExport(excelExportProperties).then(function () {
+                        grid.columns[0].visible = true;
+                        grid.refreshColumns();
+                    });
+                }
+
+                // PDF Export
+                if (args.item.id === 'stockGrid_pdfexport') {
+                    grid.columns[0].visible = false;
+                    grid.refreshColumns();
+
+                    var pdfExportProperties = {
+                        fileName: "Stock Master Report.pdf",
+
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+                            contents: [
+                                {
+                                    type: "Text",
+                                    value: "STOCK MASTER REPORT",
+                                    position: { x: 180, y: 15 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 18
+                                    }
+                                },
+                                {
+                                    type: "Text",
+                                    value: "Generated On : " + new Date().toLocaleDateString(),
+                                    position: { x: 180, y: 40 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 11
+                                    }
+                                },
+                                {
+                                    type: "Line",
+                                    points: {
+                                        x1: 20,
+                                        y1: 60,
+                                        x2: 570,
+                                        y2: 60
+                                    },
+                                    style: {
+                                        penColor: "#000000",
+                                        penSize: 1
+                                    }
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.pdfExport(pdfExportProperties).then(function () {
+                        grid.columns[0].visible = true;
+                        grid.refreshColumns();
+                    });
+                }
+            }
+        });
+
+        grid.appendTo('#stockGrid');
+
+        setTimeout(function () {
+            loadList();
+        }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/sales/master/stock/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editStockId').value = '';
+            document.getElementById('stockModalTitle').textContent = 'New Stock';
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#stockModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('stockModal')
+            );
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+
+            var row = grid.dataSource.find(function (r) {
+                return [r.stType, r.stProduct, r.stGrade].join('~~') === id;
+            });
+
+            if (!row) return;
+
+            document.getElementById('editStockId').value = id;
+            document.getElementById('stockModalTitle').textContent = 'Edit Stock';
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#stockModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('stockModal')
+            );
+            modal.show();
+        }
+
+        function saveStock() {
+            var dto = {
+                stType: document.getElementById('fld_StType').value,
+                stProduct: parseFloat(document.getElementById('fld_StProduct').value) || 0,
+                stGrade: parseFloat(document.getElementById('fld_StGrade').value) || 0,
+                stName: document.getElementById('fld_StName').value,
+                stOpQty: parseFloat(document.getElementById('fld_StOpQty').value) || 0,
+                stCurQty: parseFloat(document.getElementById('fld_StCurQty').value) || 0,
+                stBrix: parseFloat(document.getElementById('fld_StBrix').value) || 0,
+                stPol: parseFloat(document.getElementById('fld_StPol').value) || 0,
+                stTankType: document.getElementById('fld_StTankType').value,
+                stFree: document.getElementById('fld_StFree').checked,
+                stPrevOrCurrYear: document.getElementById('fld_StPrevOrCurrYear').checked,
+                stPolicyNo: document.getElementById('fld_StPolicyNo').value,
+                stInsuredAmount: parseFloat(document.getElementById('fld_StInsuredAmount').value) || 0,
+                stSeason: document.getElementById('fld_StSeason').value,
+                stGodown: document.getElementById('fld_StGodown').value,
+                stOpLevyQty: parseFloat(document.getElementById('fld_StOpLevyQty').value) || 0,
+                stInside: document.getElementById('fld_StInside').checked,
+                stRawSugar: document.getElementById('fld_StRawSugar').checked,
+                stCapacity: parseFloat(document.getElementById('fld_StCapacity').value) || 0,
+                stHeight: parseFloat(document.getElementById('fld_StHeight').value) || 0,
+                stDrierHouse: parseFloat(document.getElementById('fld_StDrierHouse').value) || 0,
+                stLocation: parseFloat(document.getElementById('fld_StLocation').value) || 0
+            };
+
+            if (isEdit) {
+                var id = document.getElementById('editStockId').value;
+
+                $.ajax({
+                    url: '/sales/master/stock/Update?compositeKey=' + encodeURIComponent(id),
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                        } else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Update failed.');
+                    }
+                });
+            } else {
+                $.ajax({
+                    url: '/sales/master/stock/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                        } else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Create failed.');
+                    }
+                });
+            }
+        }
+
+        // function clearForm() {
+        //     document.querySelectorAll('#stockModal input.form-control').forEach(function (i) { i.value = ''; });
+        //     document.querySelectorAll('#stockModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        // }
+
+        function fillForm(row) {
+            document.getElementById('fld_StName').value = row.stName ?? '';
+            document.getElementById('fld_StOpQty').value = row.stOpQty ?? '';
+            document.getElementById('fld_StCurQty').value = row.stCurQty ?? '';
+            document.getElementById('fld_StBrix').value = row.stBrix ?? '';
+            document.getElementById('fld_StPol').value = row.stPol ?? '';
+            document.getElementById('fld_StTankType').value = row.stTankType ?? '';
+            document.getElementById('fld_StFree').checked = !!row.stFree;
+            document.getElementById('fld_StPrevOrCurrYear').checked = !!row.stPrevOrCurrYear;
+            document.getElementById('fld_StPolicyNo').value = row.stPolicyNo ?? '';
+            document.getElementById('fld_StInsuredAmount').value = row.stInsuredAmount ?? '';
+            document.getElementById('fld_StSeason').value = row.stSeason ?? '';
+            document.getElementById('fld_StGodown').value = row.stGodown ?? '';
+            document.getElementById('fld_StOpLevyQty').value = row.stOpLevyQty ?? '';
+            document.getElementById('fld_StInside').checked = !!row.stInside;
+            document.getElementById('fld_StRawSugar').checked = !!row.stRawSugar;
+            document.getElementById('fld_StCapacity').value = row.stCapacity ?? '';
+            document.getElementById('fld_StHeight').value = row.stHeight ?? '';
+            document.getElementById('fld_StDrierHouse').value = row.stDrierHouse ?? '';
+            document.getElementById('fld_StLocation').value = row.stLocation ?? '';
+        }
+
+
+           function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this stock? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/sales/master/stock/Delete?compositeKey='  + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function(response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function(item) {
+
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+
+                                                </table>
+
+                                            </div>
+
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete stock',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'stock deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+                            first.message || 'Unable to delete stock.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function(x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+    </script>
+}

@@ -1,0 +1,40 @@
+@using DigisureERP.Application.DTOs
+@model IReadOnlyList<MenuItemDto>
+
+@*
+    Top-level navbar items. Children (and their descendants, to any depth) are
+    rendered by the recursive _NavNode partial.
+*@
+
+@foreach (var item in Model)
+{
+    if (item.Children.Any())
+    {
+        // The Admin group is pushed to the far right of the bar (after Reports).
+        var isAdmin = item.PermissionCode == "ADMIN_SETTINGS";
+        var liClass = "nav-item dropdown" + (isAdmin ? " ms-auto" : "");
+        var menuClass = "dropdown-menu" + (isAdmin ? " dropdown-menu-end" : "");
+
+        <li class="@liClass">
+            <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                <span class="nav-link-icon"><i class="bi @item.Icon"></i></span>
+                <span class="nav-link-title">@item.PermissionName</span>
+            </a>
+            <div class="@menuClass">
+                @foreach (var child in item.Children)
+                {
+                    <partial name="_NavNode" model="child" />
+                }
+            </div>
+        </li>
+    }
+    else if (!string.IsNullOrEmpty(item.Url))
+    {
+        <li class="nav-item">
+            <a class="nav-link" href="@item.Url">
+                <span class="nav-link-icon"><i class="bi @item.Icon"></i></span>
+                <span class="nav-link-title">@item.PermissionName</span>
+            </a>
+        </li>
+    }
+}

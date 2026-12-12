@@ -1,0 +1,300 @@
+@{
+    ViewData["Title"] = "Profit & Loss";
+    var fromDate     = (string)(ViewBag.FromDate     ?? "");
+    var toDate       = (string)(ViewBag.ToDate       ?? "");
+    var prevFromDate = (string)(ViewBag.PrevFromDate ?? "");
+    var prevToDate   = (string)(ViewBag.PrevToDate   ?? "");
+}
+
+<style>
+    /* ── P&L Report Styles ── */
+    .pl-report-wrap { font-family: 'Times New Roman', Times, serif; font-size: 13px; }
+    .pl-report-title { text-align: center; font-size: 16px; font-weight: bold; letter-spacing: 1px; padding: 8px 0 2px; }
+    .pl-report-subtitle { text-align: center; font-size: 13px; color: #555; margin-bottom: 10px; }
+    .pl-table { width: 100%; border-collapse: collapse; }
+    .pl-table th { background: #f0f4f8; font-weight: 700; font-size: 12px; text-align: center; padding: 6px 8px; border: 1px solid #ccc; }
+    .pl-table td { padding: 3px 8px; border: 1px solid #ddd; vertical-align: middle; }
+    .pl-table td.amt { text-align: right; white-space: nowrap; width: 140px; font-variant-numeric: tabular-nums; }
+    .pl-table td.note { text-align: center; width: 50px; font-size: 11px; color: #333; }
+    .pl-section-header td { background: #e8eef4; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; border-top: 2px solid #9ab; padding: 5px 8px; }
+    .pl-subsection td { font-weight: 600; padding-left: 18px; background: #f8f9fa; }
+    .pl-item td { padding-left: 32px; }
+    .pl-total td { font-weight: 700; border-top: 2px solid #9ab; border-bottom: 3px double #9ab; background: #f5f7fa; }
+    .pl-profit td { font-weight: 700; background: #e8f4e8; border-top: 2px solid #6a9; border-bottom: 3px double #6a9; }
+    .pl-loss td { font-weight: 700; background: #fde8e8; border-top: 2px solid #c66; border-bottom: 3px double #c66; }
+    .pl-divider td { border: none; padding: 4px 0; background: transparent; }
+
+    @@media print {
+        .no-print { display: none !important; }
+        .pl-report-wrap { font-size: 11px; }
+        .pl-table th, .pl-table td { padding: 2px 5px; }
+        .card { box-shadow: none !important; border: none !important; }
+        body { background: white; }
+    }
+</style>
+
+<!-- Filter Card -->
+<div class="card shadow-sm border-0 mb-3 no-print">
+    <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <div>
+                <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-bar-chart-line text-primary"></i>
+                    <span>Profit &amp; Loss</span>
+                </h4>
+                <div class="text-muted small mt-1">Schedule III Vertical — Companies Act 2013</div>
+            </div>
+        </div>
+        <div class="row g-2 align-items-end">
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">From Date</label>
+                <input type="date" id="txtFromDate" class="form-control form-control-sm" value="@fromDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">To Date</label>
+                <input type="date" id="txtToDate" class="form-control form-control-sm" value="@toDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">Prev From</label>
+                <input type="date" id="txtPrevFrom" class="form-control form-control-sm" value="@prevFromDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">Prev To</label>
+                <input type="date" id="txtPrevTo" class="form-control form-control-sm" value="@prevToDate">
+            </div>
+            <div class="col-lg-4 col-md-8 col-12 d-flex gap-2">
+                <button id="btnView" class="btn btn-primary btn-sm flex-grow-1 fw-semibold d-flex align-items-center justify-content-center gap-1">
+                    <i id="viewSpinner" class="bi bi-arrow-clockwise"></i>
+                    <span>View</span>
+                </button>
+                <button id="btnPrint" class="btn btn-outline-secondary btn-sm px-2" title="Print">
+                    <i class="bi bi-printer-fill"></i>
+                </button>
+                <button id="btnExcel" class="btn btn-outline-success btn-sm px-2" title="Download Excel">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Report Output -->
+<div class="card shadow-sm border-0" id="reportCard" style="display:none">
+    <div class="card-body p-3 pl-report-wrap" id="reportBody">
+        <div class="pl-report-title">STATEMENT OF PROFIT AND LOSS</div>
+        <div class="pl-report-subtitle" id="rptSubtitle"></div>
+        <div id="rptTableContainer"></div>
+    </div>
+</div>
+
+<!-- Loading / Error -->
+<div id="reportLoading" class="text-center py-5" style="display:none">
+    <div class="spinner-border text-primary" role="status"></div>
+    <div class="mt-2 text-muted small">Loading Profit &amp; Loss…</div>
+</div>
+<div id="reportError" class="alert alert-danger" style="display:none"></div>
+
+@@section Scripts {
+<script>
+// ── Indian number format ──────────────────────────────────────────────────
+function toIndian(n) {
+    if (n === null || n === undefined) return '-';
+    const abs = Math.abs(n);
+    const neg = n < 0;
+    const fixed = abs.toFixed(2);
+    const [intPart, dec] = fixed.split('.');
+    let s = intPart;
+    if (s.length > 3) {
+        const last3 = s.slice(-3);
+        const rest = s.slice(0, -3);
+        const groups = [];
+        for (let i = rest.length; i > 0; i -= 2) groups.unshift(rest.slice(Math.max(0, i - 2), i));
+        s = groups.join(',') + ',' + last3;
+    }
+    return (neg ? '(' : '') + s + '.' + dec + (neg ? ')' : '');
+}
+
+function fmtDate(d) {
+    if (!d) return '';
+    const dt = new Date(d);
+    return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+// ── Build flat-list into parent-child map ─────────────────────────────────
+function buildTree(rows) {
+    const map = {};
+    rows.forEach(r => { map[r.bsCode] = r; r._children = []; });
+    const roots = [];
+    rows.forEach(r => {
+        if (r.parentCode && map[r.parentCode]) {
+            map[r.parentCode]._children.push(r);
+        } else {
+            roots.push(r);
+        }
+    });
+    function sortChildren(node) {
+        node._children.sort((a, b) => a.printOrder - b.printOrder);
+        node._children.forEach(sortChildren);
+    }
+    roots.sort((a, b) => a.printOrder - b.printOrder);
+    roots.forEach(sortChildren);
+    return { roots, map };
+}
+
+// ── Render P&L table ──────────────────────────────────────────────────────
+function renderPL(data) {
+    const { rows, meta } = data;
+    const currLabel = `${fmtDate(meta.fromDate)} to ${fmtDate(meta.toDate)}`;
+    const prevLabel = `${fmtDate(meta.prevFromDate)} to ${fmtDate(meta.prevToDate)}`;
+
+    document.getElementById('rptSubtitle').textContent =
+        `For the period ${fmtDate(meta.fromDate)} to ${fmtDate(meta.toDate)}`;
+
+    const { roots } = buildTree(rows);
+
+    let totalIncome = 0, totalExpense = 0;
+    let prevTotalIncome = 0, prevTotalExpense = 0;
+    let html = '';
+
+    function renderNode(node, depth) {
+        const indent = depth * 14;
+        const isRoot = !node.parentCode;
+        const isItem = node.isMain;
+
+        if (isRoot) {
+            html += `<tr class="pl-section-header"><td colspan="4" style="padding-left:${indent}px">${node.bsName}</td></tr>`;
+        } else if (!isItem) {
+            html += `<tr class="pl-subsection"><td style="padding-left:${indent}px">${node.bsName}</td>
+                      <td class="note"></td><td class="amt"></td><td class="amt"></td></tr>`;
+        } else {
+            // Sign convention: Income (nature 4) shown as positive when Cr (negative Dr-net)
+            // Expense (nature 5) shown as positive when Dr (positive Dr-net)
+            const displayAmt     = node.bsNature === 4 ? -node.amount     : node.amount;
+            const displayPrevAmt = node.bsNature === 4 ? -node.prevAmount : node.prevAmount;
+            html += `<tr class="pl-item">
+                       <td style="padding-left:${indent}px">${node.bsName}</td>
+                       <td class="note">${node.noteNumber || ''}</td>
+                       <td class="amt">${toIndian(displayAmt)}</td>
+                       <td class="amt">${toIndian(displayPrevAmt)}</td>
+                     </tr>`;
+            if (node.bsNature === 4) { totalIncome += displayAmt; prevTotalIncome += displayPrevAmt; }
+            if (node.bsNature === 5) { totalExpense += displayAmt; prevTotalExpense += displayPrevAmt; }
+        }
+
+        node._children.forEach(c => renderNode(c, depth + 1));
+
+        // Section subtotals
+        if (isRoot && node._children.length > 0) {
+            const subNet  = node.bsNature === 4 ? -node.amount     : node.amount;
+            const subPrev = node.bsNature === 4 ? -node.prevAmount : node.prevAmount;
+            const label   = node.bsNature === 4 ? 'Total Income' : 'Total Expenses';
+            if (node.bsNature === 4 || node.bsNature === 5) {
+                html += `<tr class="pl-total"><td style="padding-left:14px"><strong>${label}</strong></td>
+                           <td class="note"></td>
+                           <td class="amt"><strong>${toIndian(subNet)}</strong></td>
+                           <td class="amt"><strong>${toIndian(subPrev)}</strong></td></tr>
+                         <tr class="pl-divider"><td colspan="4"></td></tr>`;
+            }
+        }
+    }
+
+    html += `<table class="pl-table">
+      <thead>
+        <tr>
+          <th style="text-align:left">Particulars</th>
+          <th style="width:50px">Note</th>
+          <th style="width:140px">${currLabel}</th>
+          <th style="width:140px">${prevLabel}</th>
+        </tr>
+      </thead>
+      <tbody>`;
+
+    roots.forEach(r => renderNode(r, 0));
+
+    // Profit/Loss row
+    const profit     = totalIncome - totalExpense;
+    const prevProfit = prevTotalIncome - prevTotalExpense;
+    const profitCss  = profit >= 0 ? 'pl-profit' : 'pl-loss';
+    const profitLbl  = profit >= 0 ? 'Profit for the Period' : 'Loss for the Period';
+    html += `<tr class="${profitCss}">
+               <td><strong>${profitLbl}</strong></td>
+               <td class="note"></td>
+               <td class="amt"><strong>${toIndian(profit)}</strong></td>
+               <td class="amt"><strong>${toIndian(prevProfit)}</strong></td>
+             </tr>`;
+
+    html += '</tbody></table>';
+    document.getElementById('rptTableContainer').innerHTML = html;
+}
+
+// ── Excel Export ──────────────────────────────────────────────────────────
+function exportToCSV(rows, meta) {
+    const currLabel = `${fmtDate(meta.fromDate)} to ${fmtDate(meta.toDate)}`;
+    const prevLabel = `${fmtDate(meta.prevFromDate)} to ${fmtDate(meta.prevToDate)}`;
+    let csv = `"STATEMENT OF PROFIT AND LOSS"\n"For ${currLabel}"\n\n`;
+    csv += `"Particulars","Note","${currLabel}","${prevLabel}"\n`;
+    rows.forEach(r => {
+        const displayAmt     = r.bsNature === 4 ? -r.amount     : r.amount;
+        const displayPrevAmt = r.bsNature === 4 ? -r.prevAmount : r.prevAmount;
+        csv += `"${r.bsName}","${r.noteNumber || ''}",${displayAmt},${displayPrevAmt}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ProfitLoss_${meta.toDate?.substring(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// ── Load Data ─────────────────────────────────────────────────────────────
+let lastData = null;
+
+async function loadReport() {
+    const from     = document.getElementById('txtFromDate').value;
+    const to       = document.getElementById('txtToDate').value;
+    const prevFrom = document.getElementById('txtPrevFrom').value;
+    const prevTo   = document.getElementById('txtPrevTo').value;
+    if (!from || !to) { alert('Please select From Date and To Date.'); return; }
+
+    document.getElementById('reportCard').style.display    = 'none';
+    document.getElementById('reportError').style.display   = 'none';
+    document.getElementById('reportLoading').style.display = 'block';
+    document.getElementById('viewSpinner').classList.add('spin-active');
+
+    try {
+        let url = `/finance/reports/profitloss/GetData?fromDate=${from}&toDate=${to}`;
+        if (prevFrom) url += `&prevFromDate=${prevFrom}`;
+        if (prevTo)   url += `&prevToDate=${prevTo}`;
+        const res  = await fetch(url);
+        const data = await res.json();
+        document.getElementById('reportLoading').style.display = 'none';
+        document.getElementById('viewSpinner').classList.remove('spin-active');
+        if (!data.success) {
+            document.getElementById('reportError').textContent = data.message || 'Error loading report.';
+            document.getElementById('reportError').style.display = 'block';
+            return;
+        }
+        lastData = data;
+        renderPL(data);
+        document.getElementById('reportCard').style.display = 'block';
+    } catch (err) {
+        document.getElementById('reportLoading').style.display = 'none';
+        document.getElementById('viewSpinner').classList.remove('spin-active');
+        document.getElementById('reportError').textContent = 'Network error: ' + err.message;
+        document.getElementById('reportError').style.display = 'block';
+    }
+}
+
+document.getElementById('btnView').addEventListener('click', loadReport);
+document.getElementById('btnPrint').addEventListener('click', () => window.print());
+document.getElementById('btnExcel').addEventListener('click', () => {
+    if (lastData) exportToCSV(lastData.rows, lastData.meta);
+    else alert('Load the report first.');
+});
+</script>
+<style>
+    @@keyframes spin { to { transform: rotate(360deg); } }
+    .spin-active { display: inline-block; animation: spin 0.8s linear infinite; }
+</style>
+}

@@ -1,0 +1,44 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 27 Jun 2026
+//============================================================================
+Create / Edit field inputs for Designation — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Designation Code<span class="text-danger">*</span></label>
+        <input id="fld_DgCode" class="form-control" type="text" data-pk-field="true" />
+        <div id="err_designationCode" class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Designation Name<span class="text-danger">*</span></label>
+        <input id="fld_DgName" class="form-control" type="text" />
+        <div id="err_designationName" class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Class</label>
+        <input id="fld_DgClass" class="form-control" type="number" />
+        <div id="err_dgClass" class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Man Power</label>
+        <input id="fld_DgManpower" class="form-control" type="number" />
+        <div id="err_manpower" class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Minimum Experiance </label>
+        <input id="fld_DgExpMin" class="form-control" type="number" />
+        <div id="err_dgExpMin" class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Ideal Experiance</label>
+        <input id="fld_DgExpIdeal" class="form-control" type="number" />
+        <div id="err_dgExpIdeal" class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Professional Experiance</label>
+        <input id="fld_DgExpPref" class="form-control" type="number" />
+        <div id="err_dgExpPref" class="invalid-feedback"></div>
+    </div>
+</div>

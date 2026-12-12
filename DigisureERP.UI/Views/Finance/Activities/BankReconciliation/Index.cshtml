@@ -1,0 +1,398 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Bank Reconciliation";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-bank2 me-2 text-primary"></i>Bank Reconciliation</h4>
+</div>
+
+@Html.AntiForgeryToken()
+
+@* ── Parameters Card ───────────────────────────────────────────────── *@
+<div class="card mb-3">
+    <div class="card-header py-2 fw-semibold"><i class="bi bi-sliders me-1"></i>Parameters</div>
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label">Bank <span class="text-danger">*</span></label>
+                <input type="text" id="p_BankCode" class="form-control" placeholder="Code" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">&nbsp;</label>
+                <input type="text" id="p_BankName" class="form-control" readonly placeholder="Bank Name" tabindex="-1" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Account Code <span class="text-danger">*</span></label>
+                <input type="text" id="p_AccountCode" class="form-control" placeholder="Bank A/c Code" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">From Date</label>
+                <input type="date" id="p_FromDate" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">As On / To Date</label>
+                <input type="date" id="p_ToDate" class="form-control" />
+            </div>
+            <div class="col-md-3 d-flex gap-3 align-items-center mt-1">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="p_PostedOnly" />
+                    <label class="form-check-label" for="p_PostedOnly">Posted Vouchers Only</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="p_ShowContra" />
+                    <label class="form-check-label" for="p_ShowContra">Show Contra</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ── Tabs ───────────────────────────────────────────────────────────── *@
+<ul class="nav nav-tabs mb-3" id="recoTabs">
+    <li class="nav-item">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabAuto">
+            <i class="bi bi-cpu me-1"></i>Auto Process
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabManual">
+            <i class="bi bi-hand-index-thumb me-1"></i>Manual Tag
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+
+    @* ── Auto Process Tab ─────────────────────────────────────────────── *@
+    <div class="tab-pane fade show active" id="tabAuto">
+        <div class="card">
+            <div class="card-header py-2 fw-semibold"><i class="bi bi-list-check me-1"></i>Match Selection</div>
+            <div class="card-body">
+                <div class="row g-2">
+                    <div class="col-auto"><div class="form-check"><input class="form-check-input match-chk" type="checkbox" id="m0" value="1" checked /><label class="form-check-label" for="m0">By Cheque / Amount</label></div></div>
+                    <div class="col-auto"><div class="form-check"><input class="form-check-input match-chk" type="checkbox" id="m1" value="2" checked /><label class="form-check-label" for="m1">By Cheque / Amount With Multiple Vch.</label></div></div>
+                </div>
+            </div>
+            <div class="card-footer d-flex align-items-center gap-3">
+                <button class="btn btn-primary" onclick="runAutoProcess()"><i class="bi bi-play-fill me-1"></i>Process</button>
+                <div id="autoSpinner" class="spinner-border spinner-border-sm text-primary d-none"></div>
+                <span id="autoResult" class="fw-semibold"></span>
+            </div>
+        </div>
+    </div>
+
+    @* ── Manual Tag Tab ───────────────────────────────────────────────── *@
+    <div class="tab-pane fade" id="tabManual">
+        <div class="card mb-2">
+            <div class="card-body py-2">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label small mb-1">Tag Filter</label>
+                        <select id="m_TagFilter" class="form-select form-select-sm">
+                            <option value="0">All</option>
+                            <option value="1">Tagged</option>
+                            <option value="2" selected>Untagged</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">Cheque</label>
+                        <div class="d-flex gap-1">
+                            <select id="m_ChequeMode" class="form-select form-select-sm" onchange="toggleChequeFields()" style="width:90px">
+                                <option value="0">All</option>
+                                <option value="1">Single</option>
+                                <option value="2">Range</option>
+                            </select>
+                            <input type="text" id="m_ChequeSingle" class="form-control form-control-sm d-none" placeholder="No." />
+                            <input type="text" id="m_ChequeFrom"   class="form-control form-control-sm d-none" placeholder="From" />
+                            <input type="text" id="m_ChequeTo"     class="form-control form-control-sm d-none" placeholder="To" />
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-1">Order By</label>
+                        <select id="m_OrderBy" class="form-select form-select-sm">
+                            <option value="0">Amount</option>
+                            <option value="1">Cheque No.</option>
+                            <option value="2">Date</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button class="btn btn-secondary btn-sm" onclick="loadManualGrids()"><i class="bi bi-search me-1"></i>Show</button>
+                    </div>
+                    <div class="col-auto ms-auto">
+                        <button class="btn btn-success btn-sm" onclick="manualTag()"><i class="bi bi-tag-fill me-1"></i>Tag Selected</button>
+                        <div id="manualSpinner" class="spinner-border spinner-border-sm text-success d-none ms-2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-2">
+            <div class="col-md-7">
+                <div class="card h-100">
+                    <div class="card-header py-2 small fw-semibold text-primary">
+                        <i class="bi bi-receipt me-1"></i>Untagged Voucher Lines
+                        <span class="badge bg-secondary ms-2" id="vchCount">0</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="voucherGrid" style="min-height:300px"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <div class="card h-100">
+                    <div class="card-header py-2 small fw-semibold text-success">
+                        <i class="bi bi-bank me-1"></i>Bank Statement Entries
+                        <span class="badge bg-secondary ms-2" id="bsCount">0</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="bsGrid" style="min-height:300px"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="mt-2 text-muted small">
+            Select one or more voucher lines + one bank statement entry, then click <strong>Tag Selected</strong>.
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const AF = document.querySelector('input[name="__RequestVerificationToken"]').value;
+
+function postJson(url, body) {
+    return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': AF },
+        body: JSON.stringify(body)
+    }).then(r => r.json());
+}
+
+function bankCombo() {
+    return new ej.dropdowns.ComboBox({
+        dataSource: [],
+        fields: { value: 'bCode', text: 'bName' },
+        placeholder: 'Select bank',
+        allowFiltering: true,
+        filterType: 'Contains',
+        change: e => {
+            const sel = bankComboInst.getDataByValue(e.value);
+            document.getElementById('p_BankName').value    = sel ? sel.bName    : '';
+            document.getElementById('p_AccountCode').value = sel ? sel.bAcCode  : '';
+        }
+    });
+}
+
+// Bank combo wired to p_BankCode text input via createLookupCombo pattern
+let bankData = [];
+fetch('/Finance/Master/Bank/GetAll').then(r => r.json()).then(d => {
+    bankData = d.result ?? d;
+});
+
+// Initialise on first focus
+document.getElementById('p_BankCode').addEventListener('change', function () {
+    const code = parseInt(this.value);
+    const bank = bankData.find(b => b.bCode === code || b.BCode === code);
+    if (bank) {
+        document.getElementById('p_BankName').value    = bank.bName    ?? bank.BName    ?? '';
+        document.getElementById('p_AccountCode').value = bank.bAcCode  ?? bank.BAcCode  ?? '';
+    }
+});
+
+// Default dates: from = first of current year, to = today
+(function () {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const pad  = n => String(n).padStart(2,'0');
+    document.getElementById('p_FromDate').value = `${yyyy}-04-01`;
+    document.getElementById('p_ToDate').value   = `${yyyy}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+})();
+
+// ── Parameters collector ──────────────────────────────────────────────────────
+function getParams() {
+    const bankCode   = parseInt(document.getElementById('p_BankCode').value);
+    const acCode     = document.getElementById('p_AccountCode').value.trim();
+    const fromDate   = document.getElementById('p_FromDate').value;
+    const toDate     = document.getElementById('p_ToDate').value;
+    if (!bankCode || !acCode || !fromDate || !toDate) {
+        alert('Please fill Bank, Account Code, From Date and To Date.');
+        return null;
+    }
+    return { bankCode, acCode, fromDate, toDate,
+             postedOnly: document.getElementById('p_PostedOnly').checked,
+             showContra: document.getElementById('p_ShowContra').checked };
+}
+
+// ── Auto Process ──────────────────────────────────────────────────────────────
+async function runAutoProcess() {
+    const p = getParams();
+    if (!p) return;
+
+    let matchTypes = 0;
+    document.querySelectorAll('.match-chk:checked').forEach(c => matchTypes |= parseInt(c.value));
+    if (!matchTypes) { alert('Please select at least one match type.'); return; }
+
+    if (!confirm('Start auto-reconciliation process?')) return;
+
+    document.getElementById('autoSpinner').classList.remove('d-none');
+    document.getElementById('autoResult').textContent = 'Processing…';
+    document.getElementById('autoResult').className = 'fw-semibold text-muted';
+
+    try {
+        const res = await postJson('/Finance/Activities/BankReconciliation/AutoProcess', {
+            bsBank:      p.bankCode,
+            accountCode: p.acCode,
+            asOnDate:    p.toDate,
+            fromDate:    p.fromDate,
+            toDate:      p.toDate,
+            postedOnly:  p.postedOnly,
+            showContra:  p.showContra,
+            matchTypes:  matchTypes
+        });
+
+        const ok = res.success === true || res.success === 'TRUE' || res.success === 'True';
+        document.getElementById('autoResult').textContent  = res.message ?? (ok ? 'Done.' : 'Failed.');
+        document.getElementById('autoResult').className    = 'fw-semibold ' + (ok ? 'text-success' : 'text-danger');
+    } catch (err) {
+        document.getElementById('autoResult').textContent = 'Error: ' + err.message;
+        document.getElementById('autoResult').className   = 'fw-semibold text-danger';
+    } finally {
+        document.getElementById('autoSpinner').classList.add('d-none');
+    }
+}
+
+// ── Manual Tab ────────────────────────────────────────────────────────────────
+function toggleChequeFields() {
+    const mode = parseInt(document.getElementById('m_ChequeMode').value);
+    document.getElementById('m_ChequeSingle').classList.toggle('d-none', mode !== 1);
+    document.getElementById('m_ChequeFrom').classList.toggle('d-none',   mode !== 2);
+    document.getElementById('m_ChequeTo').classList.toggle('d-none',     mode !== 2);
+}
+
+// EJ2 Grids
+let voucherGridInst = null;
+let bsGridInst      = null;
+
+function initGrids() {
+    if (voucherGridInst) return;
+
+    voucherGridInst = new ej.grids.Grid({
+        dataSource: [],
+        allowSelection: true,
+        selectionSettings: { type: 'Multiple', mode: 'Row' },
+        allowSorting: true,
+        height: 320,
+        columns: [
+            { field: 'vdType',   headerText: 'Type',   width: 60  },
+            { field: 'vdNumber', headerText: 'No.',    width: 75, textAlign: 'Right' },
+            { field: 'vdSrNo',   headerText: 'SR',     width: 50, textAlign: 'Right' },
+            { field: 'vDate',    headerText: 'Date',   width: 100, format: { type: 'date', format: 'dd/MM/yyyy' } },
+            { field: 'vdAmount', headerText: 'Amount', width: 110, textAlign: 'Right', format: 'N2' },
+            { field: 'vdDbCr',   headerText: 'Dr/Cr',  width: 65,
+              template: '<span class="${vdDbCr ? \'text-danger\' : \'text-success\'}">${vdDbCr ? "CR" : "DR"}</span>' },
+            { field: 'vdChqNo',  headerText: 'Cheque', width: 120 },
+            { field: 'vdTag',    headerText: 'Tag',    width: 60, textAlign: 'Right' }
+        ]
+    });
+    voucherGridInst.appendTo('#voucherGrid');
+
+    bsGridInst = new ej.grids.Grid({
+        dataSource: [],
+        allowSelection: true,
+        selectionSettings: { type: 'Single', mode: 'Row' },
+        allowSorting: true,
+        height: 320,
+        columns: [
+            { field: 'bsDate',   headerText: 'Date',   width: 100 },
+            { field: 'bsSrNo',   headerText: 'SR',     width: 50, textAlign: 'Right' },
+            { field: 'bsAmount', headerText: 'Amount', width: 110, textAlign: 'Right', format: 'N2' },
+            { field: 'bsDbCr',   headerText: 'Dr/Cr',  width: 65,
+              template: '<span class="${bsDbCr ? \'text-danger\' : \'text-success\'}">${bsDbCr ? "CR" : "DR"}</span>' },
+            { field: 'bsChqNo',  headerText: 'Cheque', width: 120 },
+            { field: 'bsTag',    headerText: 'Tag',    width: 60,  textAlign: 'Right' }
+        ]
+    });
+    bsGridInst.appendTo('#bsGrid');
+}
+
+// Initialise grids when manual tab is first shown
+document.querySelector('[data-bs-target="#tabManual"]').addEventListener('shown.bs.tab', initGrids);
+
+async function loadManualGrids() {
+    const p = getParams();
+    if (!p) return;
+    initGrids();
+
+    const chequeMode   = parseInt(document.getElementById('m_ChequeMode').value);
+    const chequeSingle = document.getElementById('m_ChequeSingle').value.trim() || null;
+    const chequeFrom   = document.getElementById('m_ChequeFrom').value.trim()   || null;
+    const chequeTo     = document.getElementById('m_ChequeTo').value.trim()     || null;
+    const tagFilter    = parseInt(document.getElementById('m_TagFilter').value);
+    const orderBy      = parseInt(document.getElementById('m_OrderBy').value);
+
+    const vchReq = {
+        bsBank: p.bankCode, accountCode: p.acCode,
+        fromDate: p.fromDate, toDate: p.toDate,
+        postedOnly: p.postedOnly, tagFilter, chequeMode, chequeSingle, chequeFrom, chequeTo, orderBy
+    };
+    const bsReq = {
+        bsBank: p.bankCode, fromDate: p.fromDate, toDate: p.toDate,
+        chequeMode, chequeSingle, chequeFrom, chequeTo, orderBy
+    };
+
+    const [vchData, bsData] = await Promise.all([
+        postJson('/Finance/Activities/BankReconciliation/GetVouchers', vchReq),
+        postJson('/Finance/Activities/BankReconciliation/GetBankStatements', bsReq)
+    ]);
+
+    voucherGridInst.dataSource = vchData ?? [];
+    bsGridInst.dataSource      = bsData  ?? [];
+    document.getElementById('vchCount').textContent = (vchData ?? []).length;
+    document.getElementById('bsCount').textContent  = (bsData  ?? []).length;
+}
+
+async function manualTag() {
+    const p = getParams();
+    if (!p) return;
+    initGrids();
+
+    const selVch = voucherGridInst.getSelectedRecords();
+    const selBs  = bsGridInst.getSelectedRecords();
+
+    if (selVch.length === 0) { alert('Please select at least one voucher line.'); return; }
+    if (selBs.length  !== 1) { alert('Please select exactly one bank statement entry.'); return; }
+
+    const bs = selBs[0];
+
+    // Verify sign-aware amount match
+    const vchSum = selVch.reduce((s, r) => s + (r.vdDbCr ? -r.vdAmount : r.vdAmount), 0);
+    const bsAmt  = bs.bsDbCr ? -bs.bsAmount : bs.bsAmount;
+    if (Math.abs(Math.abs(vchSum) - Math.abs(bsAmt)) > 0.01) {
+        alert(`Amount mismatch.\nVouchers total: ${Math.abs(vchSum).toFixed(2)}\nBank statement: ${Math.abs(bsAmt).toFixed(2)}`);
+        return;
+    }
+
+    if (!confirm('Tag selected entries?')) return;
+
+    document.getElementById('manualSpinner').classList.remove('d-none');
+    try {
+        const res = await postJson('/Finance/Activities/BankReconciliation/ManualTag', {
+            bsBank:  p.bankCode,
+            bsDate:  bs.bsDateRaw,
+            bsSrNo:  bs.bsSrNo,
+            lines:   selVch.map(r => ({ vdType: r.vdType, vdNumber: r.vdNumber, vdSrNo: r.vdSrNo, vdDataperiod: r.vDataperiod }))
+        });
+
+        const ok = res.success === true || res.success === 'TRUE' || res.success === 'True';
+        alert(res.message ?? (ok ? 'Tagged successfully.' : 'Failed.'));
+        if (ok) await loadManualGrids();
+    } catch (err) {
+        alert('Error: ' + err.message);
+    } finally {
+        document.getElementById('manualSpinner').classList.add('d-none');
+    }
+}
+</script>
+}

@@ -1,0 +1,343 @@
+@{
+    ViewData["Title"] = "Cash / Bank Book";
+    var fromDate = (string)(ViewBag.FromDate ?? "");
+    var toDate   = (string)(ViewBag.ToDate   ?? "");
+}
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <div>
+                <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-journal-richtext text-primary"></i>
+                    <span>Cash / Bank Book</span>
+                </h4>
+                <div class="text-muted small mt-1">Combined cash and bank account transactions</div>
+            </div>
+        </div>
+
+        <!-- Filter Controls -->
+        <div class="row g-2 align-items-end">
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">Cash A/c Code</label>
+                <input type="text" id="txtCashCode" class="form-control form-control-sm" placeholder="e.g. CASH" maxlength="20" autocomplete="off">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">From Date</label>
+                <input type="date" id="txtFromDate" class="form-control form-control-sm" value="@fromDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">To Date</label>
+                <input type="date" id="txtToDate" class="form-control form-control-sm" value="@toDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6 d-flex flex-column gap-1 pb-1">
+                <div class="form-check form-switch small">
+                    <input class="form-check-input" type="checkbox" id="chkPostedOnly">
+                    <label class="form-check-label fw-medium text-dark small" for="chkPostedOnly">Posted Only</label>
+                </div>
+                <div class="form-check form-switch small">
+                    <input class="form-check-input" type="checkbox" id="chkShowContra" checked>
+                    <label class="form-check-label fw-medium text-dark small" for="chkShowContra">Show Contra</label>
+                </div>
+            </div>
+            <div class="col-lg-4 col-md-8 col-12 d-flex gap-2">
+                <button id="btnView" class="btn btn-primary btn-sm flex-grow-1 fw-semibold d-flex align-items-center justify-content-center gap-1">
+                    <i id="viewSpinner" class="bi bi-arrow-clockwise"></i>
+                    <span>View</span>
+                </button>
+                <button id="btnExcel" class="btn btn-outline-success btn-sm px-2" title="Download Excel">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bank Account Inputs -->
+        <div class="row g-2 align-items-end mt-1">
+            <div class="col-12">
+                <div class="form-check form-switch small mb-1">
+                    <input class="form-check-input" type="checkbox" id="chkAllBanks">
+                    <label class="form-check-label fw-medium text-dark small" for="chkAllBanks">All Banks (auto)</label>
+                </div>
+            </div>
+            <div class="col-lg-4 col-md-6" id="bank1Row">
+                <label class="form-label small fw-semibold text-secondary mb-1">Bank 1 Code</label>
+                <div class="input-group input-group-sm">
+                    <input type="number" id="txtBank1Code" class="form-control form-control-sm" placeholder="Bank code" min="1">
+                    <span class="input-group-text border-start-0 bg-light text-muted small" id="lblBank1" style="min-width:140px"></span>
+                </div>
+            </div>
+            <div class="col-lg-4 col-md-6" id="bank2Row">
+                <label class="form-label small fw-semibold text-secondary mb-1">Bank 2 Code</label>
+                <div class="input-group input-group-sm">
+                    <input type="number" id="txtBank2Code" class="form-control form-control-sm" placeholder="Bank code" min="1">
+                    <span class="input-group-text border-start-0 bg-light text-muted small" id="lblBank2" style="min-width:140px"></span>
+                </div>
+            </div>
+            <div class="col-lg-4 col-md-6" id="bank3Row">
+                <label class="form-label small fw-semibold text-secondary mb-1">Bank 3 Code</label>
+                <div class="input-group input-group-sm">
+                    <input type="number" id="txtBank3Code" class="form-control form-control-sm" placeholder="Bank code" min="1">
+                    <span class="input-group-text border-start-0 bg-light text-muted small" id="lblBank3" style="min-width:140px"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-3" id="summaryCards" style="display:none!important">
+    <div class="col-xl-3 col-md-6" id="cardCashWrap">
+        <div class="card border-start border-4 border-primary shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Cash Opening</div>
+                <h5 id="cardCashOpening" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1">Before period</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 d-none" id="cardBank1Wrap">
+        <div class="card border-start border-4 border-success shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Bank 1 Opening</div>
+                <h5 id="cardBank1Opening" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1" id="lblBank1Card"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 d-none" id="cardBank2Wrap">
+        <div class="card border-start border-4 border-warning shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Bank 2 Opening</div>
+                <h5 id="cardBank2Opening" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1" id="lblBank2Card"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 d-none" id="cardBank3Wrap">
+        <div class="card border-start border-4 border-danger shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Bank 3 Opening</div>
+                <h5 id="cardBank3Opening" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1" id="lblBank3Card"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Grid -->
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0 position-relative">
+        <div id="loadingOverlay" class="position-absolute top-0 start-0 w-100 h-100 bg-white bg-opacity-75 d-flex justify-content-center align-items-center d-none" style="z-index:1000">
+            <div class="text-center p-4 bg-white rounded shadow border">
+                <div class="spinner-border text-primary mb-2"></div>
+                <div class="fw-semibold">Loading Cash/Bank Book…</div>
+            </div>
+        </div>
+        <div id="CashBankBookGrid"></div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    'use strict';
+
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
+
+    function fmt(v) {
+        if (v == null || v === 0) return '';
+        return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(v));
+    }
+    function fmtBal(v) {
+        if (v == null) return '₹0.00';
+        const n = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(v));
+        return '₹' + n + (v >= 0 ? ' Dr' : ' Cr');
+    }
+    function fmtDate(v) {
+        if (!v) return '';
+        const d = new Date(v);
+        return isNaN(d) ? '' : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    let grid = null;
+    let lastRequest = null;
+
+    // Bank name lookup on blur
+    async function lookupBank(inputEl, labelEl) {
+        const code = parseInt(inputEl.value, 10);
+        if (!code) { labelEl.textContent = ''; return; }
+        try {
+            const res = await fetch(`/Finance/Master/Bank/GetByCode?code=${code}`);
+            if (!res.ok) { labelEl.textContent = '—'; return; }
+            const data = await res.json();
+            labelEl.textContent = data?.bankName ?? '—';
+        } catch { labelEl.textContent = '—'; }
+    }
+
+    document.getElementById('txtBank1Code').addEventListener('blur', function () {
+        lookupBank(this, document.getElementById('lblBank1'));
+    });
+    document.getElementById('txtBank2Code').addEventListener('blur', function () {
+        lookupBank(this, document.getElementById('lblBank2'));
+    });
+    document.getElementById('txtBank3Code').addEventListener('blur', function () {
+        lookupBank(this, document.getElementById('lblBank3'));
+    });
+
+    // Toggle All Banks
+    document.getElementById('chkAllBanks').addEventListener('change', function () {
+        const dis = this.checked;
+        ['txtBank1Code','txtBank2Code','txtBank3Code'].forEach(id => {
+            document.getElementById(id).disabled = dis;
+        });
+    });
+
+    function buildGrid(rows, allBanks, b1Code, b2Code, b3Code) {
+        if (grid) { grid.destroy(); grid = null; }
+
+        const hasBank1 = allBanks || !!b1Code;
+        const hasBank2 = allBanks || !!b2Code;
+        const hasBank3 = allBanks || !!b3Code;
+
+        const data = rows.map(r => ({
+            ...r,
+            VDateFmt: fmtDate(r.vDate),
+            Side:     (r.dbCr === false || r.dbCr === 0) ? 'Receipt' : 'Payment',
+            CashAmt:  r.bookType === 'Cash'  ? fmt(r.amount) : '',
+            Bank1Amt: r.bookType === 'Bank1' ? fmt(r.amount) : '',
+            Bank2Amt: r.bookType === 'Bank2' ? fmt(r.amount) : '',
+            Bank3Amt: r.bookType === 'Bank3' ? fmt(r.amount) : '',
+        }));
+
+        const cols = [
+            { field: 'VDateFmt',  headerText: 'Date',        width: 110, textAlign: 'Center' },
+            { field: 'vType',     headerText: 'Type',        width: 55,  textAlign: 'Center' },
+            { field: 'vNumber',   headerText: 'Vch No',      width: 70,  textAlign: 'Right'  },
+            { field: 'acCode',    headerText: 'A/c Code',    width: 80  },
+            { field: 'acName',    headerText: 'Account Name',width: 200, clipMode: 'EllipsisWithTooltip' },
+            { field: 'narration', headerText: 'Narration',   width: 180, clipMode: 'EllipsisWithTooltip' },
+            { field: 'Side',      headerText: 'Side',        width: 80,  textAlign: 'Center' },
+            { field: 'CashAmt',   headerText: 'Cash',        width: 110, textAlign: 'Right', headerTextAlign: 'Center' },
+        ];
+        if (hasBank1) cols.push({ field: 'Bank1Amt', headerText: 'Bank 1', width: 110, textAlign: 'Right', headerTextAlign: 'Center' });
+        if (hasBank2) cols.push({ field: 'Bank2Amt', headerText: 'Bank 2', width: 110, textAlign: 'Right', headerTextAlign: 'Center' });
+        if (hasBank3) cols.push({ field: 'Bank3Amt', headerText: 'Bank 3', width: 110, textAlign: 'Right', headerTextAlign: 'Center' });
+
+        const aggFields = ['CashAmt'];
+        if (hasBank1) aggFields.push('Bank1Amt');
+        if (hasBank2) aggFields.push('Bank2Amt');
+        if (hasBank3) aggFields.push('Bank3Amt');
+
+        grid = new ej.grids.Grid({
+            dataSource: data,
+            allowGrouping: true,
+            groupSettings: { columns: ['VDateFmt'], showGroupedColumn: false, showDropArea: false },
+            allowExcelExport: true,
+            allowPaging: false,
+            enableHover: true,
+            gridLines: 'Horizontal',
+            columns: cols,
+            aggregates: [{
+                columns: aggFields.map(f => ({
+                    type: 'Sum', field: f,
+                    groupCaptionTemplate: `${f.replace('Amt','')} Total: \${Sum}`,
+                    footerTemplate: '<b>${Sum}</b>'
+                }))
+            }]
+        });
+        grid.appendTo('#CashBankBookGrid');
+    }
+
+    document.getElementById('btnView').addEventListener('click', async function () {
+        const cashCode  = document.getElementById('txtCashCode').value.trim();
+        const fromDate  = document.getElementById('txtFromDate').value;
+        const toDate    = document.getElementById('txtToDate').value;
+        const allBanks  = document.getElementById('chkAllBanks').checked;
+        const b1Code    = parseInt(document.getElementById('txtBank1Code').value, 10) || null;
+        const b2Code    = parseInt(document.getElementById('txtBank2Code').value, 10) || null;
+        const b3Code    = parseInt(document.getElementById('txtBank3Code').value, 10) || null;
+
+        if (!cashCode) { alert('Please enter Cash Account Code.'); return; }
+        if (!fromDate || !toDate) { alert('Please select From and To dates.'); return; }
+
+        const spin = document.getElementById('viewSpinner');
+        const ov   = document.getElementById('loadingOverlay');
+        spin.classList.replace('bi-arrow-clockwise', 'bi-hourglass-split');
+        ov.classList.remove('d-none');
+
+        const requestBody = {
+            cashAccountCode: cashCode,
+            fromDate,
+            toDate,
+            postedOnly: document.getElementById('chkPostedOnly').checked,
+            showContra: document.getElementById('chkShowContra').checked,
+            allBanks,
+            bankCode1: allBanks ? null : b1Code,
+            bankCode2: allBanks ? null : b2Code,
+            bankCode3: allBanks ? null : b3Code
+        };
+        lastRequest = { cashCode, fromDate, toDate, allBanks, b1Code, b2Code, b3Code };
+
+        try {
+            const res = await fetch('/Finance/Reports/CashBankBook/GetData', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify(requestBody)
+            });
+            if (!res.ok) throw new Error(await res.text());
+            const data = await res.json();
+
+            const rows = data.rows ?? [];
+            const summ = data.summary ?? {};
+            buildGrid(rows, allBanks, b1Code, b2Code, b3Code);
+
+            // Summary cards
+            document.getElementById('cardCashOpening').textContent = fmtBal(summ.cashOpeningBalance ?? 0);
+
+            const showBank1 = allBanks || !!b1Code;
+            const showBank2 = allBanks || !!b2Code;
+            const showBank3 = allBanks || !!b3Code;
+
+            document.getElementById('cardBank1Wrap').classList.toggle('d-none', !showBank1);
+            document.getElementById('cardBank2Wrap').classList.toggle('d-none', !showBank2);
+            document.getElementById('cardBank3Wrap').classList.toggle('d-none', !showBank3);
+
+            if (showBank1) {
+                document.getElementById('cardBank1Opening').textContent = fmtBal(summ.bank1OpeningBalance ?? 0);
+                document.getElementById('lblBank1Card').textContent = document.getElementById('lblBank1').textContent;
+            }
+            if (showBank2) {
+                document.getElementById('cardBank2Opening').textContent = fmtBal(summ.bank2OpeningBalance ?? 0);
+                document.getElementById('lblBank2Card').textContent = document.getElementById('lblBank2').textContent;
+            }
+            if (showBank3) {
+                document.getElementById('cardBank3Opening').textContent = fmtBal(summ.bank3OpeningBalance ?? 0);
+                document.getElementById('lblBank3Card').textContent = document.getElementById('lblBank3').textContent;
+            }
+
+            document.getElementById('summaryCards').style.removeProperty('display');
+        } catch (e) {
+            alert('Error loading Cash/Bank Book: ' + e.message);
+        } finally {
+            spin.classList.replace('bi-hourglass-split', 'bi-arrow-clockwise');
+            ov.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('btnExcel').addEventListener('click', function () {
+        if (!grid) { alert('Load the report first.'); return; }
+        const r = lastRequest ?? {};
+        grid.excelExport({
+            fileName: `CashBankBook_${r.cashCode ?? ''}_${r.fromDate ?? ''}_to_${r.toDate ?? ''}.xlsx`,
+            header: {
+                headerRows: 2,
+                rows: [
+                    { cells: [{ colSpan: 12, value: 'Cash / Bank Book', style: { fontColor: '#1a1a1a', fontSize: 14, bold: true, hAlign: 'Center' } }] },
+                    { cells: [{ colSpan: 12, value: `Account: ${r.cashCode ?? ''}   |   From: ${r.fromDate ?? ''}   To: ${r.toDate ?? ''}`, style: { fontSize: 10, hAlign: 'Center' } }] }
+                ]
+            }
+        });
+    });
+})();
+</script>
+}

@@ -1,0 +1,262 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Cane Purchase Import";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-cloud-download me-2 text-primary"></i>Cane Purchase Import (Daily)</h4>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-3">
+                <label class="form-label fw-semibold">Purchase Date <span class="text-danger">*</span></label>
+                <input type="date" id="purDate" class="form-control" />
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label fw-semibold">Season <span class="text-danger">*</span></label>
+                <input type="number" id="season" class="form-control" value="2526" />
+            </div>
+            <div class="col-sm-2">
+                <button class="btn btn-primary w-100" id="btnFetch" onclick="fetchData()">
+                    <i class="bi bi-search me-1"></i>Fetch Data
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="resultArea" style="display:none">
+    <div id="lockedAlert" class="alert alert-warning d-flex align-items-center gap-2 mb-3" style="display:none">
+        <i class="bi bi-lock-fill fs-5"></i>
+        <span id="lockedMsg"></span>
+    </div>
+
+    <div id="previewCard" class="card mb-3" style="display:none">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">Voucher Preview</span>
+            <span class="text-muted small" id="previewDate"></span>
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-sm table-bordered mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Soc. Code</th>
+                        <th>Society Name</th>
+                        <th class="text-end">Qty (MT)</th>
+                        <th class="text-end">Amount (₹)</th>
+                    </tr>
+                </thead>
+                <tbody id="previewBody"></tbody>
+                <tfoot class="table-secondary fw-semibold">
+                    <tr>
+                        <td colspan="2">Total Debit – ZE001 (Cane Purchase)</td>
+                        <td class="text-end" id="totalQty"></td>
+                        <td class="text-end" id="totalAmt"></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <div class="card-footer">
+            <div class="row g-3 align-items-end">
+                <div class="col-sm-3">
+                    <label class="form-label fw-semibold">Voucher Date</label>
+                    <input type="date" id="voucherDate" class="form-control" />
+                </div>
+                <div class="col-sm-5">
+                    <label class="form-label fw-semibold">Narration</label>
+                    <input type="text" id="narration" class="form-control" maxlength="200" />
+                </div>
+                <div class="col-sm-2">
+                    <button class="btn btn-success w-100" id="btnPost" onclick="postVoucher()">
+                        <i class="bi bi-check2-circle me-1"></i>Post Voucher
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="postResult" style="display:none"></div>
+
+@section Scripts {
+<script>
+    var fetchedLines = [];
+    var fetchedPurDate = '';
+    var fetchedSeason = 0;
+    var fmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    // Set default purchase date to today
+    document.addEventListener('DOMContentLoaded', function () {
+        var today = new Date().toISOString().slice(0, 10);
+        document.getElementById('purDate').value = today;
+        document.getElementById('voucherDate').value = today;
+    });
+
+    function toApiDate(isoDate) {
+        // Convert yyyy-MM-dd to dd-MMM-yyyy expected by Cane API
+        var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        var d = new Date(isoDate);
+        return d.getDate().toString().padStart(2,'0') + '-' + months[d.getMonth()] + '-' + d.getFullYear();
+    }
+
+    async function fetchData() {
+        var purDate = document.getElementById('purDate').value;
+        var season  = parseInt(document.getElementById('season').value);
+
+        if (!purDate) { showAlert('Please select a purchase date.', 'warning'); return; }
+        if (!season)  { showAlert('Please enter a season.', 'warning'); return; }
+
+        setLoading('btnFetch', true, 'Fetching...');
+        document.getElementById('resultArea').style.display = 'none';
+        document.getElementById('postResult').style.display  = 'none';
+
+        try {
+            var resp = await apiFetch('/Finance/Activities/CanePurchaseImport/Fetch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getAntiForgeryToken() },
+                body: JSON.stringify({ purDate: toApiDate(purDate), season: season })
+            });
+
+            var data = await resp.json();
+
+            if (data.locked) {
+                document.getElementById('resultArea').style.display = '';
+                document.getElementById('lockedAlert').style.removeProperty('display');
+                document.getElementById('lockedMsg').textContent =
+                    'Data already locked in Cane system. Ref: ' + (data.refNo || '') + '. ' + (data.message || '');
+                document.getElementById('previewCard').style.display = 'none';
+                return;
+            }
+
+            if (!data.success) {
+                showAlert(data.message || 'Fetch failed.', 'danger');
+                return;
+            }
+
+            fetchedLines    = data.data || [];
+            fetchedPurDate  = toApiDate(purDate);
+            fetchedSeason   = season;
+
+            // Populate preview table
+            var tbody = document.getElementById('previewBody');
+            tbody.innerHTML = '';
+            fetchedLines.forEach(function (l) {
+                tbody.insertAdjacentHTML('beforeend',
+                    '<tr>' +
+                    '<td class="font-monospace">' + escHtml(l.sapCode) + '</td>' +
+                    '<td>' + escHtml(l.socName) + '</td>' +
+                    '<td class="text-end">' + fmt.format(l.dayQty) + '</td>' +
+                    '<td class="text-end">' + fmt.format(l.dayValue) + '</td>' +
+                    '</tr>');
+            });
+
+            document.getElementById('totalQty').textContent = fmt.format(data.totalQty);
+            document.getElementById('totalAmt').textContent = fmt.format(data.total);
+            document.getElementById('previewDate').textContent = 'Purchase Date: ' + fetchedPurDate + ' | ' + data.count + ' societies';
+
+            // Default narration
+            document.getElementById('narration').value = 'Cane Purchase ' + fetchedPurDate + ' Season ' + season;
+            // Default voucher date = purchase date
+            document.getElementById('voucherDate').value = purDate;
+
+            document.getElementById('resultArea').style.display = '';
+            document.getElementById('lockedAlert').style.display = 'none';
+            document.getElementById('previewCard').style.display = '';
+
+        } catch(e) {
+            showAlert('Error: ' + e.message, 'danger');
+        } finally {
+            setLoading('btnFetch', false, '<i class="bi bi-search me-1"></i>Fetch Data');
+        }
+    }
+
+    async function postVoucher() {
+        if (fetchedLines.length === 0) { showAlert('Please fetch data first.', 'warning'); return; }
+
+        var voucherDate = document.getElementById('voucherDate').value;
+        if (!voucherDate) { showAlert('Please select a voucher date.', 'warning'); return; }
+
+        if (!confirm('Post Cane Purchase JV for ' + fetchedPurDate + '?\nThis will create a Journal Voucher and lock data in the Cane system.'))
+            return;
+
+        setLoading('btnPost', true, 'Posting...');
+        document.getElementById('postResult').style.display = 'none';
+
+        try {
+            var dto = {
+                purDate:     fetchedPurDate,
+                season:      fetchedSeason,
+                voucherDate: voucherDate + 'T00:00:00',
+                narration:   document.getElementById('narration').value,
+                lines:       fetchedLines
+            };
+
+            var resp = await apiFetch('/Finance/Activities/CanePurchaseImport/Post', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getAntiForgeryToken() },
+                body: JSON.stringify(dto)
+            });
+
+            var result = await resp.json();
+
+            if (result && result.success) {
+                var msg = '<div class="alert alert-success">' +
+                    '<i class="bi bi-check-circle-fill me-2"></i>' +
+                    '<strong>Journal Voucher J/' + result.voucherNumber + ' posted successfully.</strong>' +
+                    (result.lockMessage ? '<br><small class="text-muted">Cane lock: ' + escHtml(result.lockMessage) + '</small>' : '') +
+                    '</div>';
+                document.getElementById('postResult').innerHTML = msg;
+                document.getElementById('postResult').style.display = '';
+                // Hide preview so it can't be re-posted
+                document.getElementById('previewCard').style.display = 'none';
+                fetchedLines = [];
+            } else {
+                var err = '<div class="alert alert-danger">' +
+                    '<i class="bi bi-x-circle-fill me-2"></i>' +
+                    (result ? escHtml(result.message) : 'Post failed.') +
+                    '</div>';
+                document.getElementById('postResult').innerHTML = err;
+                document.getElementById('postResult').style.display = '';
+            }
+
+        } catch(e) {
+            showAlert('Error: ' + e.message, 'danger');
+        } finally {
+            setLoading('btnPost', false, '<i class="bi bi-check2-circle me-1"></i>Post Voucher');
+        }
+    }
+
+    function escHtml(s) {
+        return (s || '').toString()
+            .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+
+    function showAlert(msg, type) {
+        var area = document.getElementById('postResult');
+        area.innerHTML = '<div class="alert alert-' + type + '">' + escHtml(msg) + '</div>';
+        area.style.display = '';
+    }
+
+    function setLoading(id, loading, label) {
+        var btn = document.getElementById(id);
+        if (!btn) return;
+        btn.disabled = loading;
+        btn.innerHTML = loading
+            ? '<span class="spinner-border spinner-border-sm me-1"></span>' + label
+            : label;
+    }
+
+    function getAntiForgeryToken() {
+        var el = document.querySelector('input[name="__RequestVerificationToken"]');
+        return el ? el.value : '';
+    }
+
+    async function apiFetch(url, opts) {
+        var r = await fetch(url, opts);
+        return r;
+    }
+</script>
+}

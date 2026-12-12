@@ -1,0 +1,153 @@
+﻿@*
+    //==============================UI@Views======================================
+    //== AUTHOR NAME : GAURAV SHUKLA
+    //== CREATE DATE : 06 Oct 2026
+    //============================================================================
+    Create / Edit field inputs for Sale Advice
+*@
+
+<div id="saleAdviceForm">
+
+    <div class="row pt-3">
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Sale Deal No <span class="text-danger">*</span></label>
+            <input id="fld_SaleAdviceNumber" class="form-control" type="number"
+                   data-label="Sale Deal No" data-pk-field="true"
+                   required min="1" max="2147483647" step="1" />
+            <div class="invalid-feedback" id="err_SaleAdviceNumber"></div>
+        </div>
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Valid From <span class="text-danger">*</span></label>
+            <input id="fld_ValidFromDate" class="form-control" type="date"
+                   data-label="Valid From" required />
+            <div class="invalid-feedback" id="err_ValidFromDate"></div>
+        </div>
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Valid Till <span class="text-danger">*</span></label>
+            <input id="fld_ValidTillDate" class="form-control" type="date"
+                   data-label="Valid Till" required />
+            <div class="invalid-feedback" id="err_ValidTillDate"></div>
+        </div>
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Agent</label>
+            <!-- Syncfusion combo is input par attach hota hai, isliye type="text" -->
+            <input id="fld_AgentCode" class="form-control" type="text" data-label="Agent" />
+        </div>
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Reference</label>
+            <input id="fld_ReferenceNumber" class="form-control" type="text"
+                   data-label="Reference" maxlength="30" />
+        </div>
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Approved By</label>
+            <input id="fld_ApprovedBy" class="form-control readonly-field"
+                   type="text" data-label="Approved By"
+                   readonly tabindex="-1"
+                   style="background-color:#e9ecef !important; color:#6c757d !important; opacity:1;" />
+        </div>
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Approved Date</label>
+            <input id="fld_ApprovedDate" class="form-control readonly-field"
+                   type="date" data-label="Approved Date"
+                   readonly tabindex="-1"
+                   style="background-color:#e9ecef !important; color:#6c757d !important; opacity:1;" />
+        </div>
+
+        <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+            <label class="form-label">Total Quantity</label>
+            <!-- Detail rows ki Qty ka sum, script se auto-calculate hota hai -->
+            <input id="fld_TotalQuantity" class="form-control" type="number"
+                   data-label="Total Quantity" tabindex="-1" readonly
+                   title="Auto-calculated from detail quantities" />
+        </div>
+
+    </div>
+
+    <hr />
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">Sale Advice Details</h6>
+        <button type="button" id="btnAddSaleAdviceDetail" class="btn btn-sm btn-primary">
+            <i class="bi bi-plus"></i> Add Detail
+        </button>
+    </div>
+
+    <div class="table-responsive">
+       <table id="saleAdviceDetailTable" class="table table-bordered table-sm align-middle">
+    <thead>
+        <tr>
+            <th style="width:70px;">S.No.</th>
+            <th style="min-width:250px;">Product</th>
+            <th style="min-width:250px;">Product Grade</th>
+            <th class="qty-column">Quantity</th>
+            <th class="rate-column">Rate</th>
+            <th style="min-width:150px;">Season</th>
+            <th style="width:80px;">Action</th>
+        </tr>
+    </thead>
+    <tbody id="saleAdviceDetailBody"></tbody>
+</table>
+    </div>
+
+</div>
+
+<style>
+/* Table layout */
+#saleAdviceDetailTable {
+    width: 100%;
+    min-width: 1100px;
+    table-layout: auto;
+}
+
+/* Quantity column */
+#saleAdviceDetailTable .qty-column {
+    min-width: 150px;
+    width: 150px;
+}
+
+/* Rate column */
+#saleAdviceDetailTable .rate-column {
+    min-width: 160px;
+    width: 160px;
+}
+
+/* Keep input controls properly sized */
+#saleAdviceDetailTable input,
+#saleAdviceDetailTable select {
+    width: 100%;
+    min-width: 100px;
+    box-sizing: border-box;
+}
+
+/* Syncfusion controls */
+#saleAdviceDetailTable .e-control-wrapper,
+#saleAdviceDetailTable .e-input-group,
+#saleAdviceDetailTable .e-ddl {
+    width: 100%;
+    min-width: 100px;
+}
+
+/* Mobile responsiveness */
+@@media (max-width: 767px) {
+    #saleAdviceForm .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    #saleAdviceDetailTable {
+        min-width: 1100px;
+    }
+
+    #saleAdviceDetailTable .rate-column {
+        min-width: 160px;
+        width: 160px;
+    }
+}
+</style>

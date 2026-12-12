@@ -1,0 +1,835 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Salary Heads";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Salary Heads</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_SALARY_HEADS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Salary Heads</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="sHeadsGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="sHeadsModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="sHeadsModalTitle">New Salary Heads</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editSHeadsId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/SHeads/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveSHeads()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+
+        // ======== Look up Salary Head AccountCode ============= Start
+        var salaryHeadAcList = [];
+        
+        $(document).ready(function ()
+        {
+            loadSalaryHeadAcCode();
+        });
+        // ======== Look up Salary Head AccountCode============= END
+
+        // ======== Look up Salary Head DC Code============= Start
+        var salaryHeadDcList = [];
+        
+        $(document).ready(function ()
+        {
+            loadSalaryHeadDcCode();
+        });
+        // ======== Look up Salary Head DC Code============= END
+
+        // ======== Look up Salary Head CC Code ============= Start
+        var salaryHeadCcList = [];
+        
+        $(document).ready(function ()
+        {
+            loadSalaryHeadCcCode();
+        });
+        // ======== Look up Salary Head CC Code============= END
+
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_SALARY_HEADS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_SALARY_HEADS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+         // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${shCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${shCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+            { field: 'shCode', headerText: 'Salary Head Code', isPrimaryKey: true, width: 130 },
+            { field: 'shName', headerText: 'Salary Head Name', width: 150 },
+            { field: 'shNature', headerText: 'Salary Head Nature', width: 150, textAlign: 'Right' },
+            { field: 'shType', headerText: 'Salary Head Type', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shWorkingDays', headerText: 'Working Days', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shDaysEntry', headerText: 'Days Entry', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shAcCode', headerText: 'AC Code', width: 150 },
+            { field: 'shDcCode', headerText: 'DC Code', width: 150 },
+            { field: 'shCcCode', headerText: 'CC Code', width: 150, textAlign: 'Right' },
+            { field: 'shEmpWise', headerText: 'Employee Wise', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shShortName', headerText: 'Short Name', width: 150 },
+            { field: 'shMultiFactor', headerText: 'Multi Factor', width: 150, textAlign: 'Right' },
+            { field: 'shConsiderForIncometax', headerText: 'Is Consider For Income Tax', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shConsiderForIncomtax', headerText: 'Consider For Income Tax', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shDeductionFromEarning', headerText: 'Deduction From Earning', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shExcludeLeave', headerText: 'Exclude Leave', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shApplicableDept', headerText: 'Applicable Department', width: 150 },
+            { field: 'shConsiderForOverTime', headerText: 'Is Consider For Over Time', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'shHeadType', headerText: 'Head Type', width: 150, textAlign: 'Right' },
+            { field: 'shPrintOrder', headerText: 'Print Order', width: 150, textAlign: 'Right' },
+            { field: 'shBasedOn', headerText: 'Based ON', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+        );
+
+        var grid = new ej.grids.Grid({
+                        dataSource: [],
+                            columns: gridColumns,
+                            allowPaging: true,
+                            showColumnChooser: true,
+                            enablePersistence: true,
+                            allowSorting: true,
+                            allowFiltering: true,
+                            filterSettings: {
+                                type: 'Excel'
+                            },
+                                        //======== Excep & PDF Download ==============
+                                        toolbar: [
+                                            'Search',
+                                            'ColumnChooser',
+                                            {
+                                                text: 'Excel',
+                                                prefixIcon: 'e-excelexport',
+                                                id: 'Excel'
+                                            },
+                                            {
+                                                text: 'PDF',
+                                                prefixIcon: 'e-pdfexport',
+                                                id: 'PDF'
+                                            },
+                                            {
+                                                text: 'Refresh',
+                                                prefixIcon: 'e-refresh',
+                                                id: 'Refresh'
+                                            }
+                                        ],
+
+                                        toolbarClick: function (args) {
+
+                                            switch (args.item.id) {
+
+                                                case 'Excel':
+                                                    ReportInExcel();
+                                                    break;
+
+                                                case 'PDF':
+                                                    ReportInPdf();
+                                                    break;
+
+                                                case 'Refresh':
+                                                    loadList();
+                                                    break;
+                                            }
+                                        },
+                                        //======== Excep & PDF Download ==============
+
+                    });
+                    grid.appendTo('#sHeadsGrid');
+                    grid.dataBound = function () {
+                        this.columns.forEach(col => {
+                            const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                            if (input) {
+                                input.placeholder = col.headerText;
+                            }
+                        });
+                    };
+                    setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/sheads/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        //========================== Start Validation ==============================
+
+           var SH_CODE_REGEX = /^[A-Za-z0-9]+$/;
+           var SH_NAME_REGEX = /^[A-Za-z ]+$/;
+           var AMOUNT_REGEX = /^\d+(\.\d{1,2})?$/;
+            
+            function validateSHeads()
+            {
+                let valid = true;
+            
+                var shCode = $('#fld_ShCode').val().trim();
+                var shName = $('#fld_ShName').val().trim();
+                var shNature = $('#fld_ShNature').val().trim();
+                var shAcCode = $('#fld_ShAcCode').val().trim();
+                var shDcCode = $('#fld_ShDcCode').val().trim();
+                var shCcCode = $('#fld_ShCcCode').val().trim();
+                var shShortName = $('#fld_ShShortName').val().trim();
+                var shMultiFactor = $('#fld_ShMultiFactor').val().trim();
+                var shApplicableDept = $('#fld_ShApplicableDept').val().trim();
+                var shHeadType = $('#fld_ShHeadType').val().trim();
+                var shPrintOrder = $('#fld_ShPrintOrder').val().trim();
+            
+            
+                // Salary Head Code
+                if (!shCode)
+                {
+                    setError('fld_ShCode', 'err_sheadsCode', 'Salary Head Code is required.');
+                    valid = false;
+                }
+                else if (shCode.length > 6)
+                {
+                    setError('fld_ShCode', 'err_sheadsCode', 'Salary Head Code cannot exceed 6 characters.');
+                    valid = false;
+                }
+                else if (!SH_CODE_REGEX.test(shCode))
+                {
+                    setError('fld_ShCode', 'err_sheadsCode', 'Only letters and numbers are allowed.');
+                    valid = false;
+                }
+            
+            
+                // Salary Head Name
+                if (!shName)
+                {
+                    setError('fld_ShName', 'err_sheadsName', 'Salary Head Name is required.');
+                    valid = false;
+                }
+                else if (shName.length > 30)
+                {
+                    setError('fld_ShName', 'err_sheadsName', 'Salary Head Name cannot exceed 30 characters.');
+                    valid = false;
+                }
+                else if (!SH_NAME_REGEX.test(shName))
+                {
+                    setError('fld_ShName', 'err_sheadsName', 'Only letters and spaces are allowed.');
+                    valid = false;
+                }
+            
+            
+                // Salary Head Nature
+                if (shNature)
+                {
+                    var nature = Number(shNature);
+            
+                    if (!Number.isInteger(nature) || nature < 0 || nature > 255)
+                    {
+                        setError('fld_ShNature', 'err_sheadsNature', 'Salary Head Nature must be a whole number between 0 and 255.');
+                        valid = false;
+                    }
+                }
+            
+            
+                // AC Code
+                if (shAcCode)
+                {
+                    if (shAcCode.length > 5)
+                    {
+                        setError('fld_ShAcCode', 'err_sheadsAcCode', 'AC Code cannot exceed 5 characters.');
+                        valid = false;
+                    }
+                     else if (!SH_CODE_REGEX.test(shAcCode))
+                     {
+                         setError('fld_ShAcCode', 'err_sheadsAcCode', 'Only letters and numbers are allowed.');
+                         valid = false;
+                     }
+
+                }
+            
+            
+                // DC Code
+                if (shDcCode)
+                {
+                    if (shDcCode.length > 3)
+                    {
+                        setError('fld_ShDcCode', 'err_sheadsDcCode', 'DC Code cannot exceed 3 characters.');
+                        valid = false;
+                    }
+                    else if (!SH_CODE_REGEX.test(shDcCode))
+                     {
+                         setError('fld_ShCode', 'err_sheadsDcCode', 'Only letters and numbers are allowed.');
+                         valid = false;
+                     }
+                }
+            
+            
+                // CC Code
+                if (shCcCode)
+                {
+                    var ccCode = Number(shCcCode);
+            
+                    if (!Number.isInteger(ccCode) || ccCode < -32768 || ccCode > 32767)
+                    {
+                        setError('fld_ShCcCode', 'err_sheadsCcCode', 'CC Code must be a whole number between -32768 and 32767.');
+                        valid = false;
+                    }
+                     else if (!SH_CODE_REGEX.test(ccCode))
+                     {
+                         setError('fld_ShCcCode', 'err_sheadsCcCode', 'Only letters and numbers are allowed.');
+                         valid = false;
+                     }
+                }
+            
+            
+                // Short Name
+                if (!shShortName)
+                {
+                    setError('fld_ShShortName', 'err_sheadsShortName', 'Short Name is required.');
+                    valid = false;
+                }
+                else if (shShortName.length > 10)
+                {
+                    setError('fld_ShShortName', 'err_sheadsShortName', 'Short Name cannot exceed 10 characters.');
+                    valid = false;
+                }
+                else if (!SH_NAME_REGEX.test(shShortName))
+                {
+                    setError('fld_ShShortName', 'err_sheadsShortName', 'Only letters and spaces are allowed.');
+                    valid = false;
+                }
+            
+            
+                // Multi Factor
+                if (shMultiFactor)
+                {
+                    if (!AMOUNT_REGEX.test(shMultiFactor))
+                    {
+                        setError('fld_ShMultiFactor', 'err_sheadsMultiFactor', 'Enter a valid amount with up to 2 decimal places.');
+                        valid = false;
+                    }
+                }
+            
+            
+                // Applicable Department
+                if (shApplicableDept)
+                {
+                    if (shApplicableDept.length > 80)
+                    {
+                        setError('fld_ShApplicableDept', 'err_sheadsApplicableDept', 'Applicable Department cannot exceed 80 characters.');
+                        valid = false;
+                    }
+                    else if (!SH_CODE_REGEX.test(shApplicableDept))
+                    {
+                        setError('fld_ShApplicableDept', 'err_sheadsApplicableDept', 'Only letters and numbers are allowed.');
+                        valid = false;
+                    }
+                }
+            
+            
+                // Head Type
+                if (shHeadType)
+                {
+                    var headType = Number(shHeadType);
+            
+                    if (!Number.isInteger(headType) || headType < 0 || headType > 255)
+                    {
+                        setError('fld_ShHeadType', 'err_sheadsHeadType', 'Head Type must be a whole number between 0 and 255.');
+                        valid = false;
+                    }
+                }
+            
+            
+                // Print Order
+                if (shPrintOrder)
+                {
+                    var printOrder = Number(shPrintOrder);
+            
+                    if (!Number.isInteger(printOrder) || printOrder < 0 || printOrder > 255)
+                    {
+                        setError('fld_ShPrintOrder', 'err_sheadsPrintOrder', 'Print Order must be a whole number between 0 and 255.');
+                        valid = false;
+                    }
+                }
+            
+            
+                return valid;
+            }
+
+         //========================== End Validation ==============================
+
+          //=============== Clear individual field error when the value becomes valid =========================== Start
+
+
+
+          //=============== Clear individual field error when the value becomes valid =========================== End
+
+
+          // ======== Look up Account Code ============= Start
+        function loadSalaryHeadAcCode(callback)
+        { 
+            $.ajax({
+                url: '/finance/master/accounts/GetLookup',
+                type: 'GET',
+                success: function (data) {console.log(data);salaryHeadAcList = data;
+                    var ddl = $('#fld_ShAcCode');
+                    ddl.empty();
+                    ddl.append('<option value="">-- Select Ac Code --</option>');
+                    $.each(salaryHeadAcList, function (_, item) {console.log(item.id, item.name);
+                         ddl.append(`<option value="${item.id}">${item.name}</option>`);});
+                    if (callback)
+                    {
+                        callback();
+                    }
+                    console.log(ddl.html());},
+                    error: function (xhr)
+                {
+                    console.log(xhr);alert("Unable to load departments.");
+                }
+            });
+        }
+        // ======== Look up Account Code ============= END
+
+          // ======== Look up SH CD Code ============= Start
+        function loadSalaryHeadDcCode(callback)
+        { 
+            $.ajax({
+                url: '/finance/master/detailcostHead/GetLookup',
+                type: 'GET',
+                success: function (data) {console.log(data);salaryHeadDcList = data;
+                    var ddl = $('#fld_ShDcCode');
+                    ddl.empty();
+                    ddl.append('<option value="">-- Select Dc Code --</option>');
+                    $.each(salaryHeadDcList, function (_, item) {console.log(item.id, item.name);
+                         ddl.append(`<option value="${item.id}">${item.name}</option>`);});
+                    if (callback)
+                    {
+                        callback();
+                    }
+                    console.log(ddl.html());},
+                    error: function (xhr)
+                {
+                    console.log(xhr);alert("Unable to load salaryHeadDetailCost.");
+                }
+            });
+        }
+        // ======== Look up  SH CD Code ============= END
+
+          // ======== Look up SH CC Code ============= Start
+       function loadSalaryHeadCcCode(callback)
+        { 
+            $.ajax({
+                url: '/finance/master/costcentre/GetAll',
+                type: 'GET',
+                success: function (data) {
+                    console.log(data);
+                    salaryHeadCcList = data.result || [];
+        
+                    var ddl = $('#fld_ShCcCode');
+                    ddl.empty();
+                    ddl.append('<option value="">-- Select Cc Code --</option>');
+        
+                    $.each(salaryHeadCcList, function (_, item) {
+                        console.log(item.costCentreCode, item.costCentreName);
+        
+                       ddl.append(`<option value="${item.costCentreCode}">${item.costCentreCode} - ${item.costCentreName}</option>`);
+                    });
+        
+                    if (callback)
+                    {
+                        callback();
+                    }
+        
+                    console.log(ddl.html());
+                },
+                error: function (xhr)
+                {
+                    console.log(xhr);
+                    alert("Unable to load Cost Centre.");
+                }
+            });
+        }
+        // ======== Look up  SH CC Code ============= END
+
+
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editSHeadsId').value = '';
+            document.getElementById('sHeadsModalTitle').textContent = 'New Salary Heads';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#sHeadsModal [data-pk-field]').forEach(function (el) {
+                const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('sHeadsModal'));
+            modal.show();
+        }
+
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('sHeadsModalTitle').textContent = 'Edit sHeads';
+
+                const response = await fetch('/hrms/master/sheads/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get sHeads details.');
+                }
+
+                const sHeads = await response.json();
+
+                // Store primary key
+                document.getElementById('editSHeadsId').value = sHeads.shCode;
+
+                // Populate form from API response
+                fillForm(sHeads);
+
+                document.querySelectorAll('#sHeadsModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('sHeadsModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading sHeads:', error);
+
+                alert(error.message || 'Unable to load sHeads details.');
+            }
+        }
+
+        function saveSHeads()
+        {
+           clearValidation();
+           
+           if (!validateSHeads()) {
+               return;
+           }
+
+            var dto =
+            {
+                shCode: document.getElementById('fld_ShCode').value,
+                shName: document.getElementById('fld_ShName').value,
+                shNature: parseFloat(document.getElementById('fld_ShNature').value) || 0,
+                shType: document.getElementById('fld_ShType').checked,
+                shWorkingDays: document.getElementById('fld_ShWorkingDays').checked,
+                shDaysEntry: document.getElementById('fld_ShDaysEntry').checked,
+                shAcCode: document.getElementById('fld_ShAcCode').value,
+                shDcCode: document.getElementById('fld_ShDcCode').value,
+                shCcCode: parseFloat(document.getElementById('fld_ShCcCode').value) || 0,
+                shEmpWise: document.getElementById('fld_ShEmpWise').checked,
+                shShortName: document.getElementById('fld_ShShortName').value,
+                shMultiFactor: parseFloat(document.getElementById('fld_ShMultiFactor').value) || 0,
+                shConsiderForIncometax: document.getElementById('fld_ShConsiderForIncometax').checked,
+                shConsiderForIncomtax: document.getElementById('fld_ShConsiderForIncomtax').checked,
+                shDeductionFromEarning: document.getElementById('fld_ShDeductionFromEarning').checked,
+                shExcludeLeave: document.getElementById('fld_ShExcludeLeave').checked,
+                shApplicableDept: document.getElementById('fld_ShApplicableDept').value,
+                shConsiderForOverTime: document.getElementById('fld_ShConsiderForOverTime').checked,
+                shHeadType: parseFloat(document.getElementById('fld_ShHeadType').value) || 0,
+                shPrintOrder: parseFloat(document.getElementById('fld_ShPrintOrder').value) || 0,
+                shBasedOn: document.getElementById('fld_ShBasedOn').checked
+            };
+
+            if (isEdit)
+            { 
+                var id = document.getElementById('editSHeadsId').value;
+                    $.ajax({
+                        url: '/hrms/master/sheads/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            }
+            else
+               {
+                    $.ajax({
+                            url: '/hrms/master/sheads/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+
+       function clearForm() {
+              document.querySelectorAll('#sHeadsModal input.form-control').forEach(function (i) { i.value = ''; });
+              document.querySelectorAll('#sHeadsModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+              document.querySelectorAll('#sHeadsModal select').forEach(function (i) { i.value = ''; });
+          }
+        function fillForm(row) {
+            document.getElementById('fld_ShCode').value = row.shCode ?? '';
+            document.getElementById('fld_ShName').value = row.shName ?? '';
+            document.getElementById('fld_ShNature').value = row.shNature ?? '';
+            document.getElementById('fld_ShType').checked = !!row.shType;
+            document.getElementById('fld_ShWorkingDays').checked = !!row.shWorkingDays;
+            document.getElementById('fld_ShDaysEntry').checked = !!row.shDaysEntry;
+            document.getElementById('fld_ShAcCode').value = row.shAcCode ?? '';
+            document.getElementById('fld_ShDcCode').value = row.shDcCode ?? '';
+            document.getElementById('fld_ShCcCode').value = row.shCcCode ?? '';
+            document.getElementById('fld_ShEmpWise').checked = !!row.shEmpWise;
+            document.getElementById('fld_ShShortName').value = row.shShortName ?? '';
+            document.getElementById('fld_ShMultiFactor').value = row.shMultiFactor ?? '';
+            document.getElementById('fld_ShConsiderForIncometax').checked = !!row.shConsiderForIncometax;
+            document.getElementById('fld_ShConsiderForIncomtax').checked = !!row.shConsiderForIncomtax;
+            document.getElementById('fld_ShDeductionFromEarning').checked = !!row.shDeductionFromEarning;
+            document.getElementById('fld_ShExcludeLeave').checked = !!row.shExcludeLeave;
+            document.getElementById('fld_ShApplicableDept').value = row.shApplicableDept ?? '';
+            document.getElementById('fld_ShConsiderForOverTime').checked = !!row.shConsiderForOverTime;
+            document.getElementById('fld_ShHeadType').value = row.shHeadType ?? '';
+            document.getElementById('fld_ShPrintOrder').value = row.shPrintOrder ?? '';
+            document.getElementById('fld_ShBasedOn').checked = !!row.shBasedOn;
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Salary Head? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/sheads/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Salary Head',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Salary Head deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Salary Head.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/sheads/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/sheads/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+        
+            $('#err_sheadsCode').text('');
+            $('#err_sheadsName').text('');
+            $('#err_sheadsNature').text('');
+            $('#err_sheadsAcCode').text('');
+            $('#err_sheadsDcCode').text('');
+            $('#err_sheadsCcCode').text('');
+            $('#err_sheadsShortName').text('');
+            $('#err_sheadsMultiFactor').text('');
+            $('#err_sheadsApplicableDept').text('');
+            $('#err_sheadsHeadType').text('');
+            $('#err_sheadsPrintOrder').text('');
+        }
+    </script>
+}

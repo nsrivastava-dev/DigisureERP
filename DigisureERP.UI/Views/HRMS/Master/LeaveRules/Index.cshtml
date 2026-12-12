@@ -1,0 +1,647 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Leave Rules";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Leave Rules</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_LEAVE_RULES" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Leave Rules</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="leaveRulesGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="leaveRulesModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="leaveRulesModalTitle">New Leave Rules</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLeaveRulesId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/LeaveRules/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLeaveRules()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+
+        // ======== Look up Class ============= Start
+        var classList = [];
+        $(document).ready(function ()
+        {
+            loadLHeads();
+            loadLeaveCategory();
+        });
+        // ======== Look up Class ============= END
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_LEAVE_RULES", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_LEAVE_RULES", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+         // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${lrCategory}~~${lrLeave}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${lrCategory}~~${lrLeave}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+            { field: 'lrCategory', headerText: 'Leave Category ID', width: 150 },
+            { field: 'LeaveCategoryName', headerText: 'Leave Category Name', width: 180 },
+            { field: 'lrLeave', headerText: 'Leave Heads ID', width: 150 },
+            { field: 'LeaveHeadName', headerText: 'Leave Head Name', width: 180 },
+            { field: 'lrMax', headerText: 'Max Leave', width: 150, textAlign: 'Right' },
+            { field: 'lrMaxCf', headerText: 'Max CF', width: 150, textAlign: 'Right' },
+            { field: 'lrInterval', headerText: 'Interval', width: 150, textAlign: 'Right' },
+            { field: 'lrWorking', headerText: 'Working', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'lrCarry', headerText: 'Carry', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'lrExcess', headerText: 'Excess', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'lrEncash', headerText: 'Encash', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'lrCrBefore', headerText: 'CR Before', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'lrStartActive', headerText: 'Start Active', width: 150, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'lrExpDate', headerText: 'Expiry Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+        );
+
+                var grid = new ej.grids.Grid({
+                dataSource: [],
+                    columns: gridColumns,
+                    allowPaging: true,
+                    showColumnChooser: true,
+                    enablePersistence: true,
+                    allowSorting: true,
+                    allowFiltering: true,
+                    filterSettings: {
+                        type: 'Excel'
+                    },
+                                //======== Excep & PDF Download ==============
+                                toolbar: [
+                                    'Search',
+                                    'ColumnChooser',
+                                    {
+                                        text: 'Excel',
+                                        prefixIcon: 'e-excelexport',
+                                        id: 'Excel'
+                                    },
+                                    {
+                                        text: 'PDF',
+                                        prefixIcon: 'e-pdfexport',
+                                        id: 'PDF'
+                                    },
+                                    {
+                                        text: 'Refresh',
+                                        prefixIcon: 'e-refresh',
+                                        id: 'Refresh'
+                                    }
+                                ],
+
+                                toolbarClick: function (args) {
+
+                                    switch (args.item.id) {
+
+                                        case 'Excel':
+                                            ReportInExcel();
+                                            break;
+
+                                        case 'PDF':
+                                            ReportInPdf();
+                                            break;
+
+                                        case 'Refresh':
+                                            loadList();
+                                            break;
+                                    }
+                                },
+                                //======== Excep & PDF Download ==============
+
+            });
+            grid.appendTo('#leaveRulesGrid');
+            grid.dataBound = function () {
+                this.columns.forEach(col => {
+                    const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                    if (input) {
+                        input.placeholder = col.headerText;
+                    }
+                });
+            };
+            setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/leaverules/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        // ============================ Start Validation ====================================
+
+          function validateLeaveRulesForm()
+          {
+              clearValidation();
+          
+              var valid = true;
+          
+              var category = $('#fld_LrCategory').val().trim();
+              var leave = $('#fld_LrLeave').val().trim();
+              var maxLeave = $('#fld_LrMax').val().trim();
+              var maxCf = $('#fld_LrMaxCf').val().trim();
+              var interval = $('#fld_LrInterval').val().trim();
+          
+              // Leave Category
+              if (!category)
+              {
+                  setError('fld_LrCategory', 'err_lrCategory', 'Leave Category is required.');
+                  valid = false;
+              }
+              else if (category.length > 6)
+              {
+                  setError('fld_LrCategory', 'err_lrCategory', 'Leave Category cannot exceed 6 characters.');
+                  valid = false;
+              }
+          
+              // Leave Heads
+              if (!leave)
+              {
+                  setError('fld_LrLeave', 'err_lrLeave', 'Leave Heads is required.');
+                  valid = false;
+              }
+              else if (leave.length > 6)
+              {
+                  setError('fld_LrLeave', 'err_lrLeave', 'Leave Heads cannot exceed 6 characters.');
+                  valid = false;
+              }
+          
+              // Max Leave
+              if (maxLeave && (!/^\d+$/.test(maxLeave) || Number(maxLeave) > 20))
+              {
+                  setError('fld_LrMax', 'err_lrMax', 'Max Leave must be a valid number between 0 and 20.');
+                  valid = false;
+              }
+          
+              // Max CF
+              if (maxCf && (!/^\d+$/.test(maxCf) || Number(maxCf) > 20))
+              {
+                  setError('fld_LrMaxCf', 'err_lrMaxCf', 'Max CF must be a valid number between 0 and 20.');
+                  valid = false;
+              }
+          
+              // Interval
+              if (!interval)
+              {
+                  setError('fld_LrInterval', 'err_lrInterval', 'Interval is required.');
+                  valid = false;
+              }
+              else if (!/^\d+$/.test(interval) || Number(interval) > 100)
+              {
+                  setError('fld_LrInterval', 'err_lrInterval', 'Interval must be a valid number between 0 and 100.');
+                  valid = false;
+              }
+          
+              return valid;
+          }
+
+// ============================ End Validation ====================================
+
+    //=============== Clear individual field error when the value becomes valid =========================== Start
+        
+        
+        function validateFieldOnInput(fieldId) {
+            const field = document.getElementById(fieldId);
+
+            if (!field) return;
+
+            field.addEventListener('input', function () {
+                validateLeaveRulesForm();
+            });
+        }
+
+        validateFieldOnInput('fld_LrCategory');
+        validateFieldOnInput('fld_LrLeave');
+        validateFieldOnInput('fld_LrMax');
+        validateFieldOnInput('fld_LrMaxCf');
+        validateFieldOnInput('fld_LrInterval');
+
+
+    //=============== Clear individual field error when the value becomes valid =========================== End
+
+
+
+
+
+
+        // ======== Look up loadLHeads ============= Start
+        function loadLHeads() {
+            $.ajax({
+                url: '/hrms/master/lheads/GetLookup',
+                type: 'GET',
+                success: function (data) {
+                    lheadsList = data;
+                    var ddl = $('#fld_LrLeave');
+                    ddl.empty();
+                    ddl.append('<option value="">-- Select Leave Heads --</option>');
+                    $.each(lheadsList, function (_, item) {
+                        ddl.append(
+                            `<option value="${item.id}">${item.name}</option>`
+                        );
+                    });
+                },
+                error: function (xhr)
+                {
+                    console.log(xhr);
+                    alert("Unable to load leave heads list.");
+                }
+            });
+        }
+        // ======== Look up loadLHeads ============= END
+
+
+        // ======== Look up loadLeaveCategory ============= Start
+        function loadLeaveCategory() {
+            $.ajax({
+                url: '/hrms/master/leavecategory/GetLookup',
+                type: 'GET',
+                success: function (data) {
+                    leaveCategoryList = data;
+                    var ddl = $('#fld_LrCategory');
+                    ddl.empty();
+                    ddl.append('<option value="">-- Select Leave Category --</option>');
+                    $.each(leaveCategoryList, function (_, item) {
+                        ddl.append(
+                            `<option value="${item.id}">${item.name}</option>`
+                        );
+                    });
+                },
+                error: function (xhr)
+                {
+                    console.log(xhr);
+                    alert("Unable to load leave category list.");
+                }
+            });
+        }
+        // ======== Look up loadLeaveCategory ============= END
+
+
+
+
+
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editLeaveRulesId').value = '';
+            document.getElementById('leaveRulesModalTitle').textContent = 'New Leave Rules';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#leaveRulesModal [data-pk-field]').forEach(function (el) {
+                 const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }               
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('leaveRulesModal'));
+            modal.show();
+        }
+
+          async function openEdit(id) {
+             clearValidation();
+             isEdit = true;
+             try {
+                 document.getElementById('leaveRulesModalTitle').textContent = 'Edit Leave Rules';
+                 const response = await fetch('/hrms/Master/leaveRules/GetById?compositeKey='+ encodeURIComponent(id),
+                     {
+                         method: 'GET',
+                         headers: {
+                             'Accept': 'application/json'
+                         }
+                     }
+                 );
+                 if (!response.ok) { const error = await response.json().catch(() => null);
+                      throw new Error(error?.error || 'Failed to get leaveRules details.'
+                     );}
+                 const leaveRules = await response.json();
+          
+              //  Store complete composite key
+                 document.getElementById('editLeaveRulesId').value = id;
+          
+              //   Fill form
+                 fillForm(leaveRules);
+              //  Hide Composite Primary Key fields
+                 document.querySelectorAll('#leaveRulesModal [data-pk-field]').forEach(function (el) {              
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                 });
+                   modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('leaveRulesModal')
+                 );
+               modal.show();
+          
+             }
+             catch (error) {
+              console.error('Error loading Leave Rules:',
+                     error);
+                 AlertBox(error.message  || 'Unable to load Leave  details.', 'error' );
+          
+             }
+          }
+
+
+        function saveLeaveRules() 
+        {
+           if (!validateLeaveRulesForm())
+               return;
+
+            var dto = 
+            {
+                // lrCategory: document.getElementById('fld_LrCategory').value,
+                lrCategory: $("#fld_LrCategory").val() || null,
+                //lrLeave: document.getElementById('fld_LrLeave').value,
+                lrLeave: $("#fld_LrLeave").val() || null,
+                lrMax: parseFloat(document.getElementById('fld_LrMax').value) || 0,
+                lrInterval: parseFloat(document.getElementById('fld_LrInterval').value) || 0,
+                lrWorking: document.getElementById('fld_LrWorking').checked,
+                lrCarry: document.getElementById('fld_LrCarry').checked,
+                lrExcess: document.getElementById('fld_LrExcess').checked,
+                lrEncash: document.getElementById('fld_LrEncash').checked,
+                //lrExpDate: document.getElementById('fld_LrExpDate').value,
+                
+                lrExpDate: $("#fld_LrExpDate").val() || null,
+                lrStartActive: $("#fld_LrStartActive").val() || null,
+
+                lrCrBefore: document.getElementById('fld_LrCrBefore').checked,
+                //lrStartActive: document.getElementById('fld_LrStartActive').value,
+                lrMaxCf: parseFloat(document.getElementById('fld_LrMaxCf').value) || 0
+            };
+
+            if (isEdit) 
+            {
+
+                var id = document.getElementById('editLeaveRulesId').value;
+
+                     $.ajax({
+                        url: '/hrms/master/leaverules/Update?compositeKey=' + encodeURIComponent(id),
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+                  } 
+            else 
+            {
+                      $.ajax({
+                            url: '/hrms/master/leaverules/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+        function clearForm() {
+              document.querySelectorAll('#leaveRulesModal input.form-control').forEach(function (i) { i.value = ''; });
+              document.querySelectorAll('#leaveRulesModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+              document.querySelectorAll('#leaveRulesModal select.form-select').forEach(function (i) { i.value = ''; });
+          }
+        function fillForm(row) {
+            document.getElementById('fld_LrCategory').value = row.lrCategory ?? '';
+            document.getElementById('fld_LrLeave').value = row.lrLeave ?? '';
+            document.getElementById('fld_LrMax').value = row.lrMax ?? '';
+            document.getElementById('fld_LrMaxCf').value = row.lrMaxCf ?? '';
+            document.getElementById('fld_LrInterval').value = row.lrInterval ?? '';
+            document.getElementById('fld_LrWorking').checked = !!row.lrWorking;
+            document.getElementById('fld_LrCarry').checked = !!row.lrCarry;
+            document.getElementById('fld_LrExcess').checked = !!row.lrExcess;
+            document.getElementById('fld_LrEncash').checked = !!row.lrEncash;
+            document.getElementById('fld_LrCrBefore').checked = !!row.lrCrBefore;
+            document.getElementById('fld_LrStartActive').value = row.lrStartActive ? row.lrStartActive.substring(0, 10) : '';
+            document.getElementById('fld_LrExpDate').value = row.lrExpDate  ? row.lrExpDate.substring(0, 10) : '';
+        }
+
+          function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Leaverules? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/leaverules/Delete?compositeKey=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Leaverules',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Leaverules deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Leaverules.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/leaverules/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/leaverules/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+
+
+
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+        
+            $('#err_lrCategory').text('');
+            $('#err_lrLeave').text('');
+            $('#err_lrMax').text('');
+            $('#err_lrMaxCf').text('');
+            $('#err_lrInterval').text('');
+        }
+       
+    </script>
+}

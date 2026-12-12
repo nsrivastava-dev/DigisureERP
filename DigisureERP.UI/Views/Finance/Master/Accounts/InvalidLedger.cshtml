@@ -1,0 +1,93 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Fix Invalid Ledger Accounts";
+}
+<div class="view-header">
+    <h4><i class="bi bi-exclamation-triangle-fill me-2 text-warning"></i>Fix Invalid Ledger Accounts</h4>
+    <button class="btn btn-warning" asp-permission="MANAGE_FINANCE_ACCOUNTS" asp-permission-op="Edit" onclick="fixAll()">
+        <i class="bi bi-wrench me-1"></i>Fix All
+    </button>
+</div>
+
+<div class="alert alert-info d-flex align-items-start gap-2 mb-3">
+    <i class="bi bi-info-circle-fill mt-1"></i>
+    <div>
+        Accounts listed below have an <strong>A_LEDGER</strong> value that does not match any
+        existing ledger in the system. These accounts are silently excluded from the GL Trial Balance.
+        Click <strong>Fix All</strong> to reset their ledger to <em>null</em> (direct GL account).
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="invalidLedgerGrid"></div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            columns: [
+                { field: 'aCode',   headerText: 'Account Code',   isPrimaryKey: true, width: 140 },
+                { field: 'aName',   headerText: 'Account Name',   width: 250 },
+                { field: 'aLedger', headerText: 'Invalid Ledger', width: 160,
+                  template: '<span class="badge bg-danger">${aLedger}</span>' }
+            ],
+            allowPaging: true,
+            allowSorting: true,
+            allowResizing: true,
+            showColumnChooser: true,
+            toolbar: ['Search', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+            toolbarClick: function (args) {
+                if (args.item.id === 'Refresh') loadList();
+            },
+            pageSettings: { pageSize: 20 }
+        });
+        grid.appendTo('#invalidLedgerGrid');
+
+        function loadList() {
+            $.get('/finance/master/accounts/GetInvalidLedger', function (res) {
+                grid.dataSource = res.result || [];
+                grid.refresh();
+            }).fail(function (xhr) {
+                showToast('error', 'Failed to load data: ' + (xhr.responseJSON?.error || xhr.statusText));
+            });
+        }
+
+        function fixAll() {
+            if (grid.dataSource.length === 0) {
+                showToast('info', 'No invalid accounts found. Nothing to fix.');
+                return;
+            }
+            if (!confirm('This will reset A_LEDGER to NULL for ' + grid.dataSource.length + ' account(s), making them direct GL accounts visible in the Trial Balance.\n\nProceed?')) return;
+
+            $.ajax({
+                url: '/finance/master/accounts/FixInvalidLedger',
+                type: 'POST',
+                headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
+                success: function (res) {
+                    if (res.success) {
+                        showToast('success', res.message || ('Fixed ' + res.affectedRows + ' account(s) successfully.'));
+                        loadList();
+                    } else {
+                        showToast('error', res.message || 'Fix operation failed.');
+                    }
+                },
+                error: function (xhr) {
+                    showToast('error', 'Request failed: ' + (xhr.responseJSON?.error || xhr.statusText));
+                }
+            });
+        }
+
+        loadList();
+    </script>
+    @Html.AntiForgeryToken()
+}

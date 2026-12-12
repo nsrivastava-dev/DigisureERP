@@ -1,0 +1,65 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for PrintSalaryHeads — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Code<span class="text-danger">*</span></label>
+            <input id="fld_PsCode" class="form-control" type="number" data-pk-field="true" />
+            <div id="err_printSalaryHeadsCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Name<span class="text-danger">*</span></label>
+            <input id="fld_PsName" class="form-control" type="text" />
+            <div id="err_printSalaryHeadsName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Short Name</label>
+            <input id="fld_PsShortName" class="form-control" type="text" />
+            <div id="err_printSalaryHeadsShortName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Add Heads</label>
+            <input id="fld_PsAddHeads" class="form-control" type="text" />
+        <div id="err_printSalaryHeadsAddHeads" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Substract Heads</label>
+            <input id="fld_PsSubtractHeads" class="form-control" type="text" />
+            <div id="err_printSalaryHeadsSubtractHeads" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Print Order</label>
+            <input id="fld_PsPrintOrder" class="form-control" type="number" />
+            <div id="err_printSalaryHeadsPrintOrder" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_PsPrintStdValue" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_PsPrintStdValue">Print Standard Value</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_PsPrintDaysValue" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_PsPrintDaysValue">Print Days Value</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Line Number</label>
+            <input id="fld_PsLineNumber" class="form-control" type="number" />
+            <div id="err_printSalaryHeadsLineNumber" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_PsPrintBlank" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_PsPrintBlank">Print Blank</label>
+            </div>
+        </div>
+</div>

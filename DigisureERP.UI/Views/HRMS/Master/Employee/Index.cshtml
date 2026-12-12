@@ -1,0 +1,1077 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Employee";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Employee</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_EMPLOYEE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Employee</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="employeeGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="employeeModalTitle">New Employee</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editEmployeeId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/Employee/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveEmployee()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // ======== Look up Class ============= Start
+        $(document).ready(function ()
+        {
+            loadLookup('/hrms/master/class/GetLookup', '#fld_EClass', 'Class');
+            loadLookup('/hrms/master/bank/GetLookup', '#fld_EBank', 'Bank');
+            loadLookup('/hrms/master/designation/GetLookup', '#fld_EDesig', 'Designation');
+            loadLookup('/hrms/master/grade/GetLookup', '#fld_EGrade', 'Grade');
+            loadLookup('/hrms/master/section/GetLookup', '#fld_ESection', 'Section');
+            loadLookup('/hrms/master/department/GetLookup', '#fld_EDepartment', 'Department');
+            loadLookup('/hrms/master/leavingreason/GetLookup', '#fld_ELeavingReason', 'Leaving Reason');
+            loadLookup('/hrms/master/category/GetLookup', '#fld_ECategory', 'Category');
+            loadLookup('/hrms/master/leavecategory/GetLookup', '#fld_ELeaveCategory', 'Leave Category');
+            loadLookup('/hrms/master/shift/GetLookup', '#fld_EShiftStart', 'Shift Start');
+            loadLookup('/hrms/master/shift/GetLookup', '#fld_EShiftStartOffSeason', 'Shift Start (Off Season)');
+           // loadLookup('/material/master/station/GelAll', '#fld_EStation', 'Station');
+        });
+        // ======== Look up Class ============= END
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_EMPLOYEE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_EMPLOYEE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        
+        // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+
+        var gridColumns = [];
+
+        var StationLookup = [];
+
+        $.get('/MasterialCostSetupSetup/Station/GetAll', function (r) {
+            var list = Array.isArray(r) ? r : (r.result || []);
+            var ddl = $('#fld_EStation').empty().append(new Option('-- Select Station --', ''));
+        
+            list.forEach(function (s) {
+                var o = {};
+                Object.keys(s).forEach(function (k) {
+                    o[k.toUpperCase().replace(/_/g, '')] = s[k];
+                });
+                StationLookup.push({ code: o.STATIONCODE, name: o.STATIONNAME });
+                ddl.append(new Option(o.STATIONNAME, o.STATIONCODE));
+            });
+        
+            grid.refresh();
+        });
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${eCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${eCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        $("#btnRemovePhoto").click(function () 
+        {
+            $("#fld_EPhoto").val("");
+            $("#photoPreview")
+                .attr("src", "")
+                .hide();
+            $("#photoPlaceholder").show();
+            $(this).hide();
+            photoBytes = null;
+        });
+
+        //$('#btnRemovePhoto').click(function ()
+        //{
+        //    $('#fld_EPhoto').val('');
+        //    $('#photoPreview').attr('src', '').hide();
+        //    $('#photoPlaceholder').show();
+        //    photoBytes = null;
+        //    $(this).hide();
+        //});
+
+        gridColumns.push
+        (
+                    { field: 'eCode', headerText: 'Employee Code', isPrimaryKey: true, width: 130 },
+                    { field: 'eFirstName', headerText: 'First Name', width: 150 },
+                    { field: 'eMiddleName', headerText: 'Middle Name', width: 150 },
+                    { field: 'eLastName', headerText: 'Last Name', width: 150 },
+                    { field: 'eFather', headerText: 'Father Name', width: 150 },
+                    { field: 'eMother', headerText: 'Mother Name', width: 150 },
+                    { field: 'eDob', headerText: 'Date Of Birth', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eDoj', headerText: 'Date Of Joining', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eConDate', headerText: 'E CON DATE', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eDor', headerText: 'Date Of Resignation', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'ePadd', headerText: 'Permanent Address', width: 150 },
+                    { field: 'eCadd', headerText: 'Current Address', width: 150 },
+                    { field: 'eSection', headerText: 'Section', width: 150 },
+                    { field: 'eGrade', headerText: 'Grade', width: 150 },
+                    { field: 'eBasic', headerText: 'Basic', width: 150, textAlign: 'Right' },
+                    { field: 'eNominee1', headerText: 'Nominee 1', width: 150 },
+                    { field: 'eNominee2', headerText: 'Nominee 2', width: 150 },
+                    { field: 'eRelationship1', headerText: 'Relationship 1', width: 150 },
+                    { field: 'eRelationship2', headerText: 'Relationship 2', width: 150 },
+                    { field: 'ePanNo', headerText: 'PAN Number', width: 150 },
+                    { field: 'eAccount', headerText: 'Account', width: 150 },
+                    { field: 'eCategory', headerText: 'Category', width: 150 },
+                    { field: 'eDesig', headerText: 'Designation', width: 150 },
+                    { field: 'ePayMode', headerText: 'Pay Mode', width: 150, textAlign: 'Right' },
+                    { field: 'eNominee1Dob', headerText: 'Nominee DOB 1', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eNominee2Dob', headerText: 'Nominee DOB 2', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eShare1', headerText: 'Share', width: 150, textAlign: 'Right' },
+                    { field: 'ePensionMember', headerText: 'Is Pension Member', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eFamilyPensionNo', headerText: 'Family Pension Number', width: 150, textAlign: 'Right' },
+                    { field: 'ePfEmpOp', headerText: 'PF Employee Openning', width: 150, textAlign: 'Right' },
+                    { field: 'ePfErOp', headerText: 'PF ER OP', width: 150, textAlign: 'Right' },
+                    { field: 'ePfOpDate', headerText: 'PF Opening Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'ePfClosDate', headerText: 'PF Close Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eSex', headerText: 'Sex', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'ePliNumber', headerText: 'PLI Number', width: 150 },
+                    { field: 'eWeeklyOff', headerText: 'Is Weekly Off', width: 150, textAlign: 'Right' },
+                    { field: 'eOverTime', headerText: 'Is Overtime', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eOverTimeRate', headerText: 'Overtime Rate', width: 150, textAlign: 'Right' },
+                    { field: 'eMarried', headerText: 'Is Married', width: 150, textAlign: 'Right' },
+                    { field: 'eDom', headerText: 'Date Of Marriage', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'ePlaceBirth', headerText: 'Birth Place', width: 150 },
+                    { field: 'eBloodGroup', headerText: 'Blodd Group', width: 150 },
+                    { field: 'eReligion', headerText: 'Religion', width: 150 },
+                    { field: 'eCaste', headerText: 'Caste', width: 150 },
+                    { field: 'eCardNumber', headerText: 'Card Number', width: 150, textAlign: 'Right' },
+                    { field: 'ePhoto', headerText: 'Photo', width: 150 },
+                    { field: 'eSeasonal', headerText: 'Is Seasonal', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eReliever', headerText: 'Reliever', width: 150, textAlign: 'Right' },
+                    { field: 'eSkillType', headerText: 'Skill Type', width: 150, textAlign: 'Right' },
+                    { field: 'eClass', headerText: 'Class Name', width: 150 },
+                    { field: 'eLock', headerText: 'Is Lock', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eExpDate', headerText: 'Date Of Expiry', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eRegisterNo', headerText: 'Register Number', width: 150 },
+                    { field: 'eGratuityPolicyNo', headerText: 'Gratuity Policy Number', width: 150 },
+                    { field: 'eSaAcCode', headerText: 'SA Account Code', width: 150 },
+                    { field: 'eLoanAcCode', headerText: 'Loan Account Code', width: 150 },
+                    { field: 'eDetailHeadCode', headerText: 'Detail Head Code', width: 150 },
+                    { field: 'eCcCode', headerText: 'CC CODE', width: 150, textAlign: 'Right' },
+                    { field: 'eTdsAcCode', headerText: 'TDS Account Code', width: 150 },
+                    { field: 'eServiceLeaveDate', headerText: 'Date Of Service Leave', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eTerminationDate', headerText: 'Date Of Termination', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eStation', headerText: 'Station Name', width: 150 },
+                    { field: 'eNonPf', headerText: 'Is NON PF', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eShiftStart', headerText: 'Shift Start', width: 150 },
+                    { field: 'eName', headerText: 'Employee Name', width: 150 },
+                    { field: 'ePfno', headerText: 'PF Number', width: 150 },
+                    { field: 'eBank', headerText: 'Bank Name', width: 150 },
+                    { field: 'eOfSeasonBasic', headerText: 'OF Season Basic', width: 150, textAlign: 'Right' },
+                    { field: 'eLeaveCategory', headerText: 'Leave Category', width: 150 },
+                    { field: 'rollStatus', headerText: 'Roll Status', width: 150, textAlign: 'Right' },
+                    { field: 'eGratuityLicId', headerText: 'Gratuity LIC ID', width: 150 },
+                    { field: 'eSuperLicId', headerText: 'Super LIC ID', width: 150 },
+                    { field: 'eDepartment', headerText: 'Department Name', width: 150 },
+                    { field: 'eSubSectionSeasonal', headerText: 'Sub Section Seasonal', width: 150 },
+                    { field: 'eSubSectionOfSeasonal', headerText: 'Sub Section Of Seasonal', width: 150 },
+                    { field: 'eQuarterNo', headerText: 'Quarter Number', width: 150 },
+                    { field: 'eClubMember', headerText: 'Is Club Member', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eRetainingAdvance', headerText: 'Retaining Advance', width: 150 },
+                    { field: 'eRetainingInterest', headerText: 'Retaining Interest', width: 150 },
+                    { field: 'eRetainingLoan', headerText: 'Retaining Loan', width: 150, textAlign: 'Right' },
+                    { field: 'eRetainingBipfLoan', headerText: 'Retaining BIPF Loan', width: 150, textAlign: 'Right' },
+                    { field: 'eReasonOfLeaving', headerText: 'Reason Of Leaving', width: 150 },
+                    { field: 'eAbsentDaysOp', headerText: 'Absent Days OP', width: 150, textAlign: 'Right' },
+                    { field: 'eGuardianName', headerText: 'Guardian Name', width: 150 },
+                    { field: 'eGuardianAdd', headerText: 'Guardian Address', width: 150 },
+                    { field: 'eGuardianRelation', headerText: 'Guardian Relation', width: 150 },
+                    { field: 'eExGratiaAmount', headerText: 'Ex Gratia Amount', width: 150, textAlign: 'Right' },
+                    { field: 'eDoaQuarterI', headerText: 'DOA Quarter I', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eDoaQuarterII', headerText: 'DOA Quarter II', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eQuarterSize', headerText: 'Quarter Size', width: 150, textAlign: 'Right' },
+                    { field: 'eQuarterPlace', headerText: 'Quarter Place', width: 150 },
+                    { field: 'eRefFormNoGgca', headerText: 'Ref Form No GGCA', width: 150 },
+                    { field: 'eShiftStartOffSeason', headerText: 'Shift Start Off Season', width: 150 },
+                    { field: 'eWeeklyOffOffSeason', headerText: 'Weekly Off Season', width: 150, textAlign: 'Right' },
+                    { field: 'eLeaveCFNotApplicable', headerText: 'Leave CF Not Applicable', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eDistSugarQty', headerText: 'Dist. Sugar Qty.', width: 150, textAlign: 'Right' },
+                    { field: 'eDueLeavePaidUpto', headerText: 'Due Leave Paid Upto', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eBonusNotPayable', headerText: 'Bonus Not Payable', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eImpAcCode', headerText: 'IMP Account Code', width: 150 },
+                    { field: 'eMobileNo', headerText: 'Mobile Number', width: 150 },
+                    { field: 'eIfscCode', headerText: 'IFSC Code', width: 150 },
+                    { field: 'eFhRelation', headerText: 'FH Relation', width: 150 },
+                    { field: 'ePenClosDate', headerText: 'PEN Close Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'eLeavingReason', headerText: 'Leaving Reason', width: 150 },
+                    { field: 'eCardType', headerText: 'Card Type', width: 150, textAlign: 'Right' },
+                    { field: 'eFlexibleTimingAllowed', headerText: 'Is Flexible Timing Allowed', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eEmailAddress', headerText: 'Email Address', width: 150 },
+                    { field: 'ePhysical', headerText: 'Is Physical', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eSuspention', headerText: 'Is Suspention', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'eUanNumber', headerText: 'UAN Number', width: 150 },
+                    { field: 'eAadharNo', headerText: 'Aadhar Number', width: 150 },
+                    { field: 'eFixedPf', headerText: 'Fixed PF', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+        );
+
+                var grid = new ej.grids.Grid({
+                dataSource: [],
+                    columns: gridColumns,
+                    allowPaging: true,
+                    showColumnChooser: true,
+                 //enablePersistence: true,
+                    allowSorting: true,
+                    allowFiltering: true,
+                    filterSettings: {
+                        type: 'Excel'
+                    },
+                                //======== Excep & PDF Download ==============
+                                toolbar: [
+                                    'Search',
+                                    'ColumnChooser',
+                                    {
+                                        text: 'Excel',
+                                        prefixIcon: 'e-excelexport',
+                                        id: 'Excel'
+                                    },
+                                    {
+                                        text: 'PDF',
+                                        prefixIcon: 'e-pdfexport',
+                                        id: 'PDF'
+                                    },
+                                    {
+                                        text: 'Refresh',
+                                        prefixIcon: 'e-refresh',
+                                        id: 'Refresh'
+                                    }
+                                ],
+
+                                toolbarClick: function (args) {
+
+                                    switch (args.item.id) {
+
+                                        case 'Excel':
+                                            ReportInExcel();
+                                            break;
+
+                                        case 'PDF':
+                                            ReportInPdf();
+                                            break;
+
+                                        case 'Refresh':
+                                            loadList();
+                                            break;
+                                    }
+                                },
+                                //======== Excep & PDF Download ==============
+
+            });
+            grid.appendTo('#employeeGrid');
+            grid.dataBound = function () {
+                this.columns.forEach(col => {
+                    const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                    if (input) {
+                        input.placeholder = col.headerText;
+                    }
+                });
+            };
+            setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/employee/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+        // // ======== Common Lookup Loader ============= Start
+        // function loadLookup(url, ddlSelector, tableName, callback = null) {
+        //     $.ajax({
+        //         url: url,
+        //         type: 'GET',
+        //         success: function (data) {
+
+        //             var ddl = $(ddlSelector);
+        //             ddl.empty();
+        //             ddl.append(`<option value="">-- Select ${tableName} --</option>`);
+
+        //             $.each(data, function (_, item) {
+        //                 ddl.append(
+        //                     `<option value="${item.id}">${item.name}</option>`
+        //                 );
+        //             });
+
+        //             // Optional callback if data needs to be stored
+        //             if (typeof callback === "function") {
+        //                 callback(data);
+        //             }
+        //         },
+        //         error: function (xhr) {
+        //             console.log(xhr);
+        //             alert(`Unable to load ${tableName} list.`);
+        //         }
+        //     });
+        // }
+        // // ======== Common Lookup Loader ============= END
+
+
+
+          // =========== Auto Fill  Full Name ==================================
+
+            function updateFullName() {
+            const firstName = document.getElementById('fld_EFirstName').value.trim();
+            const middleName = document.getElementById('fld_EMiddleName').value.trim();
+            const lastName = document.getElementById('fld_ELastName').value.trim();
+        
+            const fullName = document.getElementById('fld_EName');
+        
+            
+            fullName.value = [firstName, middleName, lastName]
+                .filter(name => name !== '')
+                .join(' ');
+        }
+
+        function initializeFullNameEvents() {
+            const firstName = document.getElementById('fld_EFirstName');
+            const middleName = document.getElementById('fld_EMiddleName');
+            const lastName = document.getElementById('fld_ELastName');
+
+            if (firstName) {
+                firstName.addEventListener('input', updateFullName);
+            }
+
+            if (middleName) {
+                middleName.addEventListener('input', updateFullName);
+            }
+
+            if (lastName) {
+                lastName.addEventListener('input', updateFullName);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', initializeFullNameEvents);
+
+
+        // =========== Auto Fill  Full Name ==================================
+
+      
+
+
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editEmployeeId').value = '';
+            document.getElementById('employeeModalTitle').textContent = 'New Employee';
+            clearForm();
+
+            clearValidation();
+
+            document.querySelectorAll('#employeeModal [data-pk-field]').forEach(function (el) {
+
+                const container =
+                    el.closest('.erp-col') ||
+                    el.closest('.erp-col-3') ||
+                    el.closest('.col-md-6') ||
+                    el.closest('.col-lg-6') ||
+                    el.closest('.col-lg-4') ||
+                    el.closest('.col-xl-4') ||
+                    el.closest('.col');
+
+                if (container) {
+                    container.style.display = '';
+                }
+
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeModal'));
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+            console.log(id);
+            var row = grid.dataSource.find(function (r) { return r.eCode === id; });
+            if (!row) return;
+            document.getElementById('editEmployeeId').value = id;
+            document.getElementById('employeeModalTitle').textContent = 'Edit Employee';
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            // document.querySelectorAll('#employeeModal [data-pk-field]').forEach(function (el) {
+            //     el.closest('.col-md-6').style.display = 'none';
+            // });
+            document.querySelectorAll('#employeeModal [data-pk-field]').forEach(function(el) {
+                const container =
+                    el.closest('.erp-col') ||
+                    el.closest('.erp-col-3') ||
+                    el.closest('.col-md-6') ||
+                    el.closest('.col-lg-6') ||
+                    el.closest('.col-lg-4') ||
+                    el.closest('.col-xl-4') ||
+                    el.closest('.col');
+
+                if (container) {
+                    container.style.display = '';
+                }
+
+                el.readOnly = true;
+                el.disabled = true;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeModal'));
+            modal.show();
+        }
+
+
+        function saveEmployee() 
+        {
+            let valid = true;
+
+            var dto = 
+            {
+                eCode: document.getElementById('fld_ECode').value.trim(),
+                eFirstName: document.getElementById('fld_EFirstName').value.trim() || null,
+                eMiddleName: document.getElementById('fld_EMiddleName').value.trim() || null,
+                eLastName: document.getElementById('fld_ELastName').value.trim() || null,
+                eFather: document.getElementById('fld_EFather').value.trim() || null,
+                eMother: document.getElementById('fld_EMother').value.trim() || null,
+                eDob: document.getElementById('fld_EDob').value || null,
+                eDoj: document.getElementById('fld_EDoj').value || null,
+                eConDate: document.getElementById('fld_EConDate').value || null,
+                eDor: document.getElementById('fld_EDor').value || null,
+                ePadd: document.getElementById('fld_EPadd').value.trim() || null,
+                eCadd: document.getElementById('fld_ECadd').value.trim() || null,
+                eSection: document.getElementById('fld_ESection').value.trim() || null,
+                eGrade: document.getElementById('fld_EGrade').value.trim() || null,
+                eBasic: parseFloat(document.getElementById('fld_EBasic').value) || 0,
+                eNominee1: document.getElementById('fld_ENominee1').value.trim() || null,
+                eNominee2: document.getElementById('fld_ENominee2').value.trim() || null,
+                eRelationship1: document.getElementById('fld_ERelationship1').value.trim() || null,
+                eRelationship2: document.getElementById('fld_ERelationship2').value.trim() || null,
+                ePanNo: document.getElementById('fld_EPanNo').value.trim() || null,
+                eAccount: document.getElementById('fld_EAccount').value.trim() || null,
+                eCategory: document.getElementById('fld_ECategory').value.trim() || null,
+                eDesig: document.getElementById('fld_EDesig').value.trim() || null,
+                ePayMode: parseFloat(document.getElementById('fld_EPayMode').value) || 0,
+
+                eNominee1Dob: document.getElementById('fld_ENominee1Dob').value || null,
+                eNominee2Dob: document.getElementById('fld_ENominee2Dob').value || null,
+
+                eShare1: parseFloat(document.getElementById('fld_EShare1').value) || 0,
+                // eShare2: parseFloat(document.getElementById('fld_EShare2').value) || 0,
+
+                ePensionMember: document.getElementById('fld_EPensionMember').checked,
+                eFamilyPensionNo: parseFloat(document.getElementById('fld_EFamilyPensionNo').value) || 0,
+                ePfEmpOp: parseFloat(document.getElementById('fld_EPfEmpOp').value) || 0,
+                ePfErOp: parseFloat(document.getElementById('fld_EPfErOp').value) || 0,
+
+                ePfOpDate: document.getElementById('fld_EPfOpDate').value || null,
+                ePfClosDate: document.getElementById('fld_EPfClosDate').value || null,
+
+                // eSex: document.getElementById('fld_ESex').value.trim() || null,
+                eSex: document.getElementById('fld_ESex').value === ""? null: document.getElementById('fld_ESex').value === "true",
+                ePliNumber: document.getElementById('fld_EPliNumber').value.trim() || null,
+                eWeeklyOff: parseFloat(document.getElementById('fld_EWeeklyOff').value) || 0,
+                eOverTime: document.getElementById('fld_EOverTime').checked,
+                eOverTimeRate: parseFloat(document.getElementById('fld_EOverTimeRate').value) || 0,
+                eMarried: parseFloat(document.getElementById('fld_EMarried').value) || 0,
+
+                eDom: document.getElementById('fld_EDom').value || null,
+
+                ePlaceBirth: document.getElementById('fld_EPlaceBirth').value.trim() || null,
+                eBloodGroup: document.getElementById('fld_EBloodGroup').value.trim() || null,
+                eReligion: document.getElementById('fld_EReligion').value.trim() || null,
+                eCaste: document.getElementById('fld_ECaste').value.trim() || null,
+                eCardNumber: parseFloat(document.getElementById('fld_ECardNumber').value) || 0,
+                //ePhoto: document.getElementById('fld_EPhoto').value.trim() || null,
+                ePhoto: photoBytes,
+
+                eSeasonal: document.getElementById('fld_ESeasonal').checked,
+                eReliever: parseFloat(document.getElementById('fld_EReliever').value) || 0,
+                eSkillType: parseFloat(document.getElementById('fld_ESkillType').value) || 0,
+                eClass: document.getElementById('fld_EClass').value.trim() || null,
+                eLock: document.getElementById('fld_ELock').checked,
+
+                eExpDate: document.getElementById('fld_EExpDate').value || null,
+
+                eRegisterNo: document.getElementById('fld_ERegisterNo').value.trim() || null,
+                eGratuityPolicyNo: document.getElementById('fld_EGratuityPolicyNo').value.trim() || null,
+                eSaAcCode: document.getElementById('fld_ESaAcCode').value.trim() || null,
+                eLoanAcCode: document.getElementById('fld_ELoanAcCode').value.trim() || null,
+                eDetailHeadCode: document.getElementById('fld_EDetailHeadCode').value.trim() || null,
+                eCcCode: parseFloat(document.getElementById('fld_ECcCode').value) || 0,
+                eTdsAcCode: document.getElementById('fld_ETdsAcCode').value.trim() || null,
+
+                eServiceLeaveDate: document.getElementById('fld_EServiceLeaveDate').value || null,
+                eTerminationDate: document.getElementById('fld_ETerminationDate').value || null,
+
+                eStation: document.getElementById('fld_EStation').value.trim() || null,
+                eNonPf: document.getElementById('fld_ENonPf').checked,
+                eShiftStart: document.getElementById('fld_EShiftStart').value.trim() || null,
+                eName: document.getElementById('fld_EName').value.trim() || null,
+                ePfno: document.getElementById('fld_EPfno').value.trim() || null,
+                eBank: document.getElementById('fld_EBank').value.trim() || null,
+                eOfSeasonBasic: parseFloat(document.getElementById('fld_EOfSeasonBasic').value) || 0,
+                eLeaveCategory: document.getElementById('fld_ELeaveCategory').value.trim() || null,
+                rollStatus: parseFloat(document.getElementById('fld_RollStatus').value) || 0,
+                eGratuityLicId: document.getElementById('fld_EGratuityLicId').value.trim() || null,
+                eSuperLicId: document.getElementById('fld_ESuperLicId').value.trim() || null,
+                eDepartment: document.getElementById('fld_EDepartment').value.trim() || null,
+                eSubSectionSeasonal: document.getElementById('fld_eSubSectionSeasonal').value.trim() || null,
+                eSubSectionOfSeasonal: document.getElementById('fld_eSubSectionOfSeasonal').value.trim() || null,
+                eQuarterNo: document.getElementById('fld_EQuarterNo').value.trim() || null,
+                eClubMember: document.getElementById('fld_EClubMember').checked,
+                eRetainingAdvance: document.getElementById('fld_ERetainingAdvance').value.trim() || null,
+                eRetainingInterest: document.getElementById('fld_ERetainingInterest').value.trim() || null,
+                eRetainingLoan: parseFloat(document.getElementById('fld_ERetainingLoan').value) || 0,
+                eRetainingBipfLoan: parseFloat(document.getElementById('fld_ERetainingBipfLoan').value) || 0,
+                eReasonOfLeaving: document.getElementById('fld_EReasonOfLeaving').value.trim() || null,
+                eAbsentDaysOp: parseFloat(document.getElementById('fld_EAbsentDaysOp').value) || 0,
+                eGuardianName: document.getElementById('fld_EGuardianName').value.trim() || null,
+                eGuardianAdd: document.getElementById('fld_EGuardianAdd').value.trim() || null,
+                eGuardianRelation: document.getElementById('fld_EGuardianRelation').value.trim() || null,
+                eExGratiaAmount: parseFloat(document.getElementById('fld_EExGratiaAmount').value) || 0,
+
+                eDoaQuarterI: document.getElementById('fld_EDoaQuarterI').value || null,
+                eDoaQuarterII: document.getElementById('fld_EDoaQuarterII').value || null,
+
+                eQuarterSize: parseFloat(document.getElementById('fld_EQuarterSize').value) || 0,
+                eQuarterPlace: document.getElementById('fld_EQuarterPlace').value.trim() || null,
+                eRefFormNoGgca: document.getElementById('fld_ERefFormNoGgca').value.trim() || null,
+                eShiftStartOffSeason: document.getElementById('fld_EShiftStartOffSeason').value.trim() || null,
+                eWeeklyOffOffSeason: parseFloat(document.getElementById('fld_EWeeklyOffOffSeason').value) || 0,
+                eLeaveCFNotApplicable: document.getElementById('fld_ELeaveCFNotApplicable').checked,
+                eDistSugarQty: parseFloat(document.getElementById('fld_EDistSugarQty').value) || 0,
+
+                eDueLeavePaidUpto: document.getElementById('fld_EDueLeavePaidUpto').value || null,
+
+                eBonusNotPayable: document.getElementById('fld_EBonusNotPayable').checked,
+                // eImpAcCode: document.getElementById('fld_EImpAcCode').value.trim() || null,
+                eMobileNo: document.getElementById('fld_EMobileNo').value.trim() || null,
+                eIfscCode: document.getElementById('fld_EIfscCode').value.trim() || null,
+                eFhRelation: document.getElementById('fld_EFhRelation').value.trim() || null,
+
+                ePenClosDate: document.getElementById('fld_EPenClosDate').value || null,
+
+                eLeavingReason: document.getElementById('fld_ELeavingReason').value.trim() || null,
+                eCardType: parseFloat(document.getElementById('fld_ECardType').value) || 0,
+                eFlexibleTimingAllowed: document.getElementById('fld_EFlexibleTimingAllowed').checked,
+                eEmailAddress: document.getElementById('fld_EEmailAddress').value.trim() || null,
+                ePhysical: document.getElementById('fld_EPhysical').checked,
+                eSuspention: document.getElementById('fld_ESuspention').checked,
+                eUanNumber: document.getElementById('fld_EUanNumber').value.trim() || null,
+                eAadharNo: document.getElementById('fld_EAadharNo').value.trim() || null,
+                eFixedPf: document.getElementById('fld_EFixedPf').checked
+            };
+            if (isEdit)
+            {
+                //========= Start Validation ==========
+                clearValidation();
+                                
+                if (!$('#fld_EFirstName').val().trim())
+                {
+                    setError('fld_EFirstName', 'err_employeeFirstName', 'First Name is required.');
+                    valid = false;
+                }
+                else if (!$('#fld_ELastName').val().trim())
+                {
+                    setError('fld_ELastName', 'err_employeeLastName', 'Last Name is required.');
+                    valid = false;
+                }
+                else if (!$('#fld_EFather').val().trim())
+                {
+                    setError('fld_EFather', 'err_employeeFatherName', 'Father Name is required.');
+                    valid = false;
+                }
+                if (!valid)
+                    return;
+                //========= End of Validation ==========
+                
+                var id = document.getElementById('editEmployeeId').value;
+                 $.ajax({
+                        url: '/hrms/master/employee/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+                  }
+            else 
+            {
+                //========= Start Validation ==========
+                clearValidation();
+                if (!$('#fld_ECode').val().trim())
+                {
+                    setError('fld_ECode', 'err_employeeCode', 'Employee Code is required.');
+                    valid = false;
+                }
+                else if (!$('#fld_EFirstName').val().trim())
+                {
+                    setError('fld_EFirstName', 'err_employeeFirstName', 'First Name is required.');
+                    valid = false;
+                }
+                else if (!$('#fld_ELastName').val().trim())
+                {
+                    setError('fld_ELastName', 'err_employeeLastName', 'Last Name is required.');
+                    valid = false;
+                }
+                else if (!$('#fld_EFather').val().trim())
+                {
+                    setError('fld_EFather', 'err_employeeFatherName', 'Father Name is required.');
+                    valid = false;
+                }
+                if (!valid)
+                    return;
+                //========= End of Validation ==========
+                     $.ajax({
+                            url: '/hrms/master/employee/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+                   }
+            }
+
+        function clearForm() {
+            document.querySelectorAll('#employeeModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#employeeModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            document.querySelectorAll('#employeeModal select.form-select').forEach(function (i) { i.value = ''; });
+        }
+
+        // function setDateValue(id, value)
+        // {
+        //     const el = document.getElementById(id);
+
+        //     if (!el) {
+        //         console.error('Missing control:', id);
+        //         return;
+        //     }
+
+        //     el.value = value ? value.substring(0, 10) : null;
+        //     el.value = value ?? '';
+        // }
+
+
+        // function setValue(id, value)
+        // {
+        //     // console.log(id);
+        //     //console.log(value);
+        //     const el = document.getElementById(id);
+
+        //     if (!el) {
+        //         console.error('Missing control:', id);
+        //         return;
+        //     }
+        //     el.value = value ?? '';
+        // }
+        // function setChecked(id, value)
+        // {
+        //     const el = document.getElementById(id);
+
+        //     if (!el) {
+        //         console.warn(`Checkbox not found: ${id}`);
+        //         return;
+        //     }
+
+        //     el.checked = !!value;
+        // }
+
+
+        function fillForm(row) 
+        {
+            setValue('fld_ECode', row.eCode);            
+            setValue('fld_EFirstName', row.eFirstName);  
+            setValue('fld_EMiddleName', row.eMiddleName);  
+            setValue('fld_ELastName', row.eLastName); updateFullName();
+            setValue('fld_EFather', row.eFather);
+            setValue('fld_EMother', row.eMother);
+
+            setDateValue('fld_EDob', row.eDob);
+            setDateValue('fld_EDoj', row.eDoj);
+            setDateValue('fld_EConDate', row.eConDate);
+            setDateValue('fld_EDor', row.eDor);
+
+            setValue('fld_EPadd', row.ePadd);
+            setValue('fld_ECadd', row.eCadd);
+            setValue('fld_ESection', row.eSection);
+            setValue('fld_EGrade', row.eGrade);
+            setValue('fld_EBasic', row.eBasic);
+            setValue('fld_ENominee1', row.eNominee1);
+            setValue('fld_ENominee2', row.eNominee2);
+            setValue('fld_ERelationship1', row.eRelationship1);
+            setValue('fld_ERelationship2', row.eRelationship2);
+            setValue('fld_EPanNo', row.ePanNo);
+            setValue('fld_EAccount', row.eAccount);
+            setValue('fld_ECategory', row.eCategory);
+            setValue('fld_EDesig', row.eDesig);
+            setValue('fld_EPayMode', row.ePayMode);
+
+            setDateValue('fld_ENominee1Dob', row.eNominee1Dob);
+            setDateValue('fld_ENominee2Dob', row.eNominee2Dob);
+
+            setValue('fld_EShare1', row.eShare1);
+            setValue('fld_EShare2', row.eShare2);
+            setChecked('fld_EPensionMember', row.ePensionMember);
+            setValue('fld_EFamilyPensionNo', row.eFamilyPensionNo);
+            setValue('fld_EPfEmpOp', row.ePfEmpOp);
+            setValue('fld_EPfErOp', row.ePfErOp);
+
+            setDateValue('fld_EPfOpDate', row.ePfOpDate);
+            setDateValue('fld_EPfClosDate', row.ePfClosDate);
+
+            setValue('fld_ESex', row.eSex);
+
+            setValue('fld_EPliNumber', row.ePliNumber);
+            setValue('fld_EWeeklyOff', row.eWeeklyOff);
+
+            setChecked('fld_EOverTime', row.eOverTime);
+
+
+            setValue('fld_EOverTimeRate', row.eOverTimeRate);
+            setValue('fld_EMarried', row.eMarried);
+
+            setDateValue('fld_EDom', row.eDom);
+
+            setValue('fld_EPlaceBirth', row.ePlaceBirth);
+            setValue('fld_EBloodGroup', row.eBloodGroup);
+            setValue('fld_EReligion', row.eReligion);
+            setValue('fld_ECaste', row.eCaste);
+            setValue('fld_ECardNumber', row.eCardNumber);
+
+            //setValue('fld_EPhoto', row.ePhoto);
+            if (row.ePhoto)
+            {
+                $("#photoPreview")
+                .attr("src", "data:image/jpeg;base64," + row.ePhoto)
+                .show();
+                $("#photoPlaceholder").hide();
+                $("#btnRemovePhoto").show();   // <-- Add this
+            }
+            else 
+            {
+                $("#photoPreview").hide();
+                $("#photoPlaceholder").show();
+                $("#btnRemovePhoto").hide();
+            }
+
+            setChecked('fld_ESeasonal', row.eSeasonal);
+
+            setValue('fld_EReliever', row.eReliever);
+            setValue('fld_ESkillType', row.eSkillType);
+            setValue('fld_EClass', row.eClass);
+            setChecked('fld_ELock', row.eLock);
+
+            setDateValue('fld_EExpDate', row.eExpDate);
+
+            setValue('fld_ERegisterNo', row.eRegisterNo);
+            setValue('fld_EGratuityPolicyNo', row.eGratuityPolicyNo);
+            setValue('fld_ESaAcCode', row.eSaAcCode);
+            setValue('fld_ELoanAcCode', row.eLoanAcCode);
+            setValue('fld_EDetailHeadCode', row.eDetailHeadCode);
+            setValue('fld_ECcCode', row.eCcCode);
+            setValue('fld_ETdsAcCode', row.eTdsAcCode);
+
+            setDateValue('fld_EServiceLeaveDate', row.eServiceLeaveDate);
+            setDateValue('fld_ETerminationDate', row.eTerminationDate);
+
+            setValue('fld_EStation', row.eStation);
+
+            setChecked('fld_ENonPf', row.eNonPf);
+
+            setValue('fld_EShiftStart', row.eShiftStart);
+
+            //setValue('fld_EName', row.eName);
+
+            // =====  For full name
+
+            document.getElementById('fld_EFirstName')
+                .addEventListener('input', updateFullName);
+
+            document.getElementById('fld_EMiddleName')
+                .addEventListener('input', updateFullName);
+
+            document.getElementById('fld_ELastName')
+                .addEventListener('input', updateFullName);
+
+          // =====  For full name
+
+            setValue('fld_EPfno', row.ePfno);
+            setValue('fld_EBank', row.eBank);
+            setValue('fld_EOfSeasonBasic', row.eOfSeasonBasic);
+            setValue('fld_ELeaveCategory', row.eLeaveCategory);
+            setValue('fld_RollStatus', row.rollStatus);
+            setValue('fld_EGratuityLicId', row.eGratuityLicId);
+            setValue('fld_ESuperLicId', row.eSuperLicId);
+            setValue('fld_EDepartment', row.eDepartment);
+            setValue('fld_eSubSectionSeasonal', row.eSubSectionSeasonal);
+            setValue('fld_eSubSectionOfSeasonal', row.eSubSectionOfSeasonal);
+            setValue('fld_EQuarterNo', row.eQuarterNo);
+
+            setChecked('fld_EClubMember', row.eClubMember);
+
+            setValue('fld_ERetainingAdvance', row.eRetainingAdvance);
+            setValue('fld_ERetainingInterest', row.eRetainingInterest);
+            setValue('fld_ERetainingLoan', row.eRetainingLoan);
+            setValue('fld_ERetainingBipfLoan', row.eRetainingBipfLoan);
+            setValue('fld_EReasonOfLeaving', row.eReasonOfLeaving);
+            setValue('fld_EAbsentDaysOp', row.eAbsentDaysOp);
+            setValue('fld_EGuardianName', row.eGuardianName);
+            setValue('fld_EGuardianAdd', row.eGuardianAdd);
+            setValue('fld_EGuardianRelation', row.eGuardianRelation);
+            setValue('fld_EExGratiaAmount', row.eExGratiaAmount);
+
+            setDateValue('fld_EDoaQuarterI', row.eDoaQuarterI);
+            setDateValue('fld_EDoaQuarterII', row.eDoaQuarterII);
+
+            setValue('fld_EQuarterSize', row.eQuarterSize);
+            setValue('fld_EQuarterPlace', row.eQuarterPlace);
+            setValue('fld_ERefFormNoGgca', row.eRefFormNoGgca);
+            setValue('fld_EShiftStartOffSeason', row.eShiftStartOffSeason);
+            setValue('fld_EWeeklyOffOffSeason', row.eWeeklyOffOffSeason);
+
+            setChecked('fld_ELeaveCFNotApplicable', row.eLeaveCFNotApplicable);
+
+            setValue('fld_EDistSugarQty', row.eDistSugarQty);
+
+            setDateValue('fld_EDueLeavePaidUpto', row.eDueLeavePaidUpto);
+
+            setChecked('fld_EBonusNotPayable', row.eBonusNotPayable);
+
+            // setValue('fld_EImpAcCode', row.eImpAcCode);
+            setValue('fld_EMobileNo', row.eMobileNo);
+            setValue('fld_EIfscCode', row.eIfscCode);
+            setValue('fld_EFhRelation', row.eFhRelation);
+
+            setDateValue('fld_EPenClosDate', row.ePenClosDate);
+
+            setValue('fld_ELeavingReason', row.eLeavingReason);
+            setValue('fld_ECardType', row.eCardType);
+
+            setChecked('fld_EFlexibleTimingAllowed', row.eFlexibleTimingAllowed);
+
+            setValue('fld_EEmailAddress', row.eEmailAddress);
+
+            setChecked('fld_EPhysical', row.ePhysical);
+
+            setChecked('fld_ESuspention', row.eSuspention);
+
+            setValue('fld_EUanNumber', row.eUanNumber);
+            setValue('fld_EAadharNo', row.eAadharNo);
+
+            setChecked('fld_EFixedPf', row.eFixedPf);
+
+        }
+                
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Employee? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/employee/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Employee',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Employee deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Employee.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/employee/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/employee/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_employeeCode').text('');
+            $('#err_employeeFirstName').text('');
+            $('#err_employeeLastName').text('');
+            $('#err_employeeFatherName').text('');
+        }
+    </script>
+}
+

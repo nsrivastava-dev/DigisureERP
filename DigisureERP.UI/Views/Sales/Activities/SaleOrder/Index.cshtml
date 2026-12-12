@@ -1,0 +1,585 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Sale Order";
+}
+@Html.AntiForgeryToken()
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Sale Order (Non-Sugar)</h4>
+    <button class="btn btn-primary" asp-permission="MANAGE_SALES_SALE_ORDER" asp-permission-op="Add" onclick="openCreate()">
+        <i class="bi bi-plus-lg me-1"></i>New Sale Order
+    </button>
+</div>
+
+<div class="card"><div class="card-body p-0"><div id="saleOrderGrid"></div></div></div>
+
+<div class="modal fade" id="saleOrderModal" tabindex="-1" aria-hidden="true"
+     data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="saleOrderModalTitle">New Sale Order</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editSaleOrderId" />
+                <input type="hidden" id="editDataPeriod" />
+                @await Html.PartialAsync("~/Views/sales/activities/saleorder/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btnSaveSaleOrder" class="btn btn-primary" onclick="saveSaleOrder()">Save</button>
+                <button type="button" id="btnCancelSaleOrder" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+        <script>
+            // ============================ STATE ============================
+            var isEdit = false, rowSeq = 0;
+            var gridColumns = [];
+            var partyData = [], allProductData = [], productData = [], productGradeData = [], seasonData = [];
+            var partyCombo = null;
+            var currentFinancialYearId = '@ViewBag.FinancialYearID';
+            var currentFinancialYearName = '';
+
+            var canEditPerm   = @(Perms.Has("MANAGE_SALES_SALE_ORDER", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+            var canDeletePerm = @(Perms.Has("MANAGE_SALES_SALE_ORDER", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+            ej.grids.Grid.Inject(ej.grids.Page, ej.grids.Sort, ej.grids.Filter, ej.grids.Toolbar,
+                ej.grids.ColumnChooser, ej.grids.ExcelExport, ej.grids.PdfExport);
+
+            // ============================ HELPERS ============================
+            function $id(id) { return document.getElementById(id); }
+            function getModal() { return bootstrap.Modal.getOrCreateInstance($id('saleOrderModal')); }
+            function toDate(v) { if (!v) return null; var d = new Date(v); return isNaN(d.getTime()) ? null : d; }
+            function isBlank(v) { return v === null || v === undefined || v === ''; }
+            function nullIfEmpty(v) { return isBlank(v) ? null : v; }
+            function isApproved(x) { return !isBlank(x.approvedBy); }
+            function afHeaders() {
+                var t = document.querySelector('input[name="__RequestVerificationToken"]');
+                return t ? { 'RequestVerificationToken': t.value } : {};
+            }
+            function formatDateForInput(value) {
+                if (!value) return '';
+                var s = value.toString();
+                if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+                var d = new Date(value);
+                if (isNaN(d.getTime())) return '';
+                return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            }
+            function loadJson(url) {
+                return new Promise(function (resolve) {
+                    $.ajax({
+                        url: url + '?_=' + new Date().getTime(), type: 'GET', cache: false,
+                        success: function (r) { resolve(r.result || []); },
+                        error: function (x) { console.error('Lookup load failed: ' + url, x); resolve([]); }
+                    });
+                });
+            }
+            function getComboValue(c) { return (!c || c.value === undefined) ? null : c.value; }
+            function setError(fieldId, errId, msg) {
+                var f = $id(fieldId); if (f) f.classList.add('is-invalid');
+                var e = $id(errId); if (e) e.textContent = msg;
+            }
+            function clearForm() {
+                ['fld_SaleOrderNumber', 'fld_OrderDate', 'fld_ValidFromDate', 'fld_ValidTillDate', 'fld_PartyOrderNumber',
+                    'fld_Remarks', 'fld_TotalQuantity', 'fld_ApprovedBy', 'fld_ApprovedDate'].forEach(function (id) { $id(id).value = ''; });
+                if (partyCombo) partyCombo.value = null;
+            }
+            function makeCombo(selector, list, textFn, valueField, placeholder) {
+                var combo = new ej.dropdowns.DropDownList({
+                    dataSource: list.map(function (i) { return { text: textFn(i), value: i[valueField] }; }),
+                    fields: { text: 'text', value: 'value' },
+                    placeholder: placeholder, allowFiltering: true, filterType: 'Contains',
+                    showClearButton: true, popupHeight: '250px'
+                });
+                combo.appendTo(selector);
+                return combo;
+            }
+
+            // ============================ LOOKUPS ============================
+            var partyLoaded = loadJson('/sales/activities/sale-order/GetParties').then(function (list) {
+                partyData = list || [];
+                partyCombo = makeCombo('#fld_PartyCode', partyData,
+                    function (i) { return i.code + ' - ' + i.name; }, 'code', 'Select Party');
+                if (grid) grid.refresh();
+            });
+
+            var lookupsReady = Promise.all([
+                loadJson('/sales/master/product/GetAll').then(function (l) {
+                    allProductData = l || [];
+                    productData = allProductData.filter(function (p) { return String(p.pdName || '').trim().toLowerCase() !== 'sugar'; });
+                }),
+                loadJson('/sales/master/productgrade/GetAll').then(function (l) { productGradeData = l || []; }),
+                loadJson('/Users/GetFinancialYears').then(function (list) {
+                    seasonData = list || [];
+                    var cur = seasonData.find(function (x) { return String(x.financialYearID) === String(currentFinancialYearId); });
+                    currentFinancialYearName = cur ? cur.financialYearName : '';
+                }),
+                Promise.race([partyLoaded, new Promise(function (r) { setTimeout(r, 5000); })])
+            ]);
+
+            async function loadNextNumber() {
+                try {
+                    var r = await fetch('/sales/activities/sale-order/GetNextNumber', { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                    if (!r.ok) throw new Error('Next number fetch failed.');
+                    var d = await r.json();
+                    $id('fld_SaleOrderNumber').value = d.nextNumber;
+                } catch (e) { console.error(e); AlertBox('Unable to get next Sale Order No', 'error'); }
+            }
+
+            // ============================ GRID ============================
+            function getPartyName(row) {
+                if (!isBlank(row.partyName)) return row.partyCode + ' - ' + row.partyName;
+                var p = partyData.find(function (i) { return String(i.code) === String(row.partyCode); });
+                return p ? p.code + ' - ' + p.name : (row.partyCode || '');
+            }
+            function statusOf(x) { return isApproved(x) ? 'Approved' : 'Unapproved'; }
+
+            (function () {
+                if (!canEditPerm) return;
+                gridColumns.push({
+                    headerText: 'Actions', field: 'actions', width: 220, textAlign: 'Center',
+                    template: function (d) {
+                        console.log(d)
+                        var ap = isApproved(d), b = '';
+                        b += '<button class="btn btn-sm ' + (ap ? 'btn-outline-secondary' : 'btn-outline-primary') + ' me-1" title="' + (ap ? 'View' : 'Edit') +
+                             '" onclick="openEdit(\'' + d.saleOrderNumber + '\',\'' + d.dataPeriod + '\')"><i class="bi ' + (ap ? 'bi-eye' : 'bi-pencil') + '"></i></button>';
+                        if (!ap) {
+                            b += '<button class="btn btn-sm btn-success" title="Send For Approval" onclick="sendForApproval(\'' +
+                                 d.saleOrderNumber + '\',\'' + d.dataPeriod + '\',\'' + d.dataPeriodName + '\')"><i class="bi bi-send me-1"></i>Send For Approval</button>';
+                        }
+                        return b;
+                    }
+                });
+            })();
+
+            gridColumns.push(
+                { field: 'dataPeriodName', headerText: 'Financial Year', isPrimaryKey: true, width: 110, textAlign: 'Right' },
+                { field: 'saleOrderNumber', headerText: 'Order Number', isPrimaryKey: true, width: 110, textAlign: 'Right' },
+                { field: 'status', headerText: 'Status', width: 120, textAlign: 'Center' },
+                { field: 'orderDate', headerText: 'Order Date', width: 120, type: 'date', format: 'dd/MM/yyyy' },
+                { field: 'validFromDate', headerText: 'Valid From', width: 120, type: 'date', format: 'dd/MM/yyyy' },
+                { field: 'validTillDate', headerText: 'Valid Till', width: 120, type: 'date', format: 'dd/MM/yyyy' },
+                { field: 'partyCode', headerText: 'Party', width: 220, valueAccessor: function (f, data) { return getPartyName(data); } },
+                { field: 'partyOrderNumber', headerText: 'Party Order No', width: 150 },
+                { field: 'totalQuantity', headerText: 'Total Quantity', width: 120, textAlign: 'Right', format: 'N2' },
+                { field: 'approvedBy', headerText: 'Approved By', width: 150 },
+                { field: 'approvedDate', headerText: 'Approved Date', width: 130, type: 'date', format: 'dd/MM/yyyy' }
+            );
+
+            var exportColumns = gridColumns.filter(function (c) { return c.field !== 'actions'; }).map(function (c) {
+                var e = Object.assign({}, c); delete e.width; delete e.template; delete e.textAlign; return e;
+            });
+
+            var grid = new ej.grids.Grid({
+                dataSource: [], columns: gridColumns,
+                allowPaging: true, allowSorting: true, allowFiltering: true, allowResizing: true,
+                showColumnChooser: true, filterSettings: { type: 'Excel' },
+                allowExcelExport: true, allowPdfExport: true,
+                toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser'],
+                pageSettings: { pageSize: 20 },
+                queryCellInfo: function (args) {
+                    if (args.column.field === 'status') {
+                        args.cell.innerHTML = isApproved(args.data)
+                            ? '<span class="badge text-success"><i class="bi bi-check-circle me-1"></i>Approved</span>'
+                            : '<span class="badge text-danger"><i class="bi bi-x-circle me-1"></i>Unapproved</span>';
+                    }
+                },
+                toolbarClick: function (args) {
+                    var id = args.item.id || '';
+                    if (id.indexOf('excelexport') !== -1) grid.excelExport({ fileName: 'SaleOrderMaster.xlsx', columns: exportColumns });
+                    if (id.indexOf('pdfexport') !== -1) grid.pdfExport({ fileName: 'SaleOrderMaster.pdf', pageOrientation: 'Landscape', pageSize: 'A4', fitColumnsToPage: true, columns: exportColumns });
+                }
+            });
+            grid.appendTo('#saleOrderGrid');
+
+            function loadList() {
+                $.ajax({
+                    url: '/sales/activities/sale-order/GetAll?_=' + new Date().getTime(), type: 'GET', cache: false,
+                    success: function (r) {
+                        grid.dataSource = (r.result || []).map(function (x) {
+                            x.orderDate = toDate(x.orderDate);
+                            x.validFromDate = toDate(x.validFromDate);
+                            x.validTillDate = toDate(x.validTillDate);
+                            x.approvedDate = toDate(x.approvedDate);
+                            x.status = statusOf(x);
+                            return x;
+                        });
+                    },
+                    error: function (x) { console.error('Sale Order List Error:', x); AlertBox('Unable to load Sale Order.', 'error'); }
+                });
+            }
+            loadList();
+
+            // ============================ DETAIL ROWS ============================
+            function destroyRow(row) {
+                ['_productCombo', '_gradeCombo', '_seasonCombo'].forEach(function (k) {
+                    if (row[k]) { try { row[k].destroy(); } catch (e) { } row[k] = null; }
+                });
+            }
+            function resetDetails() {
+                var body = $id('saleOrderDetailBody');
+                body.querySelectorAll('tr').forEach(destroyRow);
+                body.innerHTML = '';
+            }
+            function renumberDetails() {
+                $id('saleOrderDetailBody').querySelectorAll('tr').forEach(function (row, i) {
+                    row.querySelector('[data-field="serialNumber"]').value = i + 1;
+                });
+            }
+            function recalcTotalQuantity() {
+                var total = 0;
+                $id('saleOrderDetailBody').querySelectorAll('[data-field="quantity"]').forEach(function (q) {
+                    var v = parseFloat(q.value); if (!isNaN(v) && v >= 0) total += v;
+                });
+                $id('fld_TotalQuantity').value = Math.round(total * 100) / 100;
+            }
+            function freshInput(row, cell) {
+                var td = row.querySelector('[data-cell="' + cell + '"]');
+                var id = 'sod_' + cell + '_' + (++rowSeq);
+                td.innerHTML = '<input type="text" id="' + id + '" />';
+                return '#' + id;
+            }
+
+            function isFirstRow(row) {
+                return $id('saleOrderDetailBody').querySelector('tr') === row;
+            }
+
+            function buildProductCombo(row, selectedProduct) {
+                if (row._productCombo) { try { row._productCombo.destroy(); } catch (e) { } row._productCombo = null; }
+                var sel = freshInput(row, 'product');
+                var list = productData.slice();
+                if (!isBlank(selectedProduct) && !list.some(function (p) { return String(p.pdCode) === String(selectedProduct); })) {
+                    var old = allProductData.find(function (p) { return String(p.pdCode) === String(selectedProduct); });
+                    if (old) list.push(old);
+                }
+                row._productCombo = makeCombo(sel, list, function (p) { return p.pdName; }, 'pdCode', 'Select Product');
+                if (isBlank(selectedProduct) && productData.length === 1) selectedProduct = productData[0].pdCode;
+                if (!isBlank(selectedProduct)) row._productCombo.value = selectedProduct;
+
+                if (!isEdit && !isBlank(selectedProduct) && isFirstRow(row)) {
+                    row._remarkProduct = String(selectedProduct);
+                    fillRemarkFromProduct(selectedProduct);
+                }
+
+                row._productCombo.addEventListener('change', function (args) {
+                    if (args && args.isInteraction === false) return;
+                    var v = row._productCombo.value;
+
+                    if (!isBlank(v) && isFirstRow(row) && String(v) !== String(row._remarkProduct || '')) {
+                        row._remarkProduct = String(v);
+                        fillRemarkFromProduct(v);
+                    }
+
+                    if (String(isBlank(v) ? '' : v) === String(row._gradeProduct || '')) return;
+                    buildGradeCombo(row, v, null);
+                });
+            }
+
+            function buildGradeCombo(row, productCode, selectedGrade) {
+                if (row._gradeCombo) { try { row._gradeCombo.destroy(); } catch (e) { } row._gradeCombo = null; }
+                var sel = freshInput(row, 'grade');
+                row._gradeProduct = isBlank(productCode) ? '' : String(productCode);
+                var list = isBlank(productCode) ? [] : productGradeData.filter(function (g) { return String(g.pgCode) === String(productCode); });
+                row._gradeCombo = makeCombo(sel, list, function (g) { return g.pgName; }, 'pgGrade', 'Select Grade');
+                if (!isBlank(selectedGrade)) row._gradeCombo.value = selectedGrade;
+            }
+
+            function buildSeasonCombo(row, selectedSeason) {
+                var sel = freshInput(row, 'season');
+                row._seasonCombo = makeCombo(sel, seasonData, function (y) { return y.financialYearName; }, 'financialYearName', 'Season');
+                if (!isBlank(selectedSeason)) row._seasonCombo.value = selectedSeason;
+                else if (!isBlank(currentFinancialYearName)) row._seasonCombo.value = currentFinancialYearName;
+            }
+               async function fillRemarkFromProduct(productCode) {
+                var el = $id('fld_Remarks');
+                if (!el || isBlank(productCode)) return;
+                try {
+                    var r = await fetch('/sales/master/product/GetById?id=' + encodeURIComponent(productCode),
+                        { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                    if (!r.ok) throw new Error('Product fetch failed: ' + r.status);
+                    var p = await r.json();
+                    var key = Object.keys(p).find(function (k) { return k.toLowerCase() === 'pdstandardremark'; });
+                    el.value = key ? (p[key] || '') : '';
+                } catch (e) {
+                    console.error('Unable to load product remark:', e);
+                }
+            }
+            function getProductRemark(p) {
+                if (!p) return '';
+                var d = p.result || p;
+                var key = Object.keys(d).find(function (k) { return k.toLowerCase() === 'pdstandardremark'; });
+                return key ? (d[key] ?? '') : '';
+            }
+            function addDetailRow(detail) {
+                detail = detail || {};
+                var body = $id('saleOrderDetailBody');
+                var row = document.createElement('tr');
+                row.innerHTML =
+                    '<td><input type="number" class="form-control form-control-sm" data-field="serialNumber" readonly /></td>' +
+                    '<td data-cell="product"></td><td data-cell="grade"></td>' +
+                    '<td><input type="number" class="form-control form-control-sm" data-field="quantity" step="0.01" min="0" /></td>' +
+                    '<td><input type="number" class="form-control form-control-sm" data-field="rate" step="0.00001" min="0" /></td>' +
+                    '<td data-cell="season"></td>' +
+                    '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btnRemoveSaleOrderDetail" title="Remove"><i class="bi bi-trash"></i></button></td>';
+                body.appendChild(row);
+
+                row.querySelector('[data-field="quantity"]').value = detail.quantity ?? '';
+                row.querySelector('[data-field="rate"]').value = detail.rate ?? '';
+
+                buildProductCombo(row, detail.productCode);
+                buildGradeCombo(row, row._productCombo && !isBlank(row._productCombo.value) ? row._productCombo.value : detail.productCode, detail.productGradeCode);
+                buildSeasonCombo(row, detail.season);
+
+                if (isEdit && !isBlank(detail.productCode)) {
+                    [row._productCombo, row._gradeCombo].forEach(function (c) { if (c) c.readonly = true; });
+                }
+
+                renumberDetails();
+                if (!isEdit) recalcTotalQuantity();
+            }
+
+            $id('btnAddSaleOrderDetail').addEventListener('click', function () { addDetailRow(); });
+            $id('saleOrderDetailBody').addEventListener('click', function (e) {
+                var btn = e.target.closest('.btnRemoveSaleOrderDetail');
+                if (!btn) return;
+                var row = btn.closest('tr'); destroyRow(row); row.remove();
+                renumberDetails(); recalcTotalQuantity();
+            });
+            $id('saleOrderDetailBody').addEventListener('input', function (e) {
+                if (e.target.matches('[data-field="quantity"]')) recalcTotalQuantity();
+            });
+
+            function collectDetails() {
+                var list = [], error = null, seen = {};
+                $id('saleOrderDetailBody').querySelectorAll('tr').forEach(function (row, i) {
+                    var product = row._productCombo ? row._productCombo.value : null;
+                    var grade = row._gradeCombo ? row._gradeCombo.value : null;
+                    var qty = parseFloat(row.querySelector('[data-field="quantity"]').value);
+                    var rateVal = row.querySelector('[data-field="rate"]').value;
+                    var rateNum = rateVal !== '' ? parseFloat(rateVal) : null;
+                    var season = row._seasonCombo ? row._seasonCombo.value : null;
+
+                    if (!error) {
+                        var msg = null;
+                        if (isBlank(product)) msg = 'Product is required.';
+                        else if (isBlank(grade)) msg = 'Product Grade is required.';
+                        else if (!Number.isFinite(qty) || qty < 0) msg = 'Quantity is required and cannot be negative.';
+                        else if (rateNum !== null && (isNaN(rateNum) || rateNum < 0)) msg = 'Rate cannot be negative.';
+                        else {
+                            var key = product + '~' + grade + '~' + (isBlank(season) ? '' : season);
+                            if (seen[key]) msg = 'Duplicate Product / Grade / Season combination.';
+                            seen[key] = true;
+                        }
+                        if (msg) { error = 'Detail row ' + (i + 1) + ': ' + msg; row.classList.add('table-danger'); }
+                    }
+                    list.push({
+                        serialNumber: i + 1,
+                        productCode: parseInt(product) || 0,
+                        productGradeCode: parseInt(grade) || 0,
+                        quantity: isNaN(qty) ? 0 : qty,
+                        rate: rateNum,
+                        season: isBlank(season) ? null : String(season)
+                    });
+                });
+                return { list: list, error: error };
+            }
+
+            // ============================ FORM ============================
+            function fillForm(r) {
+                $id('fld_SaleOrderNumber').value = r.saleOrderNumber ?? '';
+                $id('fld_OrderDate').value = formatDateForInput(r.orderDate);
+                $id('fld_ValidFromDate').value = formatDateForInput(r.validFromDate);
+                $id('fld_ValidTillDate').value = formatDateForInput(r.validTillDate);
+                $id('fld_PartyOrderNumber').value = r.partyOrderNumber ?? '';
+                $id('fld_Remarks').value = r.remarks ?? '';
+                $id('fld_ApprovedBy').value = r.approvedBy ?? '';
+                $id('fld_ApprovedDate').value = formatDateForInput(r.approvedDate);
+                $id('fld_TotalQuantity').value = r.totalQuantity ?? '';
+                if (partyCombo) partyCombo.value = isBlank(r.partyCode) ? null : r.partyCode;
+            }
+            function clearValidation() {
+                document.querySelectorAll('#saleOrderModal .is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+                document.querySelectorAll('#saleOrderDetailBody tr.table-danger').forEach(function (el) { el.classList.remove('table-danger'); });
+                ['err_SaleOrderNumber', 'err_ValidFromDate', 'err_ValidTillDate', 'err_PartyCode'].forEach(function (id) {
+                    var el = $id(id); if (el) el.textContent = '';
+                });
+            }
+            function setFormLocked(flag) {
+                $id('saleOrderModal').querySelectorAll('input, select, textarea').forEach(function (el) {
+                    if (el.id === 'editSaleOrderId' || el.id === 'editDataPeriod') return;
+                    el.disabled = flag;
+                });
+                if (partyCombo) partyCombo.enabled = !flag;
+                $id('saleOrderDetailBody').querySelectorAll('tr').forEach(function (row) {
+                    ['_productCombo', '_gradeCombo', '_seasonCombo'].forEach(function (k) { if (row[k]) row[k].enabled = !flag; });
+                });
+                $id('btnAddSaleOrderDetail').style.display = flag ? 'none' : '';
+                $id('btnSaveSaleOrder').style.display = flag ? 'none' : '';
+                $id('saleOrderDetailBody').querySelectorAll('.btnRemoveSaleOrderDetail').forEach(function (b) { b.style.display = flag ? 'none' : ''; });
+                $id('btnCancelSaleOrder').textContent = flag ? 'Close' : 'Cancel';
+            }
+            function setSaving(flag) {
+                var b = $id('btnSaveSaleOrder'); b.disabled = flag; b.textContent = flag ? 'Saving...' : 'Save';
+            }
+
+            // ============================ OPEN CREATE / EDIT ============================
+            async function openCreate() {
+                isEdit = false;
+                clearValidation(); clearForm();
+                $id('editSaleOrderId').value = ''; $id('editDataPeriod').value = '';
+                $id('saleOrderModalTitle').textContent = 'New Sale Order (Non-Sugar)';
+                await lookupsReady;
+                resetDetails(); addDetailRow();
+                await loadNextNumber();
+                setFormLocked(false);
+                getModal().show();
+            }
+
+            async function openEdit(id, dataPeriod) {
+                clearValidation(); isEdit = true;
+                try {
+                    var response = await fetch('/sales/activities/sale-order/GetById?id=' + encodeURIComponent(id) + '&dataPeriod=' + encodeURIComponent(dataPeriod),
+                        { headers: { 'Accept': 'application/json' } });
+                    if (!response.ok) {
+                        var err = await response.json().catch(function () { return null; });
+                        throw new Error((err && err.error) || 'Failed to get Sale Order details.');
+                    }
+                    var so = await response.json();
+                    await lookupsReady;
+
+                    var locked = isApproved(so);
+                    $id('saleOrderModalTitle').textContent = locked ? 'View Sale Order (Approved)' : 'Edit Sale Order (Non-Sugar)';
+                    $id('editSaleOrderId').value = id; $id('editDataPeriod').value = dataPeriod;
+
+                    fillForm(so);
+                    resetDetails();
+                    if (so.details && so.details.length) so.details.forEach(addDetailRow); else addDetailRow();
+
+                    setFormLocked(locked);
+                    getModal().show();
+                } catch (error) {
+                    console.error('Error loading Sale Order:', error);
+                    AlertBox(error.message || 'Unable to load Sale Order details.', 'error');
+                }
+            }
+
+            // ============================ SAVE ============================
+            function submitSaleOrder(dto, url) {
+                setSaving(true);
+                $.ajax({ url: url, method: 'POST', contentType: 'application/json', headers: afHeaders(), data: JSON.stringify(dto) })
+                    .done(function (r) {
+                        AlertBox(r.message, r.success ? 'success' : 'error');
+                        if (r.success) { getModal().hide(); loadList(); }
+                    })
+                    .fail(function (x) {
+                        AlertBox((x.responseJSON && x.responseJSON.error) || (isEdit ? 'Update failed.' : 'Create failed.'), 'error');
+                    })
+                    .always(function () { setSaving(false); });
+            }
+
+            function saveSaleOrder() {
+                clearValidation();
+                var valid = true;
+                var number = $id('fld_SaleOrderNumber').value;
+                var from = $id('fld_ValidFromDate').value;
+                var till = $id('fld_ValidTillDate').value;
+                var party = getComboValue(partyCombo);
+
+                if (!isEdit && !number) { setError('fld_SaleOrderNumber', 'err_SaleOrderNumber', 'Sale Order No is required.'); valid = false; }
+                if (!from) { setError('fld_ValidFromDate', 'err_ValidFromDate', 'Valid From is required.'); valid = false; }
+                if (!till) { setError('fld_ValidTillDate', 'err_ValidTillDate', 'Valid Till is required.'); valid = false; }
+                if (from && till && till < from) { setError('fld_ValidTillDate', 'err_ValidTillDate', 'Valid Till cannot be before Valid From.'); valid = false; }
+
+                recalcTotalQuantity();
+                var details = collectDetails();
+                var totalQuantity = parseFloat($id('fld_TotalQuantity').value) || 0;
+
+                if (totalQuantity <= 0) {
+                    AlertBox('Total Quantity must be greater than 0. Please enter Quantity in at least one detail row.', 'error');
+                    return;
+                }
+                if (!details.list.length) { AlertBox('At least one Sale Order detail is required.', 'error'); valid = false; }
+                else if (details.error) { AlertBox(details.error, 'error'); valid = false; }
+
+                if (!valid) return;
+
+                var dto = {
+                    partyCode: nullIfEmpty(party),
+                    orderDate: nullIfEmpty($id('fld_OrderDate').value),
+                    validFromDate: from,
+                    validTillDate: till,
+                    partyOrderNumber: nullIfEmpty($id('fld_PartyOrderNumber').value),
+                    remarks: nullIfEmpty($id('fld_Remarks').value),
+                    totalQuantity: nullIfEmpty($id('fld_TotalQuantity').value),
+                    details: details.list
+                };
+                if (!isEdit) dto.saleOrderNumber = parseInt(number) || 0;
+
+                var url = isEdit
+                    ? '/sales/activities/sale-order/Update?id=' + encodeURIComponent($id('editSaleOrderId').value) + '&dataPeriod=' + encodeURIComponent($id('editDataPeriod').value)
+                    : '/sales/activities/sale-order/Create';
+                var masterTotal = Number((parseFloat($id('fld_TotalQuantity').value) || 0).toFixed(2));
+                var productTotal = Number(details.list.reduce(function (s, d) { return s + (Number(d.quantity) || 0); }, 0).toFixed(2));
+
+                if (masterTotal !== productTotal) {
+                    Swal.fire({
+                        title: 'Quantity Mismatch!', icon: 'warning',
+                        html: '<div class="text-start"><p>Total Quantity: <strong>' + masterTotal.toFixed(2) + '</strong></p>' +
+                              '<p>Product-wise Quantity: <strong class="text-danger">' + productTotal.toFixed(2) + '</strong></p><hr><h6>Do you want to save?</h6></div>',
+                        showCancelButton: true, confirmButtonText: 'Yes, Save', cancelButtonText: 'Cancel', confirmButtonColor: '#0d6efd'
+                    }).then(function (result) { if (result.isConfirmed) submitSaleOrder(dto, url); });
+                } else {
+                    submitSaleOrder(dto, url);
+                }
+            }
+
+            // ============================ DELETE ============================
+            function deleteSaleOrder(id) {
+                Swal.fire({
+                    title: 'Are you sure?', text: 'Delete this Sale Order? This cannot be undone.', icon: 'warning',
+                    showCancelButton: true, confirmButtonColor: '#d33', cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!', cancelButtonText: 'Cancel'
+                }).then(function (result) {
+                    if (!result.isConfirmed) return;
+                    $.ajax({
+                        url: '/sales/activities/sale-order/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE', headers: afHeaders(),
+                        success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadList(); },
+                        error: function (x) { Swal.fire({ title: 'Error!', text: (x.responseJSON && x.responseJSON.error) || 'Delete failed.', icon: 'error' }); }
+                    });
+                });
+            }
+
+            // ============================ SEND FOR APPROVAL ============================
+            function sendForApproval(orderNumber, dataPeriod, dataPeriodName) {
+                Swal.fire({
+                    title: 'Send For Approval?', icon: 'question',
+                    html: '<div class="text-start"><p>Are you sure you want to send this Sale Order (Non-Sugar) for approval?</p>' +
+                          '<div class="border rounded p-3 bg-light">' +
+                          '<div class="d-flex justify-content-between mb-2"><strong>Data Period:</strong><span>' + dataPeriodName + '</span></div>' +
+                          '<div class="d-flex justify-content-between"><strong>Order Number:</strong><span>' + orderNumber + '</span></div></div></div>',
+                    showCancelButton: true, confirmButtonText: 'Yes, Send For Approval', cancelButtonText: 'Cancel',
+                    confirmButtonColor: '#198754', cancelButtonColor: '#6c757d', reverseButtons: true
+                }).then(function (result) {
+                    if (!result.isConfirmed) return;
+                    Swal.fire({ title: 'Sending...', allowOutsideClick: false, allowEscapeKey: false, didOpen: function () { Swal.showLoading(); } });
+                    $.ajax({
+                        url: '/sales/activities/sale-order/SendForApproval?id=' + encodeURIComponent(orderNumber) + '&dataPeriod=' + encodeURIComponent(dataPeriod),
+                        type: 'POST', headers: afHeaders(),
+                        success: function (r) {
+                            Swal.fire({ title: r.success ? 'Success!' : 'Failed!', text: r.message || 'Unable to send for approval.', icon: r.success ? 'success' : 'error' });
+                            if (r.success) loadList();
+                        },
+                        error: function (xhr) {
+                            var m = (xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error)) || 'Something went wrong while sending for approval.';
+                            Swal.fire({ title: 'Error!', text: m, icon: 'error' });
+                        }
+                    });
+                });
+            }
+        </script>
+}

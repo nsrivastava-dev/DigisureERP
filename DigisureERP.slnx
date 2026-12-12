@@ -1,0 +1,12 @@
+<Solution>
+  <Project Path="DigisureERP.API/DigisureERP.API.csproj" />
+  <Project Path="DigisureERP.Application/DigisureERP.Application.csproj" />
+  <Project Path="DigisureERP.Domain/DigisureERP.Domain.csproj" />
+  <Project Path="DigisureERP.Infrastructure/DigisureERP.Infrastructure.csproj" />
+  <Project Path="DigisureERP.UI/DigisureERP.UI.csproj" />
+
+  <Folder Name="/Solution Items/">
+    <File Path="start-dev.bat" />
+    <File Path="start-dev.ps1" />
+  </Folder>
+  <Project Path="ReportRenderer/ReportRenderer.csproj" /></Solution>

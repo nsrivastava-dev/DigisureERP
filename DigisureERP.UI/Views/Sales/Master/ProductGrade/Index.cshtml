@@ -1,0 +1,540 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Product Grade";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Product Grade</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_SALES_PRODUCT_GRADE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Product Grade</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="productGradeGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="productGradeModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="productGradeModalTitle">New Product Grade</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editProductGradeId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/sales/master/ProductGrade/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveProductGrade()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_SALES_PRODUCT_GRADE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_PRODUCT_GRADE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var gridColumns = [];
+
+        // Inject required Syncfusion modules (FIXED: was missing completely,
+        // so Excel/PDF export, Filter and ColumnChooser could not work)
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Filter,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${pgCode}~~${pgGrade}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${pgCode}~~${pgGrade}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center',showInColumnChooser: false, template: tmpl });
+        })();
+
+        gridColumns.push
+        (
+            { field: 'pgCode', headerText: 'Product Grade Code', isPrimaryKey: true, width: 130 },
+            { field: 'pgName', headerText: 'Product Grade NAME', width: 150 },
+            { field: 'pgPacketSize', headerText: 'Packet Size', width: 150, textAlign: 'Right' },
+            { field: 'pgAdviceDiff', headerText: 'Advice Difference', width: 150, textAlign: 'Right' },
+            { field: 'pgPenaltyDays', headerText: 'Penalty Days', width: 150, textAlign: 'Right' },
+            { field: 'pgUom', headerText: 'Unit Of Measurement', width: 150 }
+        );
+
+        // Plain export columns (field + headerText only). Actions column excluded.
+        var exportColumns = gridColumns.filter(function (col) {
+            return col.field;
+        }).map(function (col) {
+            return {
+                field: String(col.field),
+                headerText: String(col.headerText || col.field)
+            };
+        });
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            showColumnChooser: true,
+
+            // Refresh button added
+            toolbar: [
+                'Search',
+                'ExcelExport',
+                'PdfExport',
+                'ColumnChooser',
+                {
+                    text: 'Refresh',
+                    prefixIcon: 'e-refresh',
+                    id: 'Refresh'
+                }
+            ],
+
+            columns: gridColumns,
+            allowFiltering: true,
+            allowExcelExport: true,
+            allowPdfExport: true,
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            // FIXED: item ids are prefixed with the grid element id
+            // ('productGradeGrid_excelexport'), not 'Grid_excelexport'.
+            toolbarClick: function (args) {
+
+                if (args.item.id === 'Refresh') {
+                    loadList();
+                }
+                else if (args.item.id === 'productGradeGrid_excelexport') {
+                    grid.excelExport({
+                        fileName: 'Product Grade Report.xlsx',
+                        columns: exportColumns
+                    });
+                }
+                else if (args.item.id === 'productGradeGrid_pdfexport') {
+                    try {
+                        var exportResult = grid.pdfExport({
+                            fileName: 'Product Grade Report.pdf',
+                            pageOrientation: 'Landscape',
+                            pageSize: 'A4',
+                            columns: exportColumns
+                        });
+
+                        if (exportResult && typeof exportResult.then === 'function') {
+                            exportResult.catch(function (error) {
+                                console.error('ProductGrade PDF Export Error:', error);
+                                AlertBox('PDF export failed. Please check the console.', 'error');
+                            });
+                        }
+                    }
+                    catch (error) {
+                        console.error('ProductGrade PDF Export Error:', error);
+                        AlertBox('PDF export failed. Please check the console.', 'error');
+                    }
+                }
+            },
+
+            // null / undefined values safe for PDF
+            pdfQueryCellInfo: function (args) {
+                if (args.value === null || args.value === undefined)
+                    args.value = '';
+                else if (typeof args.value !== 'string')
+                    args.value = String(args.value);
+            }
+        });
+
+        grid.appendTo('#productGradeGrid');
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/sales/master/productgrade/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    // dataSource set auto re-renders; extra grid.refresh() removed
+                    grid.dataSource = r.result || [];
+                },
+                error: function (x) {
+                    console.error('ProductGrade List Load Error:', x);
+                    AlertBox('Unable to load list.', 'error');
+                }
+            });
+        }
+
+        // Clear form values and inline validation messages.
+        function clearForm() {
+            document.querySelectorAll('#productGradeModal input.form-control').forEach(function (i) {
+                if (i.type !== 'checkbox') {
+                    i.value = '';
+                }
+            });
+
+            document.querySelectorAll('#productGradeModal .text-danger').forEach(function (el) {
+                el.textContent = '';
+            });
+
+            document.querySelectorAll('#productGradeModal .is-invalid').forEach(function (el) {
+                el.classList.remove('is-invalid');
+            });
+        }
+
+        // Clear validation for an individual field.
+        function clearFieldError(fieldId, errorId) {
+            var field = document.getElementById(fieldId);
+            var error = document.getElementById(errorId);
+
+            if (field) field.classList.remove('is-invalid');
+            if (error) error.textContent = '';
+        }
+
+        // Display validation on the form itself.
+        function validateProductGrade() {
+            var isValid = true;
+            var pgCode = document.getElementById('fld_PgCode');
+            var pgGrade = document.getElementById('fld_PgGrade');
+
+            clearFieldError('fld_PgCode', 'err_PgCode');
+            clearFieldError('fld_PgGrade', 'err_PgGrade');
+
+            if (!isEdit && pgCode.value.trim() === '') {
+                document.getElementById('err_PgCode').textContent = 'Product Grade Code is required.';
+                pgCode.classList.add('is-invalid');
+                isValid = false;
+            }
+            else if (!isEdit && (!Number.isInteger(Number(pgCode.value)) ||
+                Number(pgCode.value) < 0 || Number(pgCode.value) > 255)) {
+                document.getElementById('err_PgCode').textContent = 'Enter a valid code between 0 and 255.';
+                pgCode.classList.add('is-invalid');
+                isValid = false;
+            }
+
+            if (!isEdit && pgGrade.value.trim() === '') {
+                document.getElementById('err_PgGrade').textContent = 'Product Grade is required.';
+                pgGrade.classList.add('is-invalid');
+                isValid = false;
+            }
+            else if (!isEdit && (!Number.isInteger(Number(pgGrade.value)) ||
+                Number(pgGrade.value) < 0 || Number(pgGrade.value) > 255)) {
+                document.getElementById('err_PgGrade').textContent = 'Enter a valid grade between 0 and 255.';
+                pgGrade.classList.add('is-invalid');
+                isValid = false;
+            }
+
+            if (!isValid) {
+                var firstInvalid = document.querySelector('#productGradeModal .is-invalid');
+                if (firstInvalid) firstInvalid.focus();
+            }
+
+            return isValid;
+        }
+
+        // Remove inline error as the user corrects the field.
+        document.getElementById('fld_PgCode').addEventListener('input', function () {
+            clearFieldError('fld_PgCode', 'err_PgCode');
+        });
+
+        document.getElementById('fld_PgGrade').addEventListener('input', function () {
+            clearFieldError('fld_PgGrade', 'err_PgGrade');
+        });
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editProductGradeId').value = '';
+            document.getElementById('productGradeModalTitle').textContent = 'New Product Grade';
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#productGradeModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('productGradeModal'));
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+            var row = grid.dataSource.find(function (r) {
+                return [r.pgCode, r.pgGrade].join('~~') === id;
+            });
+
+            if (!row) return;
+
+            document.getElementById('editProductGradeId').value = id;
+            document.getElementById('productGradeModalTitle').textContent = 'Edit ProductGrade';
+            clearForm();
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#productGradeModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('productGradeModal'));
+            modal.show();
+        }
+
+        function saveProductGrade() {
+            // Show validation messages beside the fields.
+            if (!validateProductGrade()) {
+                return;
+            }
+
+            var pgCodeValue = document.getElementById('fld_PgCode').value.trim();
+            var pgGradeValue = document.getElementById('fld_PgGrade').value.trim();
+
+            var dto = {
+                pgCode: parseFloat(pgCodeValue) || 0,
+                pgGrade: parseFloat(pgGradeValue) || 0,
+                pgName: document.getElementById('fld_PgName').value || null,
+                pgPacketSize: document.getElementById('fld_PgPacketSize').value.trim() === ''
+                    ? null : parseFloat(document.getElementById('fld_PgPacketSize').value),
+                pgAdviceDiff: document.getElementById('fld_PgAdviceDiff').value.trim() === ''
+                    ? null : parseFloat(document.getElementById('fld_PgAdviceDiff').value),
+                pgPenaltyDays: document.getElementById('fld_PgPenaltyDays').value.trim() === ''
+                    ? null : parseFloat(document.getElementById('fld_PgPenaltyDays').value),
+                pgUom: document.getElementById('fld_PgUom').value || null
+            };
+
+            if (isEdit) {
+                var id = document.getElementById('editProductGradeId').value;
+
+                $.ajax({
+                    url: '/sales/master/productgrade/Update?compositeKey=' + encodeURIComponent(id),
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        //console.log(response)
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                            loadList();
+                        }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Update failed.');
+                    }
+                });
+            } else {
+                $.ajax({
+                    url: '/sales/master/productgrade/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        //console.log(response)
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                            loadList();
+                        }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Create failed.');
+                    }
+                });
+            }
+        }
+
+        function fillForm(row) {
+            document.getElementById('fld_PgName').value = row.pgName ?? '';
+            document.getElementById('fld_PgPacketSize').value = row.pgPacketSize ?? '';
+            document.getElementById('fld_PgAdviceDiff').value = row.pgAdviceDiff ?? '';
+            document.getElementById('fld_PgPenaltyDays').value = row.pgPenaltyDays ?? '';
+            document.getElementById('fld_PgUom').value = row.pgUom ?? '';
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Inventory Group? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/sales/master/productgrade/Delete?compositeKey=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function(response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function(item) {
+
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+
+                                                </table>
+
+                                            </div>
+
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Inventory Group',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Inventory Group deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+                            first.message || 'Unable to delete Inventory Group.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function(x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+                  
+    </script>
+}
+
+
+

@@ -1,0 +1,608 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Loan Recovery";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Loan Recovery</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_LOAN_RECOVERY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Loan Recovery</button>
+
+</div>
+<div class="card">
+    <div class="card-body p-0">
+        <div id="loanRecoveryGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="loanRecoveryModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="loanRecoveryModalTitle">New Loan Recovery</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLoanRecoveryId" />
+                @await Html.PartialAsync("~/Views/hrms/activities/loanRecovery/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLoanRecovery()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_HRMS_LOAN_RECOVERY", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_LOAN_RECOVERY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+              // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+        var loanRecoveryLookup = [];
+
+        var loanRecoveryCombo = createLookupCombo("#fld_LrType", "/hrms/Master/LoanType/GetLookup", "Loan Type",
+            {
+                textField: "name",
+                valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Loan Recovery Type",
+                callback: function(list) { loanRecoveryLookup.push.apply(loanRecoveryLookup, list); grid.refresh(); }
+            }
+        );
+
+        function loanRecoveryDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = loanRecoveryLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        (function() {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${lrNumber}&quot;,  &quot;${lrInstall}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${lrNumber}&quot;,  &quot;${lrInstall}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        
+        gridColumns.push
+            (
+                { field: 'lrNumber', headerText: 'Loan Recovery Number', isPrimaryKey: true , width: 130 },
+                { field: 'lrInstall', headerText: 'Loan Recovery Install', isPrimaryKey: true , width: 150 },
+                { field: 'lrDate', headerText: 'Loan Recovery Date', width: 150 },
+                { field: 'lrSheetNo', headerText: 'Loan Recovery Sheet No.', width: 150 },
+                { field: 'lrAmount', headerText: 'Loan Recovery Amount', width: 150 },
+                {field: 'lrInterest',headerText: 'Loan Recovery Interest',width: 110},
+                {field: 'lrType',headerText: 'Loan Recovery Type',width: 110, valueAccessor: function (field, data) { return loanRecoveryDisplay(data[field]); } }
+           );
+
+            var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: false,
+                allowSorting: true,
+                allowResizing: true,
+                allowFiltering: true,
+                filterSettings: {
+                    type: 'Excel'
+                },
+                allowExcelExport: true,
+                allowPdfExport: true,
+                toolbar: ['Search','ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                toolbarClick: function (args) {
+                    if (args.item.id === 'Refresh') { loadList(); return; }
+
+                    if (args.item.id === 'loanRecoveryGrid_excelexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var excelExportProperties = {
+                            fileName: "Loan Recovery Report.xlsx",
+                            theme: {
+                                header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                            },
+                            header: {
+                                headerRows: 2,
+                                rows: [
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "LOAN RECOVERY REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                ]
+                            }
+                        };
+
+                        grid.excelExport(excelExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('Excel export failed:', err);
+                            AlertBox('Excel export failed. See browser console for details.', 'error');
+                        });
+                    }
+
+                    if (args.item.id === 'loanRecoveryGrid_pdfexport') {
+                        window.location.href = '/hrms/activities/loanRecovery/ReportPdf';
+                    }
+                },
+            }
+        );
+        grid.appendTo('#loanRecoveryGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            grid.showSpinner();
+            $.ajax
+            ({
+                url: '/hrms/activities/loanrecovery/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r)
+                {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                },
+                complete: function ()
+                {
+                    grid.hideSpinner();
+                }
+            });
+        }
+
+        
+           // =================================== Start Validation ===================================
+
+
+            var LOAN_RECOVERY_INT_REGEX = /^-?\d+$/;
+            var LOAN_RECOVERY_AMOUNT_REGEX = /^-?\d{1,16}(\.\d{1,2})?$/;
+            
+            function validateLoanRecoveryForm() {
+                clearValidation();
+            
+                var valid = true;
+            
+                var lrNumber = $('#fld_LrNumber').val().trim();
+                var lrInstall = $('#fld_LrInstallmentNo').val().trim();
+                var lrDate = $('#fld_LrDate').val().trim();
+                var lrSheetNo = $('#fld_LrSheetNo').val().trim();
+                var lrAmount = $('#fld_LrAmount').val().trim();
+                var lrInterest = $('#fld_LrInterestAmt').val().trim();
+                var lrType = String(loanRecoveryCombo.value ?? '').trim();
+            
+                // Loan Number — required only during Create
+                if (!isEdit) {
+                    if (!lrNumber) {
+                        setError('fld_LrNumber', 'err_LrNumber', 'Loan Number is required.');
+                        valid = false;
+                    }
+                    else if (!LOAN_RECOVERY_INT_REGEX.test(lrNumber)) {
+                        setError('fld_LrNumber', 'err_LrNumber', 'Loan Number must be a whole number.');
+                        valid = false;
+                    }
+                    else if (Number(lrNumber) < -2147483648 ||
+                             Number(lrNumber) > 2147483647) {
+                        setError('fld_LrNumber', 'err_LrNumber', 'Loan Number must be within the valid Int32 range.');
+                        valid = false;
+                    }
+                }
+            
+                // Installment Number — required only during Create
+                if (!isEdit) {
+                    if (!lrInstall) {
+                        setError('fld_LrInstallmentNo', 'err_LrInstallmentNo', 'Installment Number is required.');
+                        valid = false;
+                    }
+                    else if (!LOAN_RECOVERY_INT_REGEX.test(lrInstall)) {
+                        setError('fld_LrInstallmentNo', 'err_LrInstallmentNo', 'Installment Number must be a whole number.');
+                        valid = false;
+                    }
+                    else if (Number(lrInstall) < 0 || Number(lrInstall) > 255) {
+                        setError('fld_LrInstallmentNo', 'err_LrInstallmentNo', 'Installment Number must be between 0 and 255.');
+                        valid = false;
+                    }
+                }
+            
+                // Recovery Date — required for Create and Edit
+                var lrDate = $('#fld_LrDate').val().trim();
+                if (!lrDate) {
+                    setError('fld_LrDate', 'err_LrDate', 'Recovery Date is required.');
+                    valid = false;
+                } else {
+                    var parsedDate = new Date(lrDate + 'T00:00:00');
+                
+                    if (isNaN(parsedDate.getTime())) {
+                        setError('fld_LrDate', 'err_LrDate', 'Please enter a valid Recovery Date.');
+                        valid = false;
+                    }
+                }
+            
+                // Sheet Number — optional INT
+                if (lrSheetNo) {
+                    if (!LOAN_RECOVERY_INT_REGEX.test(lrSheetNo)) {
+                        setError('fld_LrSheetNo', 'err_LrSheetNo', 'Sheet Number must be a whole number.');
+                        valid = false;
+                    }
+                    else if (Number(lrSheetNo) < 0 ||
+                             Number(lrSheetNo) > 2147483647) {
+                        setError('fld_LrSheetNo', 'err_LrSheetNo', 'Sheet Number is outside the valid INT range.');
+                        valid = false;
+                    }
+                }
+            
+                // Amount — optional NUMERIC(18,2)
+                if (lrAmount && !LOAN_RECOVERY_AMOUNT_REGEX.test(lrAmount)) {
+                    setError('fld_LrAmount', 'err_LrAmount',
+                        'Amount allows up to 16 integer digits and 2 decimal places.');
+                    valid = false;
+                }
+            
+                // Interest Amount — optional NUMERIC(18,2)
+                if (lrInterest && !LOAN_RECOVERY_AMOUNT_REGEX.test(lrInterest)) {
+                    setError('fld_LrInterestAmt', 'err_LrInterestAmt',
+                        'Interest Amount allows up to 16 integer digits and 2 decimal places.');
+                    valid = false;
+                }
+            
+            
+                return valid;
+            }
+            
+            
+            // Live validation for normal inputs
+            function validateFieldOnInput(fieldId) {
+                var field = document.getElementById(fieldId);
+                if (!field) return;
+            
+                field.addEventListener('input', function () {
+                    validateLoanRecoveryForm();
+                });
+            
+                field.addEventListener('blur', function () {
+                    validateLoanRecoveryForm();
+                });
+            }
+            
+            validateFieldOnInput('fld_LrNumber');
+            validateFieldOnInput('fld_LrInstallmentNo');
+            validateFieldOnInput('fld_LrDate');
+            validateFieldOnInput('fld_LrSheetNo');
+            validateFieldOnInput('fld_LrAmount');
+            validateFieldOnInput('fld_LrInterestAmt');
+            
+
+           // =================================== End Validation ===================================
+
+        function openCreate() {
+               console.log("openCreate() function called");
+               isEdit = false;
+               document.getElementById('editLoanRecoveryId').value = '';
+               document.getElementById('loanRecoveryModalTitle').textContent = 'New Loan Recovery';
+               clearForm();
+               clearValidation();
+               document.querySelectorAll('#loanRecoveryModal [data-pk-field]').forEach(function (el) {
+                     const col = el.closest('.col-md-6');
+                              if (col) {
+                                  col.style.display = '';
+                              }
+                      
+                              el.readOnly = false;
+                              el.disabled = false;
+               });
+
+               modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('loanRecoveryModal'));
+               modal.show();
+           }
+
+        async function openEdit(lrNumber, lrInstall) {
+            clearValidation();
+               isEdit = true;
+           
+               try {
+                   document.getElementById('loanRecoveryModalTitle').textContent = 'Edit Loan Recovery';
+           
+                   const response = await fetch('/hrms/activities/loanRecovery/GetById?lrNumber='+ encodeURIComponent(lrNumber)+ '&lrInstall=' + encodeURIComponent(lrInstall),{
+                           method: 'GET',
+                           headers: {'Accept': 'application/json'}
+                       });
+           
+                   if (!response.ok) {
+                       const error = await response.json().catch(() => null);
+                        throw new Error(error?.error || 'Failed to get loan recovery details.');
+                   }
+           
+                   const loanRecovery = await response.json();
+           
+                   document.getElementById('editLoanRecoveryId').value = lrNumber + '/' + lrInstall;
+           
+                   fillForm(loanRecovery);
+           
+                   // Hide primary key fields while editing
+                   document.querySelectorAll('#loanRecoveryModal [data-pk-field]').forEach(function (el) {
+                     const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                       el.disabled = true;
+                       
+                   });
+           
+                   modal = bootstrap.Modal.getOrCreateInstance(
+                       document.getElementById('loanRecoveryModal')
+                   );
+           
+                   modal.show();
+               }
+               catch (error) {
+                   console.error('Error loading loan recovery:', error);
+           
+                   alert(
+                       error.message ||
+                       'Unable to load loan recovery details.');
+               }
+           }
+
+         function saveLoanRecovery() {
+               if (!validateLoanRecoveryForm()) {  return;  }
+
+              var dto = {
+                          LrNumber: parseInt(document.getElementById('fld_LrNumber').value),
+                          LrInstall: parseInt(document.getElementById('fld_LrInstallmentNo').value),
+                          LrDate: document.getElementById('fld_LrDate').value,
+                          LrSheetNo: parseInt(document.getElementById('fld_LrSheetNo').value) || 0,
+                          LrAmount: parseFloat(document.getElementById('fld_LrAmount').value) || 0,
+                          LrInterest:  parseFloat(document.getElementById('fld_LrInterestAmt').value) || 0,
+                          LrType: loanRecoveryCombo.value || 0,
+              };
+
+
+              if (isEdit) {
+                 var key = document.getElementById('editLoanRecoveryId').value;
+                 var parts = key.split('/');
+                 var lrNumber = parts[0];
+                 var lrInstall = parts[1];
+             
+                 $.ajax({
+                     url: '/HRMS/Activities/LoanRecovery/Update?lrNumber='
+                         + encodeURIComponent(lrNumber)
+                         + '&lrInstall='
+                         + encodeURIComponent(lrInstall),
+             
+                     method: 'POST',
+                     contentType: 'application/json',
+                     data: JSON.stringify(dto),
+             
+                     success: function (response) {
+                         if (response.success) {
+                             AlertBox(response.message, 'success');
+                         } else {
+                             AlertBox(response.message, 'error');
+                         }
+             
+                         modal.hide();
+                         loadList();
+                     },
+             
+                     error: function (x) {
+                         AlertBox(
+                             x.responseJSON && x.responseJSON.error
+                                 || 'Update failed.',
+                             'error'
+                         );
+                     }
+                 });
+             
+             } 
+             else {
+                 $.ajax({
+                     url: '/HRMS/Activities/LoanRecovery/Create',
+                     method: 'POST',
+                     contentType: 'application/json',
+                     data: JSON.stringify(dto),
+             
+                  success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                     },
+             
+                     error: function (x) {
+                         AlertBox(
+                             x.responseJSON && x.responseJSON.error
+                                 || 'Create failed.',
+                             'error'
+                              );
+                         }
+                    });
+                  }
+                }
+
+
+               function fillForm(data) {
+                   document.getElementById('fld_LrNumber').value = data.lrNumber ?? '' ;
+                   document.getElementById('fld_LrInstallmentNo').value = data.lrInstall ?? '' ;
+                   document.getElementById('fld_LrDate').value = data.lrDate ? data.lrDate.substring(0, 10) : '';
+                   document.getElementById('fld_LrSheetNo').value = data.lrSheetNo ?? '';
+                   document.getElementById('fld_LrAmount').value = data.lrAmount ?? '';
+                   document.getElementById('fld_LrInterestAmt').value = data.lrInterest ?? '';
+                   loanRecoveryCombo.value = (data.lrType !== null && data.lrType !== undefined && data.lrType !== '')
+                    ? String(data.lrType) : null;
+                }
+
+
+           function deleteRecord(LrNumber, LrInstall) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this LoanRecovery? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                     url: '/hrms/activities/loanrecovery/Delete?LrNumber=' + encodeURIComponent(LrNumber) + '&LrInstall=' + LrInstall,
+                    method: 'DELETE',
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+                            const html = `
+                                <div class="text-start">
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `;
+                            Swal.fire({
+                                title: 'Cannot Delete Loan Recovery',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Loan Recovery deleted successfully.',
+                                'success'
+                            );
+                            loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Loan Recovery.',
+                            'error'
+                        );
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+
+
+          function clearValidation() {
+            $('.is-invalid').removeClass('is-invalid');
+        
+            $('#err_LrNumber').text('');
+            $('#err_LrInstallmentNo').text('');
+            $('#err_LrDate').text('');
+            $('#err_LrSheetNo').text('');
+            $('#err_LrAmount').text('');
+            $('#err_LrInterestAmt').text('');
+            $('#err_LrType').text('');
+        }
+
+</script>
+}

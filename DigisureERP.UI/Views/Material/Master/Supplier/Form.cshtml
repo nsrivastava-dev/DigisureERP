@@ -1,0 +1,281 @@
+@*
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 06 Jul 2026
+//============================================================================
+Create / Edit field inputs for Supplier — rendered inside the modal in Index.cshtml
+*@
+<div id="supplierTabs">
+
+    <div class="e-tab-header">
+        <div>General Info</div>
+        <div>Contact Details</div>
+        <div>Tax &amp; Registration</div>
+        <div>Bank Details</div>
+        <div>Accounts &amp; Other</div>
+    </div>
+
+    <div class="e-content">
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Supplier Code <span class="text-danger">*</span></label>
+                    <input id="fld_SpCode" class="form-control" type="text" data-pk-field="true" />
+                    <div id="err_SpCode" class="invalid-feedback"></div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Supplier Name</label>
+                    <input id="fld_SpName" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Old Code</label>
+                    <input id="fld_SpOldCode" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">New Code</label>
+                    <input id="fld_NewCode" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Region</label>
+                    <input id="fld_SpRegion" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">City</label>
+                    <input id="fld_SpCity" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">State</label>
+                    <input id="fld_SpState" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">State Code</label>
+                    <input id="fld_SpStateCode" class="form-control" readonly type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PIN</label>
+                    <input id="fld_SpPin" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Permanent Address</label>
+                    <input id="fld_SpPrAdd" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Current Address</label>
+                    <input id="fld_SpScAdd" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Category</label>
+                    <input id="fld_SpCategory" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Class</label>
+                    <input id="fld_SpClass" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Supplier Type</label>
+                    <input id="fld_SpType" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Narration</label>
+                    <input id="fld_SpNarr" class="form-control" type="text" />
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Phone 1</label>
+                    <input id="fld_SpPhone1" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Phone 2</label>
+                    <input id="fld_SpPhone2" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Phone 3</label>
+                    <input id="fld_SpPhone3" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">FAX</label>
+                    <input id="fld_SpFax" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">E-Mail</label>
+                    <input id="fld_SpEmail" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Cont Per</label>
+                    <input id="fld_SpContPer" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Contact Person</label>
+                    <input id="fld_SpContactPerson" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Contact Person Phone</label>
+                    <input id="fld_SpContactPersonPh" class="form-control" type="text" />
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Account Code</label>
+                    <input id="fld_SpAcode" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">UPTT Number</label>
+                    <input id="fld_SpUpttno" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">CST Number</label>
+                    <input id="fld_SpCstno" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">ECC Number</label>
+                    <input id="fld_SpEccno" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Range</label>
+                    <input id="fld_SpRange" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">TIN Number</label>
+                    <input id="fld_SpTinNo" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">GSTIN</label>
+                    <input id="fld_SpGstin" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PAN Number</label>
+                    <input id="fld_SpPanno" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">CIN Number</label>
+                    <input id="fld_SpCinNo" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Aadhar Number</label>
+                    <input id="fld_SpAadharNo" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Service Tax Number</label>
+                    <input id="fld_SpServiceTAXNo" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpRevChgApplicable" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpRevChgApplicable">Rev. Charge Applicable</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpComposition" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpComposition">Composition</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpDeclarationReceived" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpDeclarationReceived">Declaration Received</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpDoubleTdsRate" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpDoubleTdsRate">Double TDS Rate</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpTurnOver10Cr" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpTurnOver10Cr">Turn Over 10 Cr</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Bank Name</label>
+                    <input id="fld_SpBankName" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Bank Account Number</label>
+                    <input id="fld_SpBankAcNo" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">IFSC Code</label>
+                    <input id="fld_SpIfscCode" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpMsme" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpMsme">Is MSME</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">CR Period</label>
+                    <input id="fld_SpCrPeriod" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Detail Code</label>
+                    <input id="fld_SpDetailCode" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">CC Code</label>
+                    <input id="fld_SpCcCode" class="form-control  sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Retain Account Code</label>
+                    <input id="fld_SpRetainAcCode" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Invitation Email Status</label>
+                    <input id="fld_SpInvitationEmailStatus" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Vendor Approval Status</label>
+                    <input id="fld_SpVendorApprovalStatus" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpLock" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpLock">Lock</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_SpInternal" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_SpInternal">Is Internal</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<style>
+    .e-content .e-item {
+        padding: 0;
+    }
+</style>

@@ -1,0 +1,268 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Bank Cheque";
+}
+<div class="view-header">
+    <h4><i class="bi bi-wallet2 me-2 text-primary"></i>Bank Cheque</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_BANK_CHEQUE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Cheque</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="bankChequeGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="bankChequeModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bankChequeModalTitle">New Cheque</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBankChequeId" />
+                @await Html.PartialAsync("~/Views/Finance/Activities/BankCheque/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBankCheque()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+        var bankChequeList = [];
+        var bankLookup = [];
+
+        // tracks the actually-selected Bank value, independent of combo's internal .value getter timing
+        var selectedBankValue = null;
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_BANK_CHEQUE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_BANK_CHEQUE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var bankCombo = createLookupCombo("#fld_BcBank", "/finance/master/bank/GetLookup", "Bank",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list)
+                {
+                    bankLookup.push.apply(bankLookup, list); grid.refresh();
+                }
+            });
+
+        // capture the value the instant the user changes the dropdown
+        bankCombo.change = function (args) {
+            selectedBankValue = (args && args.itemData) ? args.itemData.id : bankCombo.value;
+        };
+
+        function bankDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = bankLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${rowKey}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${rowKey}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push(
+            //{ field: 'rowKey', headerText: 'Row Key', isPrimaryKey: true, width: 90, visible: false },
+            { field: 'bcBank', headerText: 'Bank', width: 260, valueAccessor: function (field, data) { return bankDisplay(data[field]); } },
+            { field: 'bcCheque', headerText: 'Cheque No.', width: 140 },
+            { field: 'bcPrinted', headerText: 'Printed', width: 100, displayAsCheckBox: true, textAlign: 'Center' }
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowResizing: true,
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+        grid.appendTo('#bankChequeGrid');
+
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/Finance/Activities/BankCheque/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    bankChequeList = r.result || [];
+                    bankChequeList.forEach(function (d) { d.rowKey = [d.bcBank, d.bcCheque].join('~~'); });
+                    grid.setProperties({ dataSource: bankChequeList });
+                },
+                error: function (xhr) {
+                    AlertBox('Unable to load Bank Cheque list (HTTP ' + xhr.status + ').', 'error');
+                }
+            });
+        }
+
+        // common helper so both openCreate() and openEdit() reset the same way
+        function resetValidationState() {
+            document.querySelectorAll('#bankChequeModal .is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+            var bankErr = document.getElementById('err_BcBank');
+            if (bankErr) bankErr.style.display = 'none';
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editBankChequeId').value = '';
+            document.getElementById('bankChequeModalTitle').textContent = 'New Cheque';
+            resetValidationState();
+            selectedBankValue = null;
+            clearForm();
+            document.querySelectorAll('#bankChequeModal [data-pk-field]').forEach(function (el) { el.disabled = false; el.readOnly = false; });
+            bankCombo.enabled = true;
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bankChequeModal'));
+            modal.show();
+        }
+
+        function openEdit(rowKey) {
+            isEdit = true;
+            var row = bankChequeList.find(function (r) { return r.rowKey === rowKey; });
+            if (!row) return;
+            document.getElementById('editBankChequeId').value = rowKey;
+            document.getElementById('bankChequeModalTitle').textContent = 'Edit Cheque';
+            resetValidationState();
+            fillForm(row);
+            document.querySelectorAll('#bankChequeModal [data-pk-field]').forEach(function (el) { el.disabled = true; el.readOnly = true; });
+            bankCombo.enabled = false;
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bankChequeModal'));
+            modal.show();
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#bankChequeModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#bankChequeModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            bankCombo.value = null;
+        }
+
+        function fillForm(row) {
+            bankCombo.value = (row.bcBank !== null && row.bcBank !== undefined) ? String(row.bcBank) : null;
+            selectedBankValue = (row.bcBank !== null && row.bcBank !== undefined) ? String(row.bcBank) : null;
+            setValue('fld_BcCheque', row.bcCheque);
+            setChecked('fld_BcPrinted', row.bcPrinted);
+        }
+
+        // validation function, same pattern used on other master pages
+        function validateBankChequeForm() {
+            let isValid = true;
+            let errorMessages = [];
+
+            const cheque = document.getElementById('fld_BcCheque');
+            const bankErr = document.getElementById('err_BcBank');
+
+            // reset previous state
+            cheque.classList.remove('is-invalid');
+            if (bankErr) bankErr.style.display = 'none';
+
+            // Bank required (only matters on create, since it's disabled while editing)
+            if (!isEdit && (selectedBankValue === null || selectedBankValue === undefined || selectedBankValue === '')) {
+                if (bankErr) bankErr.style.display = 'block';
+                errorMessages.push('Please select Bank.');
+                isValid = false;
+            }
+
+            // Cheque No. required
+            if (!cheque.value.trim()) {
+                cheque.classList.add('is-invalid');
+                errorMessages.push('Cheque No. is required.');
+                isValid = false;
+            }
+
+            if (!isValid) {
+                AlertBox(errorMessages.join('<br>'), 'error');
+            }
+
+            return isValid;
+        }
+
+        function saveBankCheque() {
+            if (!validateBankChequeForm()) return;
+
+            var dto = {
+                bcBank: parseInt(selectedBankValue) || 0,
+                bcCheque: document.getElementById('fld_BcCheque').value.trim(),
+                bcPrinted: document.getElementById('fld_BcPrinted').checked
+            };
+
+            if (isEdit) {
+                var oldKey = document.getElementById('editBankChequeId').value.split('~~');
+                $.ajax({
+                    url: '/Finance/Activities/BankCheque/Update?bcBank=' + oldKey[0] + '&bcCheque=' + encodeURIComponent(oldKey[1]),
+                    method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                });
+            } else {
+                $.ajax({
+                    url: '/Finance/Activities/BankCheque/Create', method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                });
+            }
+        }
+
+        function deleteRecord(rowKey) {
+            var row = bankChequeList.find(function (r) { return r.rowKey === rowKey; });
+            if (!row) return;
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Bank Cheque? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+                $.ajax({
+                    url: '/Finance/Activities/BankCheque/Delete?bcBank=' + row.bcBank + '&bcCheque=' + encodeURIComponent(row.bcCheque),
+                    method: 'DELETE',
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadList(); },
+                    error: function (x) {
+                        Swal.fire({ title: 'Error!', text: x.responseJSON?.message || x.responseJSON?.error || 'Delete failed.', icon: 'error' });
+                    }
+                });
+            });
+        }
+
+        function ReportInExcel()
+        {
+            window.location.href = '/Finance/Activities/BankCheque/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/Finance/Activities/BankCheque/ReportPdf';
+        }
+    </script>
+}

@@ -1,0 +1,625 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Print Salary Heads";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Print Salary Heads</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_PRINT_SALARY_HEADS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New PrintSalaryHeads</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="printSalaryHeadsGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="printSalaryHeadsModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="printSalaryHeadsModalTitle">New PrintSalaryHeads</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editPrintSalaryHeadsId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/PrintSalaryHeads/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="savePrintSalaryHeads()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_PRINT_SALARY_HEADS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_PRINT_SALARY_HEADS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+         // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${psCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${psCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'psCode', headerText: 'Code', isPrimaryKey: true, width: 130 },
+                    { field: 'psName', headerText: 'Name', width: 150 },
+                    { field: 'psShortName', headerText: 'Short Name', width: 150 },
+                    { field: 'psAddHeads', headerText: 'Add Heads', width: 150 },
+                    { field: 'psSubtractHeads', headerText: 'Substract Heads', width: 150 },
+                    { field: 'psPrintOrder', headerText: 'Print Order', width: 150, textAlign: 'Right' },
+                    { field: 'psPrintStdValue', headerText: 'Print Standard Value', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'psPrintDaysValue', headerText: 'Print Days Value', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'psLineNumber', headerText: 'Line Number', width: 150, textAlign: 'Right' },
+                    { field: 'psPrintBlank', headerText: 'Print Blank', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+        );
+
+                var grid = new ej.grids.Grid({
+                                    dataSource: [],
+                                        columns: gridColumns,
+                                        allowPaging: true,
+                                        showColumnChooser: true,
+                                       // enablePersistence: true,
+                                        allowSorting: true,
+                                        allowFiltering: true,
+                                        filterSettings: {
+                                            type: 'Excel'
+                                        },
+                                                    //======== Excep & PDF Download ==============
+                                                    toolbar: [
+                                                        'Search',
+                                                        'ColumnChooser',
+                                                        {
+                                                            text: 'Excel',
+                                                            prefixIcon: 'e-excelexport',
+                                                            id: 'Excel'
+                                                        },
+                                                        {
+                                                            text: 'PDF',
+                                                            prefixIcon: 'e-pdfexport',
+                                                            id: 'PDF'
+                                                        },
+                                                        {
+                                                            text: 'Refresh',
+                                                            prefixIcon: 'e-refresh',
+                                                            id: 'Refresh'
+                                                        }
+                                                    ],
+
+                                                    toolbarClick: function (args) {
+
+                                                        switch (args.item.id) {
+
+                                                            case 'Excel':
+                                                                ReportInExcel();
+                                                                break;
+
+                                                            case 'PDF':
+                                                                ReportInPdf();
+                                                                break;
+
+                                                            case 'Refresh':
+                                                                loadList();
+                                                                break;
+                                                        }
+                                                    },
+                                                    //======== Excep & PDF Download ==============
+
+                                });
+                                grid.appendTo('#printSalaryHeadsGrid');
+                                grid.dataBound = function () {
+                                    this.columns.forEach(col => {
+                                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                                        if (input) {
+                                            input.placeholder = col.headerText;
+                                        }
+                                    });
+                                };
+                                setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/printsalaryheads/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+
+       // ===================== Start Validation ==========================
+
+        var PS_NAME_REGEX = /^[A-Za-z .&'()\/-]+$/;
+        var PS_SHORT_NAME_REGEX = /^[A-Za-z .'()\/-]+$/;
+        var PS_HEADS_REGEX = /^[A-Za-z0-9 _,.&'()\/+-]+$/;
+
+        function validatePrintSalaryHeadsForm() {
+            clearValidation();
+
+            var valid = true;
+
+            var code = $('#fld_PsCode').val().trim();
+            var name = $('#fld_PsName').val().trim();
+            var shortName = $('#fld_PsShortName').val().trim();
+            var addHeads = $('#fld_PsAddHeads').val().trim();
+            var subtractHeads = $('#fld_PsSubtractHeads').val().trim();
+            var printOrder = $('#fld_PsPrintOrder').val().trim();
+            var lineNumber = $('#fld_PsLineNumber').val().trim();
+
+            // Print Salary Heads Code - TINYINT
+            if (!isEdit) {
+                if (!code) {
+                    setError('fld_PsCode', 'err_printSalaryHeadsCode',
+                        'Code is required.');
+                    valid = false;
+                }
+                else if (!/^\d+$/.test(code)) {
+                    setError('fld_PsCode', 'err_printSalaryHeadsCode',
+                        'Code must contain numbers only.');
+                    valid = false;
+                }
+                else if (Number(code) < 1 || Number(code) > 255) {
+                    setError('fld_PsCode', 'err_printSalaryHeadsCode',
+                        'Code must be between 1 and 255.');
+                    valid = false;
+                }
+            }
+
+            // Name - NVARCHAR(60), required
+            if (!name) {
+                setError('fld_PsName', 'err_printSalaryHeadsName',
+                    'Name is required.');
+                valid = false;
+            }
+            else if (name.length > 60) {
+                setError('fld_PsName', 'err_printSalaryHeadsName',
+                    'Name cannot exceed 60 characters.');
+                valid = false;
+            }
+            else if (!PS_NAME_REGEX.test(name)) {
+                setError('fld_PsName', 'err_printSalaryHeadsName',
+                    'Name contains invalid characters.');
+                valid = false;
+            }
+
+            // Short Name - NVARCHAR(20), optional
+            if (shortName.length > 20) {
+                setError('fld_PsShortName', 'err_printSalaryHeadsShortName',
+                    'Short Name cannot exceed 20 characters.');
+                valid = false;
+            }
+            else if (shortName && !PS_SHORT_NAME_REGEX.test(shortName)) {
+                setError('fld_PsShortName', 'err_printSalaryHeadsShortName',
+                    'Short Name contains invalid characters.');
+                valid = false;
+            }
+
+            // Add Heads - NVARCHAR(160), optional
+            if (addHeads.length > 160) {
+                setError('fld_PsAddHeads', 'err_printSalaryHeadsAddHeads',
+                    'Add Heads cannot exceed 160 characters.');
+                valid = false;
+            }
+            else if (addHeads && !PS_HEADS_REGEX.test(addHeads)) {
+                setError('fld_PsAddHeads', 'err_printSalaryHeadsAddHeads',
+                    'Add Heads contains invalid characters.');
+                valid = false;
+            }
+
+            // Subtract Heads - NVARCHAR(160), optional
+            if (subtractHeads.length > 160) {
+                setError('fld_PsSubtractHeads', 'err_printSalaryHeadsSubtractHeads',
+                    'Subtract Heads cannot exceed 160 characters.');
+                valid = false;
+            }
+            else if (subtractHeads && !PS_HEADS_REGEX.test(subtractHeads)) {
+                setError('fld_PsSubtractHeads', 'err_printSalaryHeadsSubtractHeads',
+                    'Subtract Heads contains invalid characters.');
+                valid = false;
+            }
+
+            // Print Order - TINYINT, optional
+            if (printOrder) {
+                if (!/^\d+$/.test(printOrder)) {
+                    setError('fld_PsPrintOrder', 'err_printSalaryHeadsPrintOrder',
+                        'Print Order must be a whole number.');
+                    valid = false;
+                }
+                else if (Number(printOrder) > 255) {
+                    setError('fld_PsPrintOrder', 'err_printSalaryHeadsPrintOrder',
+                        'Print Order cannot exceed 255.');
+                    valid = false;
+                }
+            }
+
+            // Line Number - TINYINT, optional
+            if (lineNumber) {
+                if (!/^\d+$/.test(lineNumber)) {
+                    setError('fld_PsLineNumber', 'err_printSalaryHeadsLineNumber',
+                        'Line Number must be a whole number.');
+                    valid = false;
+                }
+                else if (Number(lineNumber) > 255) {
+                    setError('fld_PsLineNumber', 'err_printSalaryHeadsLineNumber',
+                        'Line Number cannot exceed 255.');
+                    valid = false;
+                }
+            }
+
+            return valid;
+        }
+
+        // ===================== End Validation =====================
+
+
+        // ============ Live Validation on Input ============
+
+        function validateFieldOnInput(fieldId) {
+            const field = document.getElementById(fieldId);
+            if (!field) return;
+
+            field.addEventListener('input', function() {
+                validatePrintSalaryHeadsForm();
+            });
+
+            // Also validate dropdowns or other controls on change
+            field.addEventListener('change', function() {
+                validatePrintSalaryHeadsForm();
+            });
+        }
+
+        validateFieldOnInput('fld_PsCode');
+        validateFieldOnInput('fld_PsName');
+        validateFieldOnInput('fld_PsShortName');
+        validateFieldOnInput('fld_PsAddHeads');
+        validateFieldOnInput('fld_PsSubtractHeads');
+        validateFieldOnInput('fld_PsPrintOrder');
+        validateFieldOnInput('fld_PsLineNumber');
+
+        // ============ End Live Validation ============
+
+
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editPrintSalaryHeadsId').value = '';
+            document.getElementById('printSalaryHeadsModalTitle').textContent = 'New PrintSalaryHeads';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#printSalaryHeadsModal [data-pk-field]').forEach(function (el) {
+                const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('printSalaryHeadsModal'));
+            modal.show();
+        }
+
+        
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('printSalaryHeadsModalTitle').textContent = 'Edit printSalaryHeads';
+
+                const response = await fetch('/hrms/master/printsalaryheads/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get printSalaryHeads details.');
+                }
+
+                const printSalaryHeads = await response.json();
+
+                // Store primary key
+                document.getElementById('editPrintSalaryHeadsId').value = printSalaryHeads.psCode;
+
+                // Populate form from API response
+                fillForm(printSalaryHeads);
+
+                document.querySelectorAll('#printSalaryHeadsModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('printSalaryHeadsModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading printSalaryHeads:', error);
+
+                alert(error.message || 'Unable to load printSalaryHeads details.');
+            }
+        }
+
+        function savePrintSalaryHeads() 
+        {
+            if (!validatePrintSalaryHeadsForm()) {
+                return; }
+
+            var dto = 
+            {
+                psCode: parseFloat(document.getElementById('fld_PsCode').value) || 0,
+                psName: document.getElementById('fld_PsName').value,
+                psShortName: document.getElementById('fld_PsShortName').value,
+                psAddHeads: document.getElementById('fld_PsAddHeads').value,
+                psSubtractHeads: document.getElementById('fld_PsSubtractHeads').value,
+                psPrintOrder: parseFloat(document.getElementById('fld_PsPrintOrder').value) || 0,
+                psPrintStdValue: document.getElementById('fld_PsPrintStdValue').checked,
+                psPrintDaysValue: document.getElementById('fld_PsPrintDaysValue').checked,
+                psLineNumber: parseFloat(document.getElementById('fld_PsLineNumber').value) || 0,
+                psPrintBlank: document.getElementById('fld_PsPrintBlank').checked
+            };
+
+            if (isEdit) 
+            {
+                var id = document.getElementById('editPrintSalaryHeadsId').value;
+                   $.ajax({
+                        url: '/hrms/master/printsalaryheads/Update?id=' + encodeURIComponent(id),
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            } 
+            else 
+               {
+                     $.ajax({
+                            url: '/hrms/master/printsalaryheads/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#printSalaryHeadsModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#printSalaryHeadsModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) {
+            document.getElementById('fld_PsCode').value = row.psCode ?? '';
+            document.getElementById('fld_PsName').value = row.psName ?? '';
+            document.getElementById('fld_PsShortName').value = row.psShortName ?? '';
+            document.getElementById('fld_PsAddHeads').value = row.psAddHeads ?? '';
+            document.getElementById('fld_PsSubtractHeads').value = row.psSubtractHeads ?? '';
+            document.getElementById('fld_PsPrintOrder').value = row.psPrintOrder ?? '';
+            document.getElementById('fld_PsPrintStdValue').checked = !!row.psPrintStdValue;
+            document.getElementById('fld_PsPrintDaysValue').checked = !!row.psPrintDaysValue;
+            document.getElementById('fld_PsLineNumber').value = row.psLineNumber ?? '';
+            document.getElementById('fld_PsPrintBlank').checked = !!row.psPrintBlank;
+        }
+
+         function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this PrintSalaryHeads? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/printsalaryheads/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete PrintSalaryHeads',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'PrintSalaryHeads deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete PrintSalaryHeads.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/printsalaryheads/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/printsalaryheads/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation() {
+            $('#printSalaryHeadsModal .is-invalid').removeClass('is-invalid');
+
+            $('#err_printSalaryHeadsCode').text('');
+            $('#err_printSalaryHeadsName').text('');
+            $('#err_printSalaryHeadsShortName').text('');
+            $('#err_printSalaryHeadsAddHeads').text('');
+            $('#err_printSalaryHeadsSubtractHeads').text('');
+            $('#err_printSalaryHeadsPrintOrder').text('');
+            $('#err_printSalaryHeadsLineNumber').text('');
+        }
+    </script>
+}

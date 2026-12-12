@@ -1,0 +1,117 @@
+@* Create / Edit field inputs for UOM — rendered inside the modal in Index.cshtml *@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Configuration Name <span class="text-danger">*</span>
+        </label>
+        <input id="fld_ConfigurationName"
+               class="form-control"
+               type="text"
+               maxlength="100"
+               data-pk-field="true" />
+        <div id="err_ConfigurationName" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Company Name <span class="text-danger">*</span>
+        </label>
+        <input id="fld_CompanyName" class="form-control" type="text" />
+        <div id="err_CompanyName" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Company Address</label>
+        <textarea id="fld_CompanyAddress" class="form-control" rows="2"></textarea>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Purchase Email</label>
+        <input id="fld_PurchaseEmail" class="form-control" type="email" />
+        <div id="err_PurchaseEmail" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">General Email</label>
+        <input id="fld_GeneralEmail" class="form-control" type="email" />
+        <div id="err_GeneralEmail" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Fax Number</label>
+        <input id="fld_FaxNumber" class="form-control" type="text" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">GST Number</label>
+        <input id="fld_GstNumber" class="form-control" type="text" maxlength="15" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">PAN Number</label>
+        <input id="fld_PanNumber" class="form-control" type="text" maxlength="10" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">State Name</label>
+        <input id="fld_StateName" class="form-control" type="text" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Contact Numbers</label>
+        <input id="fld_ContactNumbers" class="form-control" type="text" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Document Title</label>
+        <input id="fld_DocumentTitle" class="form-control" type="text" />
+    </div>
+
+    <div class="col-md-12 mb-3">
+        <label class="form-label">Quotation Instruction</label>
+        <textarea id="fld_QuotationInstruction" class="form-control" rows="3"></textarea>
+    </div>
+
+    <div class="col-md-12 mb-3">
+        <label class="form-label">Enclosure Text</label>
+        <textarea id="fld_EnclosureText" class="form-control" rows="2"></textarea>
+    </div>
+
+    <div class="col-md-12 mb-3">
+        <label class="form-label">Thanking Text</label>
+        <textarea id="fld_ThankingText" class="form-control" rows="2"></textarea>
+    </div>
+
+    <div class="col-md-12 mb-3">
+        <label class="form-label">Closing Text</label>
+        <textarea id="fld_ClosingText" class="form-control" rows="2"></textarea>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Signature Company Text</label>
+        <input id="fld_SignatureCompanyText" class="form-control" type="text" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Issue Request No.</label>
+        <input id="fld_IssueRequestNo" class="form-control" type="text" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Cane Purchase Account Code </label>
+        <input id="fld_CanePurchaseAccountCode" class="form-control" type="text" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Society Account Code</label>
+        <input id="fld_SocietyAccountCode" class="form-control" type="text" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Council Account Code</label>
+        <input id="fld_CouncilAccountCode" class="form-control" type="text" />
+    </div>   
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Active Status</label>
+        <select id="fld_IsActive" class="form-select">
+            <option value="true" selected>Active</option>
+            <option value="false">Inactive</option>
+        </select>
+    </div>
+</div>

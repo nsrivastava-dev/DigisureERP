@@ -1,0 +1,617 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Employee Details";
+}
+
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Employee Details</h4>
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_EMP_ACCOUNTS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Employee Details</button>
+</div>
+@* <a href="@Url.Action("DownloadOvertimeTemplate", "EmployeeDetails")"
+   class="btn btn-success">
+    <i class="fa fa-download"></i>
+    Download Overtime Template
+</a> *@
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="employeeDetailsGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="employeeDetailsModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="employeeDetailsModalTitle">New Employee Details</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editEmployeeDetailsId" />     
+                @await Html.PartialAsync("~/Views/hrms/activities/employeedetails/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveEmployeeDetails()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+  @section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_HRMS_EMPLOYEE_DETAILS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_EMPLOYEE_DETAILS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+       
+          // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );        
+
+        var gridColumns = [];
+        var employeeLookup = [];
+        var salaryHeadLookup = [];
+
+        // Use Lookup
+        var Emolpyeecombo = createLookupCombo("#fld_EdCode", "/HRMS/Master/Employee/GetLookup", "Employee",
+            {
+                textField: "name",
+                valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Employee Name",
+                callback: function(list) {
+                    employeeLookup.push.apply(employeeLookup, list);
+                    grid.refresh();
+                }
+            }
+        );
+
+        var Salaryheadcombo = createLookupCombo("#fld_EdSlHead", "/HRMS/Master/sheads/GetLookup", "SHeads",
+            {
+                textField: "name",
+                valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Employee Name",
+                callback: function(list) {
+                    salaryHeadLookup.push.apply(salaryHeadLookup, list);
+                    grid.refresh();
+                }
+            }
+        );
+
+
+         function employeeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = employeeLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function SalaryheadDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = salaryHeadLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+
+        
+        (function() {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${edCode}&quot;,  &quot;${edSlHead}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${edCode}&quot;, &quot;${edSlHead}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+            (
+                { field: 'edCode', headerText: 'ED_CODE', isPrimaryKey: true, width: 130 , valueAccessor: function (field, data) { return employeeDisplay(data[field]); }},
+                { field: 'edSlHead', headerText: 'ED_SL_HEAD', isPrimaryKey: true, width: 150, valueAccessor: function (field, data) { return SalaryheadDisplay(data[field]); } },
+                { field: 'edPercent', headerText: 'ED_PERCENT', width: 150 },
+                { field: 'edAmount', headerText: 'ED_AMOUNT', width: 150 },
+                { field: 'edOfSeasonAmount', headerText: 'ED_OF_SeasonAmount', width: 150 },
+                {field: 'edLock',headerText: 'ED_LOCK',type: 'boolean',displayAsCheckBox: true, textAlign: 'Center',width: 110}
+           );
+
+
+        var grid = new ej.grids.Grid
+            (
+                {
+                    dataSource: [],
+                    columns: gridColumns,
+                    allowPaging: true,
+                    showColumnChooser: true,
+                    enablePersistence: true,
+                    allowSorting: true,
+                    allowResizing: true,
+                    allowFiltering: true,
+                    filterSettings: {
+                        type: 'Excel'
+                    },
+                    allowExcelExport: true,
+                    allowPdfExport: true,
+                    toolbar: ['Search','ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                    toolbarClick: function(args) {
+                        if (args.item.id === 'Refresh') { loadList(); return; }
+
+                        if (args.item.id === 'employeeDetailsGrid_excelexport') {
+                            var actionsColIndex = grid.columns.findIndex(function(c) { return c.headerText === 'Actions'; });
+                            grid.columns[actionsColIndex].visible = false;
+                            grid.refreshColumns();
+
+                            var excelExportProperties = {
+                                fileName: "Employee Details Activities Report.xlsx",
+                                theme: {
+                                    header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                    record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                                },
+                                header: {
+                                    headerRows: 2,
+                                    rows: [
+                                        { cells: [{ colSpan: grid.columns.length - 1, value: "EMPLOYEE DETAILS ACTIVITIES REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                        { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                    ]
+                                }
+                            };
+
+                            grid.excelExport(excelExportProperties).then(function() {
+                                grid.columns[actionsColIndex].visible = true;
+                                grid.refreshColumns();
+                            }).catch(function(err) {
+                                grid.columns[actionsColIndex].visible = true;
+                                grid.refreshColumns();
+                                console.error('Excel export failed:', err);
+                                AlertBox('Excel export failed. See browser console for details.', 'error');
+                            });
+                        }
+
+                        if (args.item.id === 'employeeDetailsGrid_pdfexport') {
+                            window.location.href = '/hrms/activities/employeedetails/ReportPdf';
+                        }
+                    },
+                }
+            );
+
+        grid.appendTo('#employeeDetailsGrid');
+        grid.dataBound = function() {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function() { loadList(); }, 300);
+
+        function loadList() {
+            grid.showSpinner();
+            $.ajax
+                ({
+                    url: '/hrms/activities/employeedetails/GetAll?_=' + new Date().getTime(),
+                    type: 'GET',
+                    cache: false,
+                    success: function(r) {
+                        console.log("GetAll Response =", r);
+
+                        grid.dataSource = r.result || [];
+                        grid.refresh();
+                    },
+                    complete: function() {
+                        grid.hideSpinner();
+                    }
+                });
+             }
+
+
+
+        
+           // =================================== Start Validation ===================================
+
+             var ED_PERCENT_REGEX = /^\d+(\.\d{1,2})?$/;
+              var ED_AMOUNT_REGEX = /^\d+(\.\d{1,2})?$/;
+
+              function validateEmployeeDetailsForm() {
+                clearValidation();
+
+            var valid = true;
+
+            var edCode = Emolpyeecombo.value;
+            var edSlHead = Salaryheadcombo.value;
+
+            var edPercent = $('#fld_EdPercent').val().trim();
+            var edAmount = $('#fld_EdAmount').val().trim();
+            var edSeasonAmount = $('#fld_EdSeasonAmount').val().trim();
+
+            // Employee 
+            if (!edCode) {
+                setError('fld_EdCode',  'err_EdCode', 'Employee is required.' );
+                valid = false;
+            } 
+            else if (!employeeLookup.some(function (item) { return String(item.id) === String(edCode); })  ) 
+            {
+                setError( 'fld_EdCode', 'err_EdCode', 'Please select a valid Employee.');
+                valid = false;
+            }
+
+            // Salary Head 
+            if (!edSlHead) {
+                setError('fld_EdSlHead', 'err_EdSlHead', 'Salary Head is required.' );
+                valid = false;
+            } 
+            else if (!salaryHeadLookup.some(function (item) { return String(item.id) === String(edSlHead); }) )
+            {
+                setError('fld_EdSlHead','err_EdSlHead', 'Please select a valid Salary Head.');
+                valid = false;
+            }
+
+            // Employee Details Percent
+            if (edPercent !== '') {
+                if (!ED_PERCENT_REGEX.test(edPercent) || !Number.isFinite(Number(edPercent)) ||  Number(edPercent) < 0 || Number(edPercent) > 100
+                ) {
+                    setError( 'fld_EdPercent', 'err_EdPercent', 'Percent must be between 0 and 100 with up to 2 decimal places.' );
+                    valid = false;
+                } 
+                else if (edPercent.replace('.', '').length > 18) {
+                    setError('fld_EdPercent', 'err_EdPercent', 'Percent exceeds the supported numeric range.' );
+                    valid = false;
+                }
+            }
+
+            // Employee Details Amount 
+            if (edAmount !== '') {
+                if ( !ED_AMOUNT_REGEX.test(edAmount) || !Number.isFinite(Number(edAmount)) || Number(edAmount) < 0 ) 
+                {
+                    setError('fld_EdAmount', 'err_EdAmount', 'Amount must be a non-negative number with up to 2 decimal places.' );
+                    valid = false;
+                }
+                else if (edAmount.replace('.', '').length > 18) {
+                    setError( 'fld_EdAmount', 'err_EdAmount', 'Amount exceeds the supported numeric range.');
+                    valid = false;
+                }
+            }
+
+            // Season Amount - Optional
+            if (edSeasonAmount !== '') {
+                if (!ED_AMOUNT_REGEX.test(edSeasonAmount) ||  !Number.isFinite(Number(edSeasonAmount)) ||  Number(edSeasonAmount) < 0 )
+                {
+                    setError('fld_EdSeasonAmount', 'err_EdSeasonAmount', 'Season Amount must be a non-negative number with up to 2 decimal places.');
+                    valid = false;
+                } 
+                else if (edSeasonAmount.replace('.', '').length > 18) {
+                    setError('fld_EdSeasonAmount', 'err_EdSeasonAmount', 'Season Amount exceeds the supported numeric range.' );
+                    valid = false;
+                }
+                }
+
+                return valid;
+            }
+
+            // Live validation - same pattern as Bank page
+            function validateFieldOnInput(fieldId) {
+                const field = document.getElementById(fieldId);
+
+                if (!field) return;
+
+                field.addEventListener('input', function () {
+                    validateEmployeeDetailsForm();
+                });
+            }
+
+            validateFieldOnInput('fld_EdCode');
+            validateFieldOnInput('fld_EdSlHead');
+            validateFieldOnInput('fld_EdPercent');
+            validateFieldOnInput('fld_EdAmount');
+            validateFieldOnInput('fld_EdSeasonAmount');
+
+           // =================================== End Validation ===================================
+
+          function openCreate() {
+            console.log("openCreate() function called");
+            isEdit = false;
+            Emolpyeecombo.readonly = false;     // edit ke baad create me wapas editable
+            Salaryheadcombo.readonly = false;
+            document.getElementById('editEmployeeDetailsId').value = '';
+            document.getElementById('employeeDetailsModalTitle').textContent = 'New Employee Details';
+            clearForm();
+            clearValidation();
+            Emolpyeecombo.value = null;
+            Salaryheadcombo.value = null;
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#employeeDetailsModal [data-pk-field]').forEach(function(el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeDetailsModal'));
+            modal.show();
+        }
+
+          async function openEdit(edCode, edSlHead) {
+            clearValidation();
+            isEdit = true;
+            try {
+               // Show loading state if required
+                document.getElementById('employeeDetailsModalTitle').textContent = 'Edit Employee Details';
+
+                const response = await fetch('/hrms/activities/employeeDetails/GetById?edCode=' + encodeURIComponent(edCode) + '&edSlHead=' + edSlHead, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get Employee Details .');
+                }
+
+                const employeeDetails = await response.json();
+
+               // Store primary key
+                document.getElementById('editEmployeeDetailsId').value = employeeDetails.edCode + '_' + employeeDetails.edSlHead;
+
+               // Populate form from API response
+                fillForm(employeeDetails);
+
+                // Employee Code ko read-only karo (Syncfusion ComboBox)
+                Emolpyeecombo.readonly = true;
+                Salaryheadcombo.readonly = true;
+
+                document.querySelectorAll('#employeeDetailsModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('employeeDetailsModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading employeeDetails:', error);
+
+              //  Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load employee Details.');
+            }
+        }
+
+
+        function saveEmployeeDetails() {
+            if (!validateEmployeeDetailsForm()) return;
+            clearValidation();
+            var dto = {
+                edCode: Emolpyeecombo.value ,
+                edSlHead: Salaryheadcombo.value ,
+                edPercent: parseInt(document.getElementById('fld_EdPercent').value) || 0,                   
+                edAmount: parseInt(document.getElementById('fld_EdAmount').value) || 0,                   
+                edOfSeasonAmount: parseInt(document.getElementById('fld_EdSeasonAmount').value) || 0,
+                edLock: document.getElementById('fld_EdLock').checked,
+            };
+            if (isEdit) {
+              var id = document.getElementById('editEmployeeDetailsId').value;  
+              var parts = id.split('_');
+              var edCode = parts[0];
+              var edSlHead = parts[1];
+              
+              console.log("Update EdCode =", edCode);
+              console.log("Update EdSlHead =", edSlHead);   
+              
+              $.ajax
+              ({ 
+                   url: '/hrms/activities/employeeDetails/Update?EdCode=' + encodeURIComponent(edCode) + '&EdSlHead=' + edSlHead,
+                   method: 'POST',
+                   contentType: 'application/json',
+                   data: JSON.stringify(dto),
+                      success: function (response)
+                      {
+                          if (response.success)
+                          {
+                              AlertBox(response.message, 'success');
+                              loadList();
+                          }
+                          else
+                          {
+                              AlertBox(response.message, 'error');
+                              loadList();
+                          }
+                          modal.hide(); 
+                          loadList();
+                      },
+                      error: function (x)
+                      {
+                          AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error');
+                      }
+              });
+           }
+              else {
+                $.ajax
+                ({ 
+                    url: '/hrms/activities/employeeDetails/Create', 
+                    method: 'POST', 
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                  success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                    },
+                    error: function (x)
+                    {
+                        AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error');
+                    }
+                });
+            }
+        }
+
+         function fillForm(row) {
+            Emolpyeecombo.value = row.edCode != null ? String(row.edCode) : null;
+            Salaryheadcombo.value = row.edSlHead != null ? String(row.edSlHead) : null;
+            setValue('fld_EdPercent', row.edPercent);
+            setValue('fld_EdAmount', row.edAmount);
+            setValue('fld_EdSeasonAmount', row.edOfSeasonAmount);
+            setChecked('fld_EdLock', row.edLock);
+               
+        }
+
+
+           function deleteRecord(edCode, edSlHead) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Employee Details? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/activities/employeeDetails/Delete?edCode=' + encodeURIComponent(edCode) + '&edSlHead=' + edSlHead,
+                    method: 'DELETE',
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+                            const html = `
+                                <div class="text-start">
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `;
+                            Swal.fire({
+                                title: 'Cannot Delete Employee Details',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Employee Details deleted successfully.',
+                                'success'
+                            );
+                            loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Employee Details.',
+                            'error'
+                        );
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+          function clearValidation() {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_EdCode').text('');
+            $('#err_EdSlHead').text('');
+            $('#err_EdPercent').text('');
+            $('#err_EdAmount').text('');
+            $('#err_EdSeasonAmount').text('');
+        }
+        
+
+    </script>
+  }
+ 

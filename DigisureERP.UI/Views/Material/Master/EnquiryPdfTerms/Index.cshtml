@@ -1,0 +1,517 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Uom";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Enquiry Pdf Terms</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_ENQUIRY_PDFTERMS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New  Enquiry PdfTerms</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="enquiryPdfTermsGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="enquiryPdfTermsModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="enquiryPdfTermsModalTitle">New Enquiry PdfTerms</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editEnquiryPdfTermsId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Material/Master/enquiryPdfTerms/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveEnquiryPdfTerms()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+<script  >
+var modal = null, isEdit = false;
+
+        var enqConfigData = [];
+        var enqConfigCombo = createLookupCombo("#fld_ConfigurationId", "/material/master/EnquiryConfiguration/GetAll", "EnquiryConfiguration",
+            {
+                textField: "configurationName",
+                valueField: "id",
+                concatFields: true,
+                callback: function (list) {
+                    enqConfigData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+
+// Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_MATERIAL_ENQUIRY_PDFTERMS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_ENQUIRY_PDFTERMS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ExcelExport,
+            ej.grids.ColumnChooser,
+            ej.grids.PdfExport
+        );
+
+        var gridColumns = [
+            {
+                headerText: 'Actions',
+                field: 'actions',
+                width: 120,
+                textAlign: 'Center',
+                template: function (data) {
+                    var html = '';
+
+                    if (canEditPerm) {
+                        html += '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                            'title="Edit" ' +
+                            'onclick="openEdit(\'' + data.id + '\')">' +
+                            '<i class="bi bi-pencil"></i></button>';
+                    }
+
+                    if (canDeletePerm) {
+                        html += '<button class="btn btn-sm btn-outline-danger" ' +
+                            'title="Delete" ' +
+                            'onclick="deleteRecord(\'' + data.id + '\')">' +
+                            '<i class="bi bi-trash"></i></button>';
+                    }
+
+                    return html;
+                }
+            },
+            { field: 'configurationId', headerText: 'Configuration Name', valueAccessor: lookupValueAccessor(enqConfigData, "id", "configurationName") },
+            { field: 'termNumber', headerText: 'Term Number', width: 180 },
+            { field: 'termText', headerText: 'Term Text', width: 200 },
+            {
+                field: 'isActive',
+                headerText: 'Status',
+                width: 100,
+                textAlign: 'Center',
+                template: function (data) {
+                    return data.isActive
+                        ? '<span class="badge bg-success">Active</span>'
+                        : '<span class="badge bg-secondary">Inactive</span>';
+                }
+            }
+        ];
+
+
+        var exportColumns = gridColumns
+            .filter(col => col.field !== "actions") // Exclude Actions column
+            .map(col => {
+                var exportCol = { ...col }; // Clone column
+
+                delete exportCol.width;      // Remove width
+                delete exportCol.template;   // Remove template
+                delete exportCol.clipMode;
+                delete exportCol.textAlign;  // Optional
+
+                return exportCol;
+            });
+
+// (function () {
+//     var tmpl = '';
+//     if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${uomCode})"><i class="bi bi-pencil"></i></button>';
+//             if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${uomCode})"><i class="bi bi-trash"></i></button>';
+//     if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+// })();
+
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    allowPaging: true,
+    allowSorting: true,
+    allowExcelExport: true,
+    allowPdfExport: true,
+    showColumnChooser: true,
+    allowFiltering: true,
+    filterSettings: {
+        type: 'Excel'
+    },
+            toolbar: ['Search', 'ColumnChooser', {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }],
+    toolbarClick: function (args) {
+
+                if (args.item.id.indexOf('Refresh') !== -1) {
+                    loadList();
+                }
+            },
+
+    // Excel Header Styling
+    excelHeaderQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.bold = true;
+                args.style.backColor = "#4472C4";
+                args.style.fontColor = "#FFFFFF";
+                args.style.hAlign = "Center";
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+
+    // Excel Data Cell Styling
+    excelQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+    columns: gridColumns
+});
+        grid.appendTo('#enquiryPdfTermsGrid');
+loadList();
+
+function loadList() {
+            $.get('/Material/Master/EnquiryPdfTerms/GetAll', function (r) { console.log(r.result); grid.dataSource = r.result || []; grid.refresh(); });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+            document.getElementById('editEnquiryPdfTermsId').value = '';
+            document.getElementById('enquiryPdfTermsModalTitle').textContent = 'New Enquiry PdfTerms';
+    clearForm();
+
+    // Show the natural-key field for new records.
+            document.querySelectorAll('#enquiryPdfTermsModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('enquiryPdfTermsModal'));
+    modal.show();
+}
+
+        async function openEdit(id) {
+            //alert(id)
+            clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('enquiryPdfTermsModalTitle').textContent = 'Edit Enquiry Pdf Terms';
+
+                const response = await fetch('/Material/Master/EnquiryPdfTerms/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get Enquiry Configuration details.');
+                }
+
+                const enquiryConfiguration = await response.json();
+                console.log(enquiryConfiguration)
+
+                // Store primary key
+                document.getElementById('editEnquiryPdfTermsId').value = enquiryConfiguration.id;
+
+                // Populate form from API response
+                fillForm(enquiryConfiguration);
+
+                // Hide Plant Code while editing
+                // document.querySelectorAll('#enquiryConfigurationModal [data-pk-field]').forEach(function (el) {
+                //     const col = el.closest('.col-md-6');
+                //     if (col) {
+                //         col.style.display = '';
+                //         el.readOnly = true;
+                //     }
+                //     el.classList.add('bg-light');
+                // });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('enquiryPdfTermsModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading enquiry Configuration:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load enquiry Configuration details.');
+            }
+        }
+
+
+
+
+
+// function openEdit(id) {
+//     isEdit = true;
+//     var row = grid.dataSource.find(function (r) { return r.uomCode === id; });
+//     if (!row) return;
+//     document.getElementById('editUomId').value = id;
+//     document.getElementById('uomModalTitle').textContent = 'Edit Uom';
+//     fillForm(row);
+
+//     // Hide the natural-key field when editing — the key is immutable.
+//     document.querySelectorAll('#uomModal [data-pk-field]').forEach(function (el) {
+//         el.closest('.col-md-6').style.display = 'none';
+//     });
+
+//     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('uomModal'));
+//     modal.show();
+// }
+
+        function saveEnquiryPdfTerms() {
+            let valid = true;
+
+            clearValidation();
+
+            const configurationId = enqConfigCombo.value;
+            const termNumber = $('#fld_TermNumber').val();
+            const termText = $('#fld_TermText').val().trim();
+
+            const dto = {
+                configurationId: configurationId ? parseInt(configurationId, 10) : null,
+                termNumber: termNumber ? parseInt(termNumber, 10) : null,
+                termText: nullIfEmpty(termText),
+                isActive: $('#fld_IsActive').val() === 'true'
+            };
+
+            if (!dto.configurationId || dto.configurationId <= 0) {
+                setError(
+                    'fld_ConfigurationId',
+                    'err_ConfigurationId',
+                    'Please select a configuration.'
+                );
+                valid = false;
+            }
+
+            if (!Number.isInteger(dto.termNumber) || dto.termNumber <= 0) {
+                setError(
+                    'fld_TermNumber',
+                    'err_TermNumber',
+                    'Term Number must be a positive integer.'
+                );
+                valid = false;
+            }
+
+            if (!dto.termText) {
+                setError(
+                    'fld_TermText',
+                    'err_TermText',
+                    'Term Text is required.'
+                );
+                valid = false;
+            }
+
+            if (!valid) return;
+
+            const isUpdating = isEdit;
+            const id = $('#editEnquiryPdfTermsId').val();
+
+            if (isUpdating && !id) {
+                AlertBox('Record ID is missing.', 'error');
+                return;
+            }
+
+            $.ajax({
+                url: isUpdating
+                    ? '/Material/Master/EnquiryPdfTerms/Update?id=' + encodeURIComponent(id)
+                    : '/Material/Master/EnquiryPdfTerms/Create',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(dto),
+
+                success: function (response) {
+                    if (response.success) {
+                        AlertBox(
+                            response.message || 'Enquiry PDF term saved successfully.',
+                            'success'
+                        );
+
+                        loadList();
+                        modal.hide();
+                    } else {
+                        AlertBox(
+                            response.message || 'Unable to save enquiry PDF term.',
+                            'error'
+                        );
+                    }
+                },
+
+                error: function (x) {
+                    AlertBox(
+                        x.responseJSON?.error ||
+                        (isUpdating
+                            ? 'Update failed.'
+                            : 'Create failed.'),
+                        'error'
+                    );
+                }
+            });
+        }
+
+        function fillForm(row) {
+            enqConfigCombo.value =
+                row.configurationId ?? '';
+
+            document.getElementById('fld_TermNumber').value =
+                row.termNumber ?? '';
+
+            document.getElementById('fld_TermText').value =
+                row.termText ?? '';
+
+            document.getElementById('fld_IsActive').value =
+                String(row.isActive ?? true);
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Enquiry Pdf Term? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/Material/Master/EnquiryPdfTerms/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                                    <tr>
+                                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                        <td class="text-end fw-bold">
+                                                            ${item.recordCount ?? 0}
+                                                        </td>
+                                                    </tr>
+                                                `;
+                            });
+
+                            const html = `
+                                                <div class="text-start">
+                                                    <div class="alert alert-danger mb-3">
+                                                        <strong>Deletion not allowed.</strong>
+                                                        <br>
+                                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <strong>Parent Table:</strong>
+                                                        ${escapeHtml(first.parentTable || '')}
+                                                        <br>
+                                                        <strong>Primary Key:</strong>
+                                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                                    </div>
+                                                    <div class="table-responsive"
+                                                         style="max-height:350px; overflow-y:auto;">
+                                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                                            <thead class="table-light">
+                                                                <tr>
+                                                                    <th>Schema</th>
+                                                                    <th>Child Table</th>
+                                                                    <th>Foreign Key</th>
+                                                                    <th>FK Column</th>
+                                                                    <th class="text-end">Records</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                ${rows}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Enquiry Pdf Terms',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'Enquiry Pdf Term deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete Enquiry Pdf Term.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+
+        function clearValidation() {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_ConfigurationId').text('');
+            $('#err_TermNumber').text('');
+            $('#err_TermText').text('');
+        }
+</script>
+}

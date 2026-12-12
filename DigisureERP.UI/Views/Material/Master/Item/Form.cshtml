@@ -1,0 +1,368 @@
+<div id="itemTabs">
+
+    <div class="e-tab-header">
+        <div>General Info</div>
+        <div>Stock Details</div>
+        <div>Costing</div>
+        <div>Q / M Stock</div>
+        <div>Consumption</div>
+        <div>Tax &amp; GST</div>
+        <div>Classification &amp; QC</div>
+        <div>Accounts &amp; Other</div>
+    </div>
+
+    <div class="e-content">
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Item Code</label>
+                    <input id="fld_ICode" class="form-control" type="text" data-pk-field="true" />
+                    <div id="err_ICode" class="invalid-feedback"></div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Item Name</label>
+                    <input id="fld_IName" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Long Name</label>
+                    <input id="fld_ILongName" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Old Code</label>
+                    <input id="fld_IOldCode" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">UOM</label>
+                    <input id="fld_IUom" class="form-control sync-clear" type="text" />
+                    <div id="err_IUom" class="invalid-feedback"></div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">S UOM</label>
+                    <input id="fld_ISUom" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Factor</label>
+                    <input id="fld_IFactor" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Category</label>
+                    <input id="fld_ICategory" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Category Type</label>
+                    <input id="fld_ICatType" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Type</label>
+                    <input id="fld_IType" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Class [A/B/C]</label>
+                    <input id="fld_IClass" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Criticality</label>
+                    <input id="fld_IVed" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Narration</label>
+                    <input id="fld_INarr" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ICritical" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ICritical">Is Critical</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Max Level</label>
+                    <input id="fld_IMaxlev" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Min. Level</label>
+                    <input id="fld_IMinlev" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Re Order Level</label>
+                    <input id="fld_IReorder" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Stock</label>
+                    <input id="fld_IStock" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Stock Value</label>
+                    <input id="fld_IStockVal" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">B Stock</label>
+                    <input id="fld_IBStock" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">B Value</label>
+                    <input id="fld_IBValue" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Location</label>
+                    <input id="fld_ILocation" class="form-control sync-clear" type="text" />
+                    
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Packet Size</label>
+                    <input id="fld_IPacketSize" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Lead</label>
+                    <input id="fld_ILead" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Sub-Store Code</label>
+                    <input id="fld_ISsCode" class="form-control sync-clear" type="text" />
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PO Rate</label>
+                    <input id="fld_IPoRt" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Avg. Rate</label>
+                    <input id="fld_IAvrRt" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">PP VAR Percent</label>
+                    <input id="fld_IPoVarPercent" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Op Val</label>
+                    <input id="fld_IOpBal" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Op Value</label>
+                    <input id="fld_IOpVal" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">B Op Val</label>
+                    <input id="fld_IBOpBal" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">B Op Value</label>
+                    <input id="fld_IBOpVal" class="form-control" type="number" />
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Q Op Stock</label>
+                    <input id="fld_IQOpStock" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Q Op Value</label>
+                    <input id="fld_IQOpValue" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">M Op Stock</label>
+                    <input id="fld_IMOpStock" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">M Op Value</label>
+                    <input id="fld_IMOpValue" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Q Stock</label>
+                    <input id="fld_IQStock" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Q Value</label>
+                    <input id="fld_IQValue" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">M Stock</label>
+                    <input id="fld_IMStock" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">M Value</label>
+                    <input id="fld_IMValue" class="form-control" type="number" />
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 1 Cons Quantity</label>
+                    <input id="fld_ILast1ConsQty" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 1 Cons Amount</label>
+                    <input id="fld_ILast1ConsAmt" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 2 Cons Quantity</label>
+                    <input id="fld_ILast2ConsQty" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 2 Cons Amount</label>
+                    <input id="fld_ILast2ConsAmt" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 3 Cons Quantity</label>
+                    <input id="fld_ILast3ConsQty" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 3 Cons Amount</label>
+                    <input id="fld_ILast3ConsAmt" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 4 Cons Quantity</label>
+                    <input id="fld_ILast4ConsQty" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last 4 Cons Amount</label>
+                    <input id="fld_ILast4ConsAmt" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last Receipt Date</label>
+                    <input id="fld_ILastReceiptDate" class="form-control" type="date" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Last Issue Date</label>
+                    <input id="fld_ILastIssueDate" class="form-control" type="date" />
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Tax</label>
+                    <input id="fld_IETax" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">HSN Code</label>
+                    <input id="fld_IHsnCode" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">SGST Rate</label>
+                    <input id="fld_ISgstRate" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">CGST Rate</label>
+                    <input id="fld_ICgstRate" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">IGST Rate</label>
+                    <input id="fld_IIgstRate" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_INonGstinItem" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_INonGstinItem">Is Non GST Item</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_IExempted" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_IExempted">Exempted</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">LAB Category</label>
+                    <input id="fld_ILabCategory" class="form-control" type="number" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Service Category</label>
+                    <input id="fld_ISerCatCode" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">CET Number</label>
+                    <input id="fld_ICetNo" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_IQcBefore" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_IQcBefore">QC Before</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_IQcAfter" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_IQcAfter">QC After</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ICOrI" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ICOrI">C OR I</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_ILock" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_ILock">Lock</label>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_IObselete" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_IObselete">Obselete</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="row pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Account Head</label>
+                    <input id="fld_IAchead" class="form-control" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Budget Head</label>
+                    <input id="fld_IBhead" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Cost Centre</label>
+                    <input id="fld_ICcnt" class="form-control sync-clear" type="text" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Add Date</label>
+                    <input id="fld_IAddDate" class="form-control" type="date" />
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+
+
+<style>
+    .e-content .e-item {
+        padding: 0;
+    }
+</style>

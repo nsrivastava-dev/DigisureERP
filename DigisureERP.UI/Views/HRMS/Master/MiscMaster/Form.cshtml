@@ -1,0 +1,30 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 27 Jun 2026
+//============================================================================
+Create / Edit field inputs for MiscMaster — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Misc Master Code<span class="text-danger">*</span></label>
+            <input id="fld_MsCode" class="form-control" type="text" data-pk-field="true"  maxlength="6" />
+            <div id="err_miscMasterCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Misc Master Name<span class="text-danger">*</span></label>
+            <input id="fld_MsName" class="form-control" type="text"  maxlength="30" />
+            <div id="err_miscMasterName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Misc Master Type</label>
+            <input id="fld_MsType" class="form-control" type="number" />
+            <div id="err_miscMasterType" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Fare</label>
+            <input id="fld_MsFare" class="form-control" type="number"  maxlength="22" />
+            <div id="err_miscMasterFare" class="invalid-feedback"></div>
+
+        </div>
+</div>

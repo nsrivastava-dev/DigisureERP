@@ -1,0 +1,518 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Bank Statement";
+}
+<div class="view-header">
+    <h4><i class="bi bi-bank2 me-2 text-primary"></i>Bank Statement</h4>
+    <div class="d-flex gap-2">
+        <button class="btn btn-success" asp-permission="MANAGE_FINANCE_BANK_STATEMENT" asp-permission-op="Add" onclick="openImport()"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Import from Excel</button>
+        <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_BANK_STATEMENT" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Entry</button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="bankStatementGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="bankStatementModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bankStatementModalTitle">New Entry</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBankStatementId" />
+                @await Html.PartialAsync("~/Views/Finance/Activities/BankStatement/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBankStatement()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ── Import from Excel modal ───────────────────────────────────────────────── *@
+<div class="modal fade" id="importExcelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="bi bi-file-earmark-spreadsheet me-2 text-success"></i>Import Bank Statement from Excel</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="impForm" autocomplete="off">
+                    @Html.AntiForgeryToken()
+                    <div class="row g-2">
+
+                        <div class="col-md-4">
+                            <label class="form-label">Bank <span class="text-danger">*</span></label>
+                            <input type="text" id="imp_BankCode" class="form-control" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">From Date <span class="text-danger">*</span></label>
+                            <input type="date" id="imp_FromDate" class="form-control" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">To Date <span class="text-danger">*</span></label>
+                            <input type="date" id="imp_ToDate" class="form-control" />
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Ignore Header Lines</label>
+                            <input type="number" id="imp_HeaderLines" class="form-control" value="1" min="0" max="20" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Sheet Number</label>
+                            <input type="number" id="imp_SheetNumber" class="form-control" value="1" min="1" max="20" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Date Column</label>
+                            <input type="number" id="imp_DateCol" class="form-control" value="1" min="1" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Description Column</label>
+                            <input type="number" id="imp_DescCol" class="form-control" value="4" min="1" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Cheque No Column</label>
+                            <input type="number" id="imp_ChqCol" class="form-control" value="3" min="1" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Value Date Column <small class="text-muted">(blank = use Tx Date)</small></label>
+                            <input type="number" id="imp_ValueDateCol" class="form-control" placeholder="(optional)" min="1" />
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end gap-3 pb-1">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="imp_SeparateCols" checked onchange="toggleImportMode()" />
+                                <label class="form-check-label" for="imp_SeparateCols">Debit &amp; Credit in separate columns</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="imp_NumericChq" checked />
+                                <label class="form-check-label" for="imp_NumericChq">Numeric Cheque No only</label>
+                            </div>
+                        </div>
+
+                        <div id="impSeparateGroup" class="col-12">
+                            <div class="row g-2">
+                                <div class="col-md-3">
+                                    <label class="form-label">Debit Column</label>
+                                    <input type="number" id="imp_DebitCol" class="form-control" value="5" min="1" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Credit Column</label>
+                                    <input type="number" id="imp_CreditCol" class="form-control" value="6" min="1" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="impSingleGroup" class="col-12" style="display:none">
+                            <div class="row g-2">
+                                <div class="col-md-3">
+                                    <label class="form-label">Amount Column</label>
+                                    <input type="number" id="imp_AmountCol" class="form-control" value="5" min="1" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Dr/Cr Column</label>
+                                    <input type="number" id="imp_DrCrCol" class="form-control" value="6" min="1" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Debit Symbol</label>
+                                    <input type="text" id="imp_DebitSymbol" class="form-control" value="DR" maxlength="10" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 mt-2">
+                            <label class="form-label">Excel File <span class="text-danger">*</span></label>
+                            <input type="file" id="imp_File" class="form-control" accept=".xls,.xlsx" />
+                        </div>
+
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button id="btnImportProcess" class="btn btn-success" onclick="submitImport()">
+                    <i class="bi bi-cloud-upload me-1"></i>Process
+                </button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+var bankStatementList = [];
+var bankLookup = [];
+
+function setDateValue(id, value) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.value = value ? value.substring(0, 10) : '';
+}
+
+var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_BANK_STATEMENT", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_BANK_STATEMENT", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+var bankCombo = createLookupCombo("#fld_BsBank", "/finance/master/bank/GetLookup", "Bank",
+    {
+        textField: "name",
+        valueField: "id",
+        callback: function (list) { bankLookup.push.apply(bankLookup, list); grid.refresh(); }
+    }
+);
+
+function bankDisplay(code) {
+    if (code === null || code === undefined || code === '') return '';
+    var row = bankLookup.find(function (r) { return String(r.id) === String(code); });
+    return row ? (code + ' — ' + (row.name || '')) : String(code);
+}
+
+var gridColumns = [];
+
+(function () {
+    var tmpl = '';
+    if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${rowKey}&quot;)"><i class="bi bi-pencil"></i></button>';
+    if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${rowKey}&quot;)"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+gridColumns.push(
+    { field: 'rowKey', headerText: 'Row Key', isPrimaryKey: true, width: 90, visible: false },
+    { field: 'bsBank', headerText: 'Bank', width: 220, valueAccessor: function (field, data) { return bankDisplay(data[field]); } },
+    { field: 'bsDate', headerText: 'Date', width: 130, type: 'date', format: 'dd MMM yyyy' },
+    { field: 'bsSrNo', headerText: 'Sr. No.', width: 90, textAlign: 'Right' },
+    { field: 'bsAmount', headerText: 'Amount', width: 130, textAlign: 'Right', format: 'N2' },
+    { field: 'bsDbCr', headerText: 'Dr/Cr', width: 80, displayAsCheckBox: true, textAlign: 'Center' },
+    { field: 'bsChqNo', headerText: 'Cheque No.', width: 130 },
+    { field: 'bsValueDt', headerText: 'Value Dt', width: 130, type: 'date', format: 'dd MMM yyyy' },
+    { field: 'bsTag', headerText: 'Tag', width: 90, textAlign: 'Right' },
+    { field: 'bsDescription', headerText: 'Description', width: 220 },
+    { field: 'bsIntrest', headerText: 'Interest', width: 90, displayAsCheckBox: true, textAlign: 'Center' },
+    { field: 'bsContra', headerText: 'Contra', width: 90, displayAsCheckBox: true, textAlign: 'Center', valueAccessor: function (field, data) { return !!data[field] && data[field] !== '0'; } }
+);
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    allowPaging: true,
+    allowSorting: true,
+    allowResizing: true,
+    allowFiltering: true,
+    filterSettings: { type: 'Excel' },
+    toolbar: [
+        'Search',
+        { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+        { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+        { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+    ],
+    toolbarClick: function (args) {
+        switch (args.item.id) {
+            case 'Excel': ReportInExcel(); break;
+            case 'PDF': ReportInPdf(); break;
+            case 'Refresh': loadList(); break;
+        }
+    },
+    columns: gridColumns
+});
+grid.appendTo('#bankStatementGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) input.placeholder = col.headerText;
+    });
+};
+
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() {
+    $.ajax({
+        url: '/Finance/Activities/BankStatement/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            bankStatementList = r.result || [];
+            bankStatementList.forEach(function (d) { d.rowKey = [d.bsBank, d.bsDate, d.bsSrNo].join('~~'); });
+            grid.dataSource = bankStatementList;
+            grid.refresh();
+        },
+        error: function (xhr) {
+            console.error('Failed to load Bank Statement list:', xhr.status, xhr.responseText);
+            AlertBox('Unable to load Bank Statement list (HTTP ' + xhr.status + '). Check console for details.', 'error');
+        }
+    });
+}
+
+function openCreate() {
+    isEdit = false;
+    document.getElementById('editBankStatementId').value = '';
+    document.getElementById('bankStatementModalTitle').textContent = 'New Entry';
+    clearForm();
+    document.querySelectorAll('#bankStatementModal [data-pk-field]').forEach(function (el) {
+        el.closest('.mb-2').style.display = '';
+        el.disabled = false; el.readOnly = false;
+    });
+    bankCombo.enabled = true;
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bankStatementModal'));
+    modal.show();
+}
+
+// function openEdit(rowKey) {
+//     isEdit = true;
+//     var row = bankStatementList.find(function (r) { return r.rowKey === rowKey; });
+//     if (!row) return;
+//     document.getElementById('editBankStatementId').value = rowKey;
+//     document.getElementById('bankStatementModalTitle').textContent = 'Edit Entry';
+//     fillForm(row);
+//     document.querySelectorAll('#bankStatementModal [data-pk-field]').forEach(function (el) {
+//         el.disabled = true; el.readOnly = true;
+//     });
+//     bankCombo.enabled = false;
+//     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bankStatementModal'));
+//     modal.show();
+// }
+
+
+
+async function openEdit(rowKey) {
+    isEdit = true;
+
+    var row = bankStatementList.find(function(r) {
+        return r.rowKey === rowKey;
+    });
+
+    if (!row) return;
+
+    try {
+        var oldKey = rowKey.split('~~');
+
+        document.getElementById('bankStatementModalTitle').textContent = 'Edit Bank Statement';
+
+        const response = await fetch('/Finance/Activities/BankStatement/GetById?bsBank=' + encodeURIComponent(oldKey[0]) + '&bsDate=' + encodeURIComponent(oldKey[1]) + '&bsSrNo=' + encodeURIComponent(oldKey[2]), {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json'
+            }
+        });
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => null);
+            throw new Error(error?.error || 'Failed to get Bank Statement details.');
+        }
+
+        const bankStatement = await response.json();
+
+        document.getElementById('editBankStatementId').value = rowKey;
+
+        fillForm(bankStatement);
+
+        document.querySelectorAll('#bankStatementModal [data-pk-field]').forEach(function(el) {
+            el.disabled = true; el.readOnly = true;
+            const col = el.closest('.col-md-6');
+            if (col) {
+                col.style.display = 'none';
+            }
+        });
+
+        bankCombo.enabled = false;
+
+        modal = bootstrap.Modal.getOrCreateInstance(
+            document.getElementById('bankStatementModal')
+        );
+
+        modal.show();
+    }
+    catch (error) {
+        console.error('Error loading bankStatement:', error);
+        alert(error.message || 'Unable to load Bank Statement details.');
+    }
+}
+
+
+
+
+function clearForm() {
+    document.querySelectorAll('#bankStatementModal input.form-control').forEach(function (i) { i.value = ''; });
+    document.querySelectorAll('#bankStatementModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+    bankCombo.value = null;
+}
+
+function fillForm(row) {
+    bankCombo.value = row.bsBank;
+    setDateValue('fld_BsDate', row.bsDate);
+    setValue('fld_BsSrNo', row.bsSrNo);
+    setValue('fld_BsAmount', row.bsAmount);
+    setChecked('fld_BsDbCr', row.bsDbCr);
+    setValue('fld_BsChqNo', row.bsChqNo);
+    setDateValue('fld_BsValueDt', row.bsValueDt);
+    setValue('fld_BsTag', row.bsTag);
+    setValue('fld_BsDescription', row.bsDescription);
+    setChecked('fld_BsIntrest', row.bsIntrest);
+    setChecked('fld_BsContra', !!row.bsContra && row.bsContra !== '0');
+}
+
+function saveBankStatement() {
+    var bank = bankCombo.value;
+    var date = document.getElementById('fld_BsDate').value;
+    var srNo = parseInt(document.getElementById('fld_BsSrNo').value);
+    var amountRaw = document.getElementById('fld_BsAmount').value.trim();
+
+    if (!isEdit && (!bank || !date || isNaN(srNo))) {
+        Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Bank, Date and Serial No. are required.' });
+        return;
+    }
+    if (!date) {
+        Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Date is required.' });
+        return;
+    }
+    if (amountRaw === '') {
+        Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Amount is required.' });
+        return;
+    }
+
+    var dto = {
+        bsBank: parseInt(bank) || 0,
+        bsDate: date,
+        bsSrNo: srNo || 0,
+        bsAmount: parseFloat(amountRaw) || 0,
+        bsDbCr: document.getElementById('fld_BsDbCr').checked,
+        bsChqNo: document.getElementById('fld_BsChqNo').value.trim() || null,
+        bsTag: parseInt(document.getElementById('fld_BsTag').value) || null,
+        bsDescription: document.getElementById('fld_BsDescription').value.trim() || null,
+        bsContra: document.getElementById('fld_BsContra').checked ? '1' : null,
+        bsValueDt: document.getElementById('fld_BsValueDt').value || null,
+        bsIntrest: document.getElementById('fld_BsIntrest').checked
+    };
+
+    if (isEdit) {
+        $.ajax({
+            url: '/Finance/Activities/BankStatement/Update?bsBank=' + dto.bsBank + '&bsDate=' + dto.bsDate + '&bsSrNo=' + dto.bsSrNo,
+            method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+            success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+            error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+        });
+    } else {
+        $.ajax({
+            url: '/Finance/Activities/BankStatement/Create', method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+            success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+            error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+        });
+    }
+}
+
+function deleteRecord(rowKey) {
+    var row = bankStatementList.find(function (r) { return r.rowKey === rowKey; });
+    if (!row) return;
+    Swal.fire({
+        title: 'Are you sure?',
+        text: 'Delete this Bank Statement entry? This cannot be undone.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#6c757d',
+        confirmButtonText: 'Yes, delete it!',
+        cancelButtonText: 'Cancel'
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+        $.ajax({
+            url: '/Finance/Activities/BankStatement/Delete?bsBank=' + row.bsBank + '&bsDate=' + row.bsDate + '&bsSrNo=' + row.bsSrNo,
+            method: 'DELETE',
+            success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadList(); },
+            error: function (x) {
+                Swal.fire({
+                    title: 'Error!',
+                    text: x.responseJSON?.message || x.responseJSON?.error || 'Delete failed.',
+                    icon: 'error'
+                });
+            }
+        });
+    });
+}
+
+function ReportInExcel() {
+    window.location.href = '/Finance/Activities/BankStatement/ReportExcel';
+}
+function ReportInPdf() {
+    window.location = '/Finance/Activities/BankStatement/ReportPdf';
+}
+
+// ── Import from Excel ─────────────────────────────────────────────────────
+var importBankCombo = createLookupCombo("#imp_BankCode", "/finance/master/bank/GetLookup", "Bank",
+    { textField: "name", valueField: "id" }
+);
+
+function openImport() {
+    document.getElementById('impForm').reset();
+    importBankCombo.value = null;
+    toggleImportMode();
+    var m = bootstrap.Modal.getOrCreateInstance(document.getElementById('importExcelModal'));
+    m.show();
+}
+
+function toggleImportMode() {
+    var sep = document.getElementById('imp_SeparateCols').checked;
+    document.getElementById('impSeparateGroup').style.display = sep ? '' : 'none';
+    document.getElementById('impSingleGroup').style.display   = sep ? 'none' : '';
+}
+
+function submitImport() {
+    var bankCode = importBankCombo.value;
+    var fromDate = document.getElementById('imp_FromDate').value;
+    var toDate   = document.getElementById('imp_ToDate').value;
+    var fileEl   = document.getElementById('imp_File');
+
+    if (!bankCode)  { AlertBox('Please select a Bank.', 'warning'); return; }
+    if (!fromDate)  { AlertBox('Please enter From Date.', 'warning'); return; }
+    if (!toDate)    { AlertBox('Please enter To Date.', 'warning'); return; }
+    if (!fileEl.files || fileEl.files.length === 0) { AlertBox('Please select an Excel file.', 'warning'); return; }
+
+    var fd = new FormData();
+    fd.append('file',          fileEl.files[0]);
+    fd.append('bankCode',      bankCode);
+    fd.append('fromDate',      fromDate);
+    fd.append('toDate',        toDate);
+    fd.append('headerLines',   document.getElementById('imp_HeaderLines').value || '1');
+    fd.append('sheetNumber',   document.getElementById('imp_SheetNumber').value || '1');
+    fd.append('dateCol',       document.getElementById('imp_DateCol').value);
+    fd.append('descCol',       document.getElementById('imp_DescCol').value);
+    fd.append('chqCol',        document.getElementById('imp_ChqCol').value);
+    fd.append('separateCols',  document.getElementById('imp_SeparateCols').checked);
+    fd.append('debitCol',      document.getElementById('imp_DebitCol').value  || '');
+    fd.append('creditCol',     document.getElementById('imp_CreditCol').value || '');
+    fd.append('amountCol',     document.getElementById('imp_AmountCol').value || '');
+    fd.append('drCrCol',       document.getElementById('imp_DrCrCol').value   || '');
+    fd.append('debitSymbol',   document.getElementById('imp_DebitSymbol').value || 'DR');
+    fd.append('valueDateCol',  document.getElementById('imp_ValueDateCol').value || '');
+    fd.append('numericChqOnly', document.getElementById('imp_NumericChq').checked);
+
+    var btn = document.getElementById('btnImportProcess');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Processing…';
+
+    var token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+
+    fetch('/Finance/Activities/BankStatement/ImportFromExcel', {
+        method: 'POST',
+        headers: { 'RequestVerificationToken': token },
+        body: fd
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+        AlertBox(res.message || res.error || 'Done', res.success ? 'success' : 'error');
+        if (res.success) {
+            bootstrap.Modal.getInstance(document.getElementById('importExcelModal')).hide();
+            loadList();
+        }
+    })
+    .catch(function (err) { AlertBox('Import failed: ' + err, 'error'); })
+    .finally(function () {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-cloud-upload me-1"></i>Process';
+    });
+}
+</script>
+}

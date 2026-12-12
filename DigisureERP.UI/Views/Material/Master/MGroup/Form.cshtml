@@ -1,0 +1,51 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 06 Jul 2026
+//============================================================================
+Create / Edit field inputs for MGroup — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Main Group Code <span class="text-danger">*</span>
+        </label>
+        <input id="fld_MgCode" class="form-control" type="text" maxlength="2" data-pk-field="true" />
+        <div id="err_MgCode" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Main Group Name <span class="text-danger">*</span>
+        </label>
+        <input id="fld_MgName" class="form-control" type="text" />
+        <div id="err_MgName" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Inventory Group Name <span class="text-danger">*</span>
+        </label>
+        <input id="fld_MgIgroup" class="form-control sync-clear" type="text" />
+        <div id="err_MgIgroup" class="invalid-feedback d-block"></div>
+    </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Old Code</label>
+            <input id="fld_MgOldCode" class="form-control" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Account Head</label>
+        <input id="fld_MgAchead" class="form-control sync-clear" type="text" />
+            @* <input id="fld_MgAchead" class="form-control" type="text" /> *@
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Cost Centre Detail Head</label>
+        <input id="fld_MgCDetail" class="form-control sync-clear" type="text" />
+         
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Cost Centre Code</label>
+        <input id="fld_MgCCode" class="form-control sync-clear" type="text" />
+        
+        </div>
+</div>

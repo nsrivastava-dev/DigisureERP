@@ -1,0 +1,541 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "State";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>State</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_STATE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New States</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="statesGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="statesModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="statesModalTitle">New States</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editStatesId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/material/master/States/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveStates()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+    var gridColumns = [];
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_STATE", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_STATE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${stCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${stCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+gridColumns.push(
+            { field: 'stCode', headerText: 'State Code', isPrimaryKey: true, width: 130 },
+            { field: 'stName', headerText: 'State Name', width: 150 },
+
+);
+
+
+
+
+        var exportColumns = gridColumns
+            .filter(col => col.field !== "actions") // Exclude Actions column
+            .map(col => {
+                var exportCol = { ...col }; // Clone column
+
+                delete exportCol.width;      // Remove width
+                delete exportCol.template;   // Remove template
+                delete exportCol.clipMode;
+                delete exportCol.textAlign;  // Optional
+
+                return exportCol;
+            });
+// gridColumns.push
+// (
+//             { field: 'stCode', headerText: 'State Code', isPrimaryKey: true, width: 130 },
+//             { field: 'stName', headerText: 'State Name', width: 150 },
+// );
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        showColumnChooser: true,
+        enablePersistence: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+                    allowExcelExport: true,
+                    allowPdfExport: true,
+                    toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser', {
+                        text: 'Refresh',
+                        prefixIcon: 'e-refresh',
+                        id: 'Refresh'
+                    }],
+                    toolbarClick: function (args) {
+
+                        // Excel Export
+                        if (args.item.id.indexOf('excelexport') !== -1) {
+
+                            var exportProperties = {
+
+                                fileName: "StateMaster.xlsx",
+
+                                columns: exportColumns,
+
+                                header: {
+                                    headerRows: 2,
+                                    rows: [
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "State Master Report",
+                                                style: {
+                                                    fontSize: 18,
+                                                    bold: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        },
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "Generated On : " + new Date().toLocaleString(),
+                                                style: {
+                                                    fontSize: 11,
+                                                    italic: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.excelExport(exportProperties);
+                        }
+
+                        // PDF Export
+                        if (args.item.id.indexOf('pdfexport') !== -1) {
+
+                            var pdfExportProperties = {
+
+                                fileName: "StateMaster.pdf",
+                                pageOrientation: "Landscape",
+                                pageSize: "A4",
+                                fitColumnsToPage: true,
+                                columns: exportColumns,
+
+                                header: {
+                                    fromTop: 0,
+                                    height: 70,
+                                    contents: [
+                                        {
+                                            type: 'Text',
+                                            value: 'State Master Report',
+                                            position: { x: 180, y: 20 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 18,
+                                                hAlign: 'Center',
+                                                bold: true
+                                            }
+                                        },
+                                        {
+                                            type: 'Text',
+                                            value: 'Generated On : ' + new Date().toLocaleString(),
+                                            position: { x: 160, y: 45 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 10,
+                                                hAlign: 'Center',
+                                                italic: true
+                                            }
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.pdfExport(pdfExportProperties);
+                        }
+
+                        if (args.item.id.indexOf('Refresh') !== -1) {
+                            loadList();
+                        }
+                    },
+                    // Excel Header Styling
+                    excelHeaderQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.bold = true;
+                        args.style.backColor = "#4472C4";
+                        args.style.fontColor = "#FFFFFF";
+                        args.style.hAlign = "Center";
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+                    // Excel Data Cell Styling
+                    excelQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+    }
+);
+grid.appendTo('#statesGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    $.ajax({
+        url: '/material/master/states/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }
+    });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+    document.getElementById('editStatesId').value = '';
+    document.getElementById('statesModalTitle').textContent = 'New States';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#statesModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('statesModal'));
+    modal.show();
+}
+
+
+
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('statesModalTitle').textContent = 'Edit states';
+
+                const response = await fetch('/Material/Master/states/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get states details.');
+                }
+
+                const states = await response.json();
+
+                // Store primary key
+                document.getElementById('editStatesId').value = states.stCode;
+
+                // Populate form from API response
+                fillForm(states);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#statesModal [data-pk-field]').forEach(function(el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('statesModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading states:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load states details.');
+            }
+        }
+
+
+
+// function openEdit(id) {
+//     isEdit = true;
+//     var row = grid.dataSource.find(function (r) { return r.stCode === id; });
+//     if (!row) return;
+//     document.getElementById('editStatesId').value = id;
+//     document.getElementById('statesModalTitle').textContent = 'Edit States';
+//     fillForm(row);
+
+//     Hide the natural-key field when editing — the key is immutable.
+//     document.querySelectorAll('#statesModal [data-pk-field]').forEach(function (el) {
+//         el.closest('.col-md-6').style.display = 'none';
+//     });
+
+//     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('statesModal'));
+//     modal.show();
+// }
+
+function saveStates() {
+            let valid = true;
+    var dto = {
+        stCode: parseFloat(document.getElementById('fld_StCode').value) || 0,
+        stName: document.getElementById('fld_StName').value
+    };
+    if (isEdit) {
+                clearValidation();
+        var id = document.getElementById('editStatesId').value;
+        $.ajax({ url: '/material/master/states/Update?id=' + id, method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        //console.log(response)
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+
+                         loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error'); }
+                });
+            } else {
+                clearValidation();
+                if (!$('#fld_StCode').val().trim()) {
+                    setError('fld_StCode', 'err_StCode', 'State Code is required.');
+                    valid = false;
+                }
+                if (!valid)
+                    return;
+        $.ajax({ url: '/material/master/states/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                         loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error'); }
+                });
+            }
+}
+        function fillForm(row) {
+            document.getElementById('fld_StCode').value = row.stCode ?? '';
+            document.getElementById('fld_StName').value = row.stName ?? '';
+        }
+
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this State? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/material/master/states/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                                    <tr>
+                                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                        <td class="text-end fw-bold">
+                                                            ${item.recordCount ?? 0}
+                                                        </td>
+                                                    </tr>
+                                                `;
+                            });
+
+                            const html = `
+                                                <div class="text-start">
+                                                    <div class="alert alert-danger mb-3">
+                                                        <strong>Deletion not allowed.</strong>
+                                                        <br>
+                                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <strong>Parent Table:</strong>
+                                                        ${escapeHtml(first.parentTable || '')}
+                                                        <br>
+                                                        <strong>Primary Key:</strong>
+                                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                                    </div>
+                                                    <div class="table-responsive"
+                                                         style="max-height:350px; overflow-y:auto;">
+                                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                                            <thead class="table-light">
+                                                                <tr>
+                                                                    <th>Schema</th>
+                                                                    <th>Child Table</th>
+                                                                    <th>Foreign Key</th>
+                                                                    <th>FK Column</th>
+                                                                    <th class="text-end">Records</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                ${rows}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete State',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'State deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete State.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+        function clearValidation() {
+
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_StCode').text('');
+            
+        }
+
+
+//=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/material/master/States/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/material/master/States/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+</script>
+}

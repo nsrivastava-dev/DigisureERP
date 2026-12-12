@@ -1,0 +1,1553 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Payment Receipt";
+}
+
+@Html.AntiForgeryToken()
+
+<style>
+    /* Party Syncfusion combo ban jaata hai, tab error div input ka sibling nahi rehta.
+       Isliye error text aate hi dikhao. */
+    #paymentReceiptForm .invalid-feedback:not(:empty) {
+        display: block;
+    }
+</style>
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Payment Receipt</h4>
+
+    <button class="btn btn-primary"
+            asp-permission="MANAGE_SALES_PAYMENT_RECEIPT"
+            asp-permission-op="Add"
+            onclick="openCreate()">
+        <i class="bi bi-plus-lg me-1"></i>New Payment Receipt
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="paymentReceiptGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="paymentReceiptModal" tabindex="-1" aria-hidden="true"
+     data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="paymentReceiptModalTitle">New Payment Receipt</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <input type="hidden" id="editDataPeriod" />
+                <input type="hidden" id="editNumber" />
+
+                @await Html.PartialAsync("~/Views/Sales/Activities/SalePaymentReceipt/Form.cshtml")
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="btnSavePaymentReceipt"
+                        class="btn btn-primary" onclick="savePaymentReceipt()">
+                    Save
+                </button>
+
+                <button type="button" class="btn btn-secondary"
+                        data-bs-dismiss="modal">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // ============================================================
+        // STATE
+        // ============================================================
+
+        var isEdit = false;
+        var gridColumns = [];
+
+        var DATA_PERIOD = '@ViewBag.FinancialYearID';
+        var currentFinancialYearId = '@ViewBag.FinancialYearID';
+        var partyData = [];
+        var bankData = [];
+        var voucherTypeData = [];
+        seasonData = [];
+        var partyCombo = null;
+        var rowSeq = 0;
+
+        // Form mein na dikhne wale fields (Extra, Deposit, Loan, header Bank, advice/PO/product...)
+        // Update mein wapas bhejne ke liye, warna Update proc inhe blank kar dega.
+        var currentRecord = {};
+
+        var canEditPerm = @(Perms.Has("MANAGE_SALES_PAYMENT_RECEIPT", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_PAYMENT_RECEIPT", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Filter,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        // ============================================================
+        // SMALL HELPERS
+        // ============================================================
+
+        function $id(id) {
+            return document.getElementById(id);
+        }
+
+        function getModal() {
+            return bootstrap.Modal.getOrCreateInstance($id('paymentReceiptModal'));
+        }
+
+        function toDate(v) {
+            if (!v) return null;
+
+            var d = new Date(v);
+
+            return isNaN(d.getTime()) ? null : d;
+        }
+
+        function isBlank(v) {
+            return v === null || v === undefined || v === '';
+        }
+
+        function nullIfEmpty(v) {
+            return isBlank(v) ? null : v;
+        }
+
+        function numOrNull(v) {
+            if (isBlank(v)) return null;
+
+            var n = parseFloat(v);
+
+            return isNaN(n) ? null : n;
+        }
+
+        function afHeaders() {
+            var token = document.querySelector('input[name="__RequestVerificationToken"]');
+
+            return token
+                ? { 'RequestVerificationToken': token.value }
+                : {};
+        }
+
+        function formatDateForInput(value) {
+            if (!value) return '';
+
+            var s = value.toString();
+
+            if (/^\d{4}-\d{2}-\d{2}/.test(s))
+                return s.substring(0, 10);
+
+            var d = new Date(value);
+
+            if (isNaN(d.getTime())) return '';
+
+            return d.getFullYear() + '-' +
+                String(d.getMonth() + 1).padStart(2, '0') + '-' +
+                String(d.getDate()).padStart(2, '0');
+        }
+
+        function loadJson(url) {
+            return new Promise(function (resolve) {
+                $.ajax({
+                    url: url + '?_=' + new Date().getTime(),
+                    type: 'GET',
+                    cache: false,
+
+                    success: function (r) {
+                        resolve(Array.isArray(r) ? r : (r.result || []));
+                    },
+
+                    error: function (x) {
+                        console.error('Lookup load failed: ' + url, x.status, x.responseText);
+                        resolve([]);
+                    }
+                });
+            });
+        }
+
+        function setError(fieldId, errorId, message) {
+            var field = $id(fieldId);
+            var error = $id(errorId);
+
+            if (field)
+                field.classList.add('is-invalid');
+
+            if (error)
+                error.textContent = message;
+        }
+
+        function getComboValue(combo) {
+            if (!combo || combo.value === undefined)
+                return null;
+
+            return combo.value;
+        }
+
+        // ============================================================
+        // LOOKUPS
+        // ============================================================
+
+        // Party Master: existing GetAll API.
+        var partyLoaded = loadJson('/Sales/Master/Party/GetAll')
+            .then(function(list) {
+
+                partyData = list || [];
+
+                if (!partyData.length)
+                    console.warn('Party list EMPTY');
+
+                
+                partyData.forEach(function(p) {
+                    p.partyDisplay = (p.pCode ?? '') + '-' + (p.pName ?? '');
+                });
+
+                try {
+                    partyCombo = createLookupCombo(
+                        '#paymentReceiptModal #fld_PartyCode',
+                        partyData,
+                        'Party',
+                        {
+                            textField: 'partyDisplay',
+                            valueField: 'pCode',
+                            concatFields: false
+                        }
+                    );
+                }
+                catch (e) {
+                    console.error('Party combo initialization failed:', e);
+                }
+            });
+        // Bank Master (Sales.BANK)
+        var bankLoaded = loadJson('/Sales/Master/Bank/GetAll')
+            .then(function (list) {
+                bankData = list || [];
+
+                if (!bankData.length)
+                    console.warn('Bank list EMPTY');
+            });
+
+        var seasonLoaded = loadJson('/Users/GetFinancialYears')
+            .then(function (list) {
+                seasonData = list || [];
+                console.log(seasonData)
+
+                if (!seasonData.length)
+                    console.warn('Season list EMPTY');
+            });
+
+        // Voucher Type Master.
+        // Voucher page jaisi hi lookup API (items: id, name)
+        var voucherTypeLoaded = loadJson('/finance/Master/vouchertype/GetLookup')
+            .then(function (list) {
+                voucherTypeData = list || [];
+
+                if (!voucherTypeData.length)
+                    console.warn('Voucher Type list EMPTY: /finance/Master/vouchertype/GetLookup ka response check karo.');
+            });
+
+        function voucherTypeOptions(selected) {
+            var sel = String(selected === null || selected === undefined ? '' : selected).trim();
+
+            return '<option value="">-- Select --</option>' +
+                voucherTypeData.map(function (v) {
+                    return '<option value="' + v.id + '"' +
+                        (String(v.id).trim() === sel ? ' selected' : '') + '>' +
+                        v.id + ' \u2014 ' + (v.name || '') + '</option>';
+                }).join('');
+        }
+
+        function financialYearOptions(selected) {
+            var sel = String(selected ?? '');
+
+            return '<option value="">-- Select Financial Year --</option>' +
+                seasonData.map(function (fy) {
+                    return '<option value="' + fy.finance + '"' +
+                        (String(fy.finance) === sel ? ' selected' : '') +
+                        '>' + fy.financialYearName + '</option>';
+                }).join('');
+        }
+
+        var lookupsReady = Promise.all([
+            partyLoaded,
+            bankLoaded,
+            voucherTypeLoaded,
+            seasonLoaded
+        ]);
+
+        function getPartyName(code) {
+            if (isBlank(code)) return '';
+
+            var party = partyData.find(function (item) {
+                return String(item.pCode) === String(code);
+            });
+
+            return party ? party.pName : code;
+        }
+
+        // ============================================================
+        // NEXT NUMBER (sirf display, asli number Insert SP generate karta hai)
+        // ============================================================
+
+        async function loadNextNumber() {
+            try {
+                var response = await fetch(
+                    '/sales/activities/payment-receipt/GetNextNumber?dataPeriod=' +
+                    encodeURIComponent(DATA_PERIOD),
+                    {
+                        method: 'GET',
+                        cache: 'no-store',
+                        headers: { 'Accept': 'application/json' }
+                    }
+                );
+
+                if (!response.ok)
+                    throw new Error('Next Payment Receipt number fetch failed.');
+
+                var data = await response.json();
+
+                $id('fld_PaymentReceiptNumber').value = data.nextNumber;
+            }
+            catch (e) {
+                console.error(e);
+
+                AlertBox('Unable to get next Payment Receipt No', 'error');
+            }
+        }
+
+        // ============================================================
+        // GRID COLUMNS
+        // ============================================================
+
+        (function () {
+            var template = '';
+
+            if (canEditPerm) {
+                template +=
+                    '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                    'title="Edit" ' +
+                    'onclick="openEdit(${dataPeriod}, ${paymentReceiptNumber})">' +
+                    '<i class="bi bi-pencil"></i></button>';
+            }
+
+            if (canDeletePerm) {
+                template +=
+                    '<button class="btn btn-sm btn-outline-danger" ' +
+                    'title="Delete" ' +
+                    'onclick="deletePaymentReceipt(${dataPeriod}, ${paymentReceiptNumber})">' +
+                    '<i class="bi bi-trash"></i></button>';
+            }
+
+            if (template) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    field: 'actions',
+                    width: 110,
+                    textAlign: 'Center',
+                    template: template
+                });
+            }
+        })();
+
+        gridColumns.push(
+            {
+                field: 'paymentReceiptNumber',
+                headerText: 'Number',
+                isPrimaryKey: true,
+                width: 110,
+                textAlign: 'Right'
+            },
+            {
+                field: 'paymentReceiptDate',
+                headerText: 'Date',
+                width: 120,
+                type: 'date',
+                format: 'dd/MM/yyyy'
+            },
+            {
+                field: 'partyCode',
+                headerText: 'Party',
+                width: 240,
+                valueAccessor: function (field, data) {
+                    return data.partyName || getPartyName(data.partyCode);
+                }
+            },
+            {
+                field: 'cashAmount',
+                headerText: 'Cash Amt',
+                width: 130,
+                textAlign: 'Right',
+                format: 'N2'
+            },
+            {
+                field: 'tdsAmount',
+                headerText: 'TDS Amt',
+                width: 120,
+                textAlign: 'Right',
+                format: 'N2'
+            },
+            {
+                field: 'agentAmount',
+                headerText: 'Agent Amt',
+                width: 130,
+                textAlign: 'Right',
+                format: 'N2'
+            },
+            {
+                field: 'totalAmount',
+                headerText: 'Total Amt',
+                width: 140,
+                textAlign: 'Right',
+                format: 'N2'
+            }
+        );
+
+        var exportColumns = gridColumns
+            .filter(function (c) {
+                return c.field !== 'actions';
+            })
+            .map(function (c) {
+                var column = Object.assign({}, c);
+
+                delete column.width;
+                delete column.template;
+                delete column.clipMode;
+                delete column.textAlign;
+
+                return column;
+            });
+
+        // ============================================================
+        // GRID
+        // ============================================================
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            columns: gridColumns,
+
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+
+            filterSettings: { type: 'Excel' },
+
+            // Latest receipt sabse upar
+            sortSettings: {
+                columns: [
+                    { field: 'paymentReceiptDate', direction: 'Descending' },
+                    { field: 'paymentReceiptNumber', direction: 'Descending' }
+                ]
+            },
+
+            allowExcelExport: true,
+            allowPdfExport: true,
+
+            toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser'],
+
+            pageSettings: { pageSize: 20 },
+
+            toolbarClick: function (args) {
+                var id = args.item.id || '';
+
+                if (id.indexOf('excelexport') !== -1) {
+                    var title = {
+                        fontSize: 18,
+                        bold: true,
+                        hAlign: 'Center',
+                        borders: { color: '#000000', lineStyle: 'Thin' }
+                    };
+
+                    var sub = {
+                        fontSize: 11,
+                        italic: true,
+                        hAlign: 'Center',
+                        borders: { color: '#000000', lineStyle: 'Thin' }
+                    };
+
+                    grid.excelExport({
+                        fileName: 'PaymentReceipt.xlsx',
+                        columns: exportColumns,
+
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: 'Payment Receipt Report',
+                                        style: title
+                                    }]
+                                },
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: 'Generated On : ' + new Date().toLocaleString(),
+                                        style: sub
+                                    }]
+                                }
+                            ]
+                        }
+                    });
+                }
+
+                if (id.indexOf('pdfexport') !== -1) {
+                    grid.pdfExport({
+                        fileName: 'PaymentReceipt.pdf',
+                        pageOrientation: 'Landscape',
+                        pageSize: 'A4',
+                        fitColumnsToPage: true,
+                        columns: exportColumns,
+
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+
+                            contents: [
+                                {
+                                    type: 'Text',
+                                    value: 'Payment Receipt Report',
+                                    position: { x: 180, y: 20 },
+
+                                    style: {
+                                        textBrushColor: '#000000',
+                                        fontSize: 18,
+                                        hAlign: 'Center',
+                                        bold: true
+                                    }
+                                },
+                                {
+                                    type: 'Text',
+                                    value: 'Generated On : ' + new Date().toLocaleString(),
+                                    position: { x: 160, y: 45 },
+
+                                    style: {
+                                        textBrushColor: '#000000',
+                                        fontSize: 10,
+                                        hAlign: 'Center',
+                                        italic: true
+                                    }
+                                }
+                            ]
+                        }
+                    });
+                }
+            },
+
+            excelHeaderQueryCellInfo: function (args) {
+                args.style = args.style || {};
+                args.style.bold = true;
+                args.style.backColor = '#4472C4';
+                args.style.fontColor = '#FFFFFF';
+                args.style.hAlign = 'Center';
+
+                args.style.borders = { color: '#000000', lineStyle: 'Thin' };
+            },
+
+            excelQueryCellInfo: function (args) {
+                args.style = args.style || {};
+
+                args.style.borders = { color: '#000000', lineStyle: 'Thin' };
+            }
+        });
+
+        grid.appendTo('#paymentReceiptGrid');
+
+        // ============================================================
+        // LOAD LIST
+        // ============================================================
+
+        function loadList() {
+            $.ajax({
+                url: '/sales/activities/payment-receipt/GetAll?dataPeriod=' +
+                    encodeURIComponent(DATA_PERIOD) +
+                    '&_=' + new Date().getTime(),
+
+                type: 'GET',
+                cache: false,
+
+                success: function (r) {
+                    var seen = {};
+                    //console.log(r.result)
+                    grid.dataSource = (r.result || [])
+                        .filter(function (item) {
+                            var key = item.dataPeriod + '~' + item.paymentReceiptNumber;
+
+                            if (seen[key])
+                                return false;
+
+                            seen[key] = true;
+                            return true;
+                        })
+                        .map(function (item) {
+                            item.paymentReceiptDate = toDate(item.paymentReceiptDate);
+
+                            return item;
+                        });
+                },
+
+                error: function (x) {
+                    console.error('Payment Receipt List Error:', x);
+
+                    AlertBox('Unable to load Payment Receipt.', 'error');
+                }
+            });
+        }
+
+        loadList();
+
+        // ============================================================
+        // DETAIL ROWS (Draft Details)
+        // ============================================================
+
+        function destroyRow(row) {
+            if (row._bankCombo) {
+                try {
+                    row._bankCombo.destroy();
+                }
+                catch (e) { }
+
+                row._bankCombo = null;
+            }
+        }
+
+        function resetDetails() {
+            var body = $id('paymentReceiptDetailBody');
+
+            body.querySelectorAll('tr').forEach(destroyRow);
+            body.innerHTML = '';
+        }
+
+        function renumberPaymentReceiptDetails() {
+            $id('paymentReceiptDetailBody')
+                .querySelectorAll('tr')
+                .forEach(function (row, i) {
+                    row.querySelector('[data-field="serialNumber"]').value = i + 1;
+                });
+        }
+
+        // Server bhi yahi nikalta hai: Total = Cash + draft amounts ka sum.
+        // Agar PR_AMOUNT ka formula alag nikla to service ke saath yahan bhi badlo.
+        function recalcTotalAmount() {
+            var total = numOrNull($id('fld_CashAmount').value) || 0;
+
+            $id('paymentReceiptDetailBody')
+                .querySelectorAll('[data-field="amount"]')
+                .forEach(function (input) {
+                    total += parseFloat(input.value) || 0;
+                });
+
+            $id('fld_TotalAmount').value = Math.round(total * 100) / 100;
+        }
+
+        function freshInput(row, cell) {
+            var td = row.querySelector('[data-cell="' + cell + '"]');
+
+            var id = 'prd_' + cell + '_' + (++rowSeq);
+
+            td.innerHTML =
+                '<input type="text" id="' + id +
+                '" class="form-control form-control-sm" />';
+
+            return '#' + id;
+        }
+
+        function buildBankCombo(row, selectedBank) {
+            var selector = freshInput(row, 'bank');
+
+            row._bankCombo = createLookupCombo(
+                selector,
+                bankData,
+                'Bank',
+                {
+                    textField: 'bankName',
+                    valueField: 'bankCode',
+                    concatFields: true
+                }
+            );
+
+            if (row._bankCombo && !isBlank(selectedBank)) {
+                row._bankCombo.value = selectedBank;
+            }
+        }
+
+
+        async function validatePaymentReceiptVoucher(row) {
+            var requestId = (row._voucherRequestId || 0) + 1;
+            row._voucherRequestId = requestId;
+            var dataPeriod = row.querySelector('[data-field="vchDataPeriod"]').value;
+            var voucherType = row.querySelector('[data-field="vchType"]').value;
+            var voucherNumber = row.querySelector('[data-field="vchNumber"]').value;
+            var serialNumber = row.querySelector('[data-field="vchSrNo"]').value;
+            var transactionAmount = numOrNull(
+                row.querySelector('[data-field="amount"]').value
+            );
+
+            // All voucher fields must be entered
+            if (!dataPeriod || !voucherType || !voucherNumber || !serialNumber)
+                return;
+
+            if (transactionAmount === null || transactionAmount <= 0)
+                return;
+
+            // Prevent duplicate API calls for unchanged values
+            var checkKey = [
+                dataPeriod,
+                voucherType,
+                voucherNumber,
+                serialNumber,
+                transactionAmount
+            ].join('|');
+
+            if (row._voucherCheckKey === checkKey)
+                return;
+
+            var requestId = (row._voucherRequestId || 0) + 1;
+            row._voucherRequestId = requestId;
+
+            try {
+
+                var params = new URLSearchParams({
+                    VoucherDataPeriod: dataPeriod,
+                    VoucherType: voucherType,
+                    VoucherNumber: voucherNumber,
+                    VoucherSerialNumber: serialNumber
+                });
+
+                var response = await fetch(
+                    '/sales/activities/payment-receipt/CheckVoucherDetailForPaymentReceipt?' + params,
+                    {
+                        method: 'GET',
+                        headers: { 'Accept': 'application/json' }
+                    }
+                );
+
+                // Ignore outdated API responses
+                if (row._voucherRequestId !== requestId)
+                    return;
+
+                if (!response.ok) {
+                    var error = await response.json().catch(function () {
+                        return null;
+                    });
+
+                    throw new Error(
+                        (error && error.error) || 'Voucher Detail not found.'
+                    );
+                }
+
+                var result = await response.json();
+
+                // Check whether Party is credited
+                var debitOrCredit = result.debitOrCredit ?? result.DebitOrCredit;
+
+                if (debitOrCredit !== true) {
+                    AlertBox('Party Not Credited', 'error');
+                    return;
+                }
+
+                // Compare Voucher Detail Amount with Transaction Amount
+                var voucherAmount = Number(
+                    result.voucherDetailAmount ?? result.VoucherDetailAmount
+                );
+
+                var transaction = Number(transactionAmount);
+
+                if (Math.round(voucherAmount * 100) !== Math.round(transactionAmount * 100)) {
+                    AlertBox('Amount do not match', 'error');
+                    return;
+                }
+
+                // Both validations passed
+                row._voucherCheckKey = checkKey;
+
+            }
+            catch (error) {
+                if (row._voucherRequestId !== requestId)
+                    return;
+
+                console.error('Voucher validation error:', error);
+
+                AlertBox(error.message || 'Unable to validate Voucher.', 'error');
+            }
+        }
+
+
+        function addPaymentReceiptDetailRow(detail) {
+            detail = detail || {};
+
+            var body = $id('paymentReceiptDetailBody');
+
+            if (!body) return;
+
+            var row = document.createElement('tr');
+
+            row.innerHTML =
+                '<td><input type="number" class="form-control form-control-sm" data-field="serialNumber" readonly /></td>' +
+                '<td data-cell="bank"></td>' +
+                '<td><input type="text" class="form-control form-control-sm" data-field="payNumber" maxlength="50" /></td>' +
+                '<td><input type="date" class="form-control form-control-sm" data-field="payDate" /></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="amount" step="0.01" min="0" /></td>' +
+                '<td><select class="form-select form-select-sm" data-field="vchDataPeriod"></select></td>' +
+                '<td><select class="form-select form-select-sm" data-field="vchType"></select></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="vchNumber" min="1" max="2147483647" step="1" /></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="vchSrNo" min="1" max="2147483647" step="1" /></td>' +
+                '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btnRemovePaymentReceiptDetail" title="Remove"><i class="bi bi-trash"></i></button></td>';
+
+            body.appendChild(row);
+
+            // Bank reconciliation link (RD_CBS_*): form mein nahi dikhta, par preserve hona chahiye
+            row._cbsNumber = detail.cbsNumber ?? null;
+            row._cbsDataPeriod = detail.cbsDataPeriod ?? null;
+
+            row.querySelector('[data-field="payNumber"]').value = detail.payNumber ?? '';
+
+            row.querySelector('[data-field="payDate"]').value = formatDateForInput(detail.payDate);
+
+            row.querySelector('[data-field="amount"]').value = detail.amount ?? '';
+
+            // Voucher columns (RD_VCH_*). Nayi row mein VDP default current data period.
+            var isNewRow = Object.keys(detail).length === 0;
+
+            row.querySelector('[data-field="vchDataPeriod"]').innerHTML =
+                financialYearOptions(
+                    detail.voucherDataPeriod ?? (isNewRow ? DATA_PERIOD : '')
+                );
+
+            row.querySelector('[data-field="vchType"]').innerHTML =
+                voucherTypeOptions(detail.voucherType);
+
+            row.querySelector('[data-field="vchNumber"]').value = detail.voucherNumber ?? '';
+
+            row.querySelector('[data-field="vchSrNo"]').value = detail.voucherSerialNumber ?? '';
+
+            buildBankCombo(row, detail.bankCode);
+
+            renumberPaymentReceiptDetails();
+            recalcTotalAmount();
+        }
+
+        // Add / Remove / Amount change
+
+        $id('btnAddPaymentReceiptDetail').addEventListener('click', function () {
+            addPaymentReceiptDetailRow();
+        });
+
+        $id('paymentReceiptDetailBody').addEventListener('click', function (e) {
+            var button = e.target.closest('.btnRemovePaymentReceiptDetail');
+
+            if (!button) return;
+
+            var row = button.closest('tr');
+
+            destroyRow(row);
+            row.remove();
+
+            renumberPaymentReceiptDetails();
+            recalcTotalAmount();
+        });
+
+        $id('paymentReceiptDetailBody').addEventListener('input', function (e) {
+            if (e.target.matches('[data-field="amount"]')) {
+                recalcTotalAmount();
+            }
+        });
+
+        $id('paymentReceiptDetailBody').addEventListener('change', function (e) {
+
+            var field = e.target.dataset.field;
+
+            var voucherFields = [
+                'vchDataPeriod',
+                'vchType',
+                'vchNumber',
+                'vchSrNo',
+                'amount'
+            ];
+
+            if (!voucherFields.includes(field))
+                return;
+
+            var row = e.target.closest('tr');
+
+            if (row) {
+                row._voucherCheckKey = null;
+                validatePaymentReceiptVoucher(row);
+            }
+        });
+
+
+        $id('fld_CashAmount').addEventListener('input', recalcTotalAmount);
+
+        // ============================================================
+        // COLLECT DETAILS
+        // ============================================================
+
+        function collectDetails() {
+            var list = [];
+            var error = null;
+
+            $id('paymentReceiptDetailBody')
+                .querySelectorAll('tr')
+                .forEach(function (row, i) {
+                    var bank = row._bankCombo ? row._bankCombo.value : null;
+
+                    var payNo = row.querySelector('[data-field="payNumber"]').value.trim();
+
+                    var payDate = row.querySelector('[data-field="payDate"]').value;
+
+                    var amountValue = row.querySelector('[data-field="amount"]').value;
+
+                    var amount = amountValue !== '' ? parseFloat(amountValue) : null;
+
+                    var vchDataPeriod = numOrNull(row.querySelector('[data-field="vchDataPeriod"]').value);
+                    var vchType = row.querySelector('[data-field="vchType"]').value;
+                    var vchNumber = numOrNull(row.querySelector('[data-field="vchNumber"]').value);
+                    var vchSrNo = numOrNull(row.querySelector('[data-field="vchSrNo"]').value);
+
+                    // Bilkul khali row (default empty row) skip
+                    if (isBlank(bank) && !payNo && !payDate && amount === null)
+                        return;
+
+                    if (!error) {
+                        var message = null;
+
+                        if (isBlank(bank)) {
+                            message = 'Bank is required.';
+                        }
+                        else if (amount === null || isNaN(amount) || amount <= 0) {
+                            message = 'TR Amount must be greater than 0.';
+                        }
+                        else if (!isBlank(vchType) !== (vchNumber !== null)) {
+                            message = 'V. Type and V. Number must be entered together.';
+                        }
+                        else if ((vchNumber !== null && vchNumber < 1) ||
+                                 (vchSrNo !== null && vchSrNo < 1) ||
+                                 (vchDataPeriod !== null && vchDataPeriod < 1)) {
+                            message = 'VDP / V. Number / V. Sr.No. must be greater than 0.';
+                        }
+
+                        if (message) {
+                            error = 'Draft row ' + (i + 1) + ': ' + message;
+
+                            row.classList.add('table-danger');
+                        }
+                    }
+
+                    list.push({
+                        serialNumber: list.length + 1,
+                        bankCode: isBlank(bank) ? null : parseInt(bank),
+                        payNumber: payNo || null,
+                        payDate: payDate || null,
+                        amount: amount,
+                        voucherDataPeriod: vchDataPeriod,
+                        voucherType: isBlank(vchType) ? null : vchType,
+                        voucherNumber: vchNumber,
+                        voucherSerialNumber: vchSrNo,
+                        cbsNumber: row._cbsNumber,
+                        cbsDataPeriod: row._cbsDataPeriod
+                    });
+                });
+
+            return {
+                list: list,
+                error: error
+            };
+        }
+
+        // ============================================================
+        // FORM HELPERS
+        // ============================================================
+
+        function clearForm() {
+            [
+                'fld_PaymentReceiptNumber',
+                'fld_PaymentReceiptDate',
+                'fld_DataPeriod',
+                'fld_CashAmount',
+                'fld_TotalAmount',
+                'fld_CloserAmount',
+                'fld_AgentAmount',
+                'fld_TdsAmount'
+            ].forEach(function (id) {
+                var el = $id(id);
+
+                if (el) el.value = '';
+            });
+
+            if (partyCombo) {
+                partyCombo.value = null;
+            }
+        }
+
+        function setPkReadOnly(flag) {
+            document.querySelectorAll('#paymentReceiptModal [data-pk-field]')
+                .forEach(function (el) {
+                    el.readOnly = flag;
+                });
+        }
+
+        function fillForm(row) {
+            $id('fld_PaymentReceiptNumber').value = row.paymentReceiptNumber ?? '';
+
+            $id('fld_PaymentReceiptDate').value = formatDateForInput(row.paymentReceiptDate);
+
+            $id('fld_DataPeriod').value = row.dataPeriod ?? '';
+
+            $id('fld_CashAmount').value = row.cashAmount ?? '';
+
+            $id('fld_TotalAmount').value = row.totalAmount ?? '';
+
+            $id('fld_CloserAmount').value = row.closerAmount ?? '';
+
+            $id('fld_AgentAmount').value = row.agentAmount ?? '';
+
+            $id('fld_TdsAmount').value = row.tdsAmount ?? '';
+
+            if (partyCombo) {
+                partyCombo.value = isBlank(row.partyCode) ? null : row.partyCode;
+            }
+        }
+
+        function clearValidation() {
+            document.querySelectorAll('#paymentReceiptModal .is-invalid')
+                .forEach(function (el) {
+                    el.classList.remove('is-invalid');
+                });
+
+            document.querySelectorAll('#paymentReceiptDetailBody tr.table-danger')
+                .forEach(function (el) {
+                    el.classList.remove('table-danger');
+                });
+
+            [
+                'err_PaymentReceiptDate',
+                'err_PartyCode',
+                'err_CashAmount'
+            ].forEach(function (id) {
+                var element = $id(id);
+
+                if (element) {
+                    element.textContent = '';
+                }
+            });
+        }
+
+        function setFormLocked(flag) {
+            $id('paymentReceiptModal')
+                .querySelectorAll('input, select, textarea')
+                .forEach(function (el) {
+                    if (el.id === 'editDataPeriod' || el.id === 'editNumber') return;
+
+                    el.disabled = flag;
+                });
+
+            if (partyCombo) {
+                partyCombo.enabled = !flag;
+            }
+
+            $id('paymentReceiptDetailBody')
+                .querySelectorAll('tr')
+                .forEach(function (row) {
+                    if (row._bankCombo) {
+                        row._bankCombo.enabled = !flag;
+                    }
+                });
+
+            $id('btnAddPaymentReceiptDetail').style.display = flag ? 'none' : '';
+
+            $id('btnSavePaymentReceipt').style.display = flag ? 'none' : '';
+
+            $id('paymentReceiptDetailBody')
+                .querySelectorAll('.btnRemovePaymentReceiptDetail')
+                .forEach(function (button) {
+                    button.style.display = flag ? 'none' : '';
+                });
+        }
+
+
+        // ============================================================
+        // JSON PARTIAL MODE
+        // ============================================================
+
+        function setJsonPartialMode() {
+
+            // Header fields - Read Only
+            $id('fld_PaymentReceiptNumber').readOnly = true;
+            $id('fld_PaymentReceiptDate').readOnly = true;
+            $id('fld_DataPeriod').readOnly = true;
+
+            // Party - Disabled
+            if (partyCombo) {
+                partyCombo.enabled = false;
+                partyCombo.dataBind();
+            }
+
+            // Detail Rows
+            $id('paymentReceiptDetailBody')
+                .querySelectorAll('tr')
+                .forEach(function(row) {
+
+                    // Bank - Disabled
+                    if (row._bankCombo) {
+                        row._bankCombo.enabled = false;
+                        row._bankCombo.dataBind();
+                    }
+
+                    // Voucher Fields - Read Only
+                    row.querySelector('[data-field="vchDataPeriod"]').disabled = true;
+                    row.querySelector('[data-field="vchType"]').disabled = true;
+
+                    row.querySelector('[data-field="vchNumber"]').readOnly = true;
+                    row.querySelector('[data-field="vchSrNo"]').readOnly = true;
+
+                    // Transaction Fields - Editable
+                    row.querySelector('[data-field="payNumber"]').readOnly = false;
+                    row.querySelector('[data-field="payDate"]').readOnly = false;
+                    row.querySelector('[data-field="amount"]').readOnly = false;
+
+                    // Remove Button - Disabled
+                    var removeButton = row.querySelector('.btnRemovePaymentReceiptDetail');
+
+                    if (removeButton) {
+                        removeButton.disabled = true;
+                        removeButton.style.display = 'none';
+                    }
+                });
+
+            // Add Detail - Disabled
+            $id('btnAddPaymentReceiptDetail').disabled = true;
+            $id('btnAddPaymentReceiptDetail').style.display = 'none';
+
+            // Amount Fields - Editable
+            $id('fld_CashAmount').readOnly = false;
+            $id('fld_CloserAmount').readOnly = false;
+            $id('fld_AgentAmount').readOnly = false;
+            $id('fld_TdsAmount').readOnly = false;
+
+            // Total Amount - Read Only
+            $id('fld_TotalAmount').readOnly = true;
+
+            // Save - Enabled
+            $id('btnSavePaymentReceipt').disabled = false;
+            $id('btnSavePaymentReceipt').style.display = '';
+        }
+
+        // ============================================================
+        // RESET JSON MODE - NORMAL CREATE / EDIT
+        // ============================================================
+
+        function resetJsonPartialMode() {
+
+            // Header fields
+            $id('fld_PaymentReceiptDate').readOnly = false;
+            $id('fld_DataPeriod').readOnly = false;
+
+            // Party enable
+            if (partyCombo) {
+                partyCombo.enabled = true;
+                partyCombo.dataBind();
+            }
+
+            // Detail rows reset
+            $id('paymentReceiptDetailBody')
+                .querySelectorAll('tr')
+                .forEach(function(row) {
+
+                    if (row._bankCombo) {
+                        row._bankCombo.enabled = true;
+                        row._bankCombo.dataBind();
+                    }
+
+                    row.querySelector('[data-field="vchDataPeriod"]').disabled = false;
+                    row.querySelector('[data-field="vchType"]').disabled = false;
+
+                    row.querySelector('[data-field="vchNumber"]').readOnly = false;
+                    row.querySelector('[data-field="vchSrNo"]').readOnly = false;
+
+                    row.querySelector('[data-field="payNumber"]').readOnly = false;
+                    row.querySelector('[data-field="payDate"]').readOnly = false;
+                    row.querySelector('[data-field="amount"]').readOnly = false;
+
+                    var removeButton = row.querySelector('.btnRemovePaymentReceiptDetail');
+
+                    if (removeButton) {
+                        removeButton.disabled = false;
+                        removeButton.style.display = '';
+                    }
+                });
+
+            // Add Detail enabled
+            $id('btnAddPaymentReceiptDetail').disabled = false;
+            $id('btnAddPaymentReceiptDetail').style.display = '';
+
+            // Save enabled
+            $id('btnSavePaymentReceipt').disabled = false;
+            $id('btnSavePaymentReceipt').style.display = '';
+
+            // Amounts editable
+            $id('fld_CashAmount').readOnly = false;
+            $id('fld_CloserAmount').readOnly = false;
+            $id('fld_AgentAmount').readOnly = false;
+            $id('fld_TdsAmount').readOnly = false;
+
+            // Total read only
+            $id('fld_TotalAmount').readOnly = true;
+        }
+
+
+        function setSaving(flag) {
+            var button = $id('btnSavePaymentReceipt');
+
+            button.disabled = flag;
+            button.textContent = flag ? 'Saving...' : 'Save';
+        }
+
+        // ============================================================
+        // OPEN PAYMENT RECEIPT FROM JSON
+        // ============================================================
+
+        async function openPaymentReceiptFromJson(data) {
+
+            await lookupsReady;
+
+            isEdit = false;
+            currentRecord = {};
+
+            clearValidation();
+            clearForm();
+
+            $id('editDataPeriod').value = '';
+            $id('editNumber').value = '';
+
+            $id('paymentReceiptModalTitle').textContent = 'Payment Receipt';
+
+            // Data Period
+            $id('fld_DataPeriod').value = DATA_PERIOD;
+
+            // Receipt Date - Today's Date
+            $id('fld_PaymentReceiptDate').value =
+                formatDateForInput(new Date());
+
+            // Auto Generate Receipt Number
+            await loadNextNumber();
+
+            // Party
+            if (partyCombo && !isBlank(data.partyCode)) {
+                partyCombo.value = data.partyCode;
+                partyCombo.dataBind();
+            }
+
+            // Amounts
+            $id('fld_CashAmount').value = data.cashAmount ?? '';
+            $id('fld_CloserAmount').value = data.closerAmount ?? '';
+            $id('fld_AgentAmount').value = data.agentAmount ?? '';
+            $id('fld_TdsAmount').value = data.tdsAmount ?? '';
+
+            // Details
+            resetDetails();
+            console.log(data.details)
+            if (data.details && data.details.length > 0) {
+                data.details.forEach(function(detail) {
+                    addPaymentReceiptDetailRow(detail);
+                });
+            } else {
+                addPaymentReceiptDetailRow();
+            }
+
+            recalcTotalAmount();
+
+            // setPkReadOnly(true);
+            // setFormLocked(false);
+
+            // getModal().show();
+            setPkReadOnly(true);
+            setJsonPartialMode();
+            
+            getModal().show();
+        }
+
+        // ============================================================
+        // OPEN CREATE
+        // ============================================================
+
+        async function openCreate() {
+            isEdit = false;
+            currentRecord = {};
+
+            clearValidation();
+            clearForm();
+
+            $id('editDataPeriod').value = '';
+            $id('editNumber').value = '';
+            $id('paymentReceiptModalTitle').textContent = 'New Payment Receipt';
+
+            await lookupsReady;
+
+            $id('fld_DataPeriod').value = DATA_PERIOD;
+            $id('fld_PaymentReceiptDate').value = formatDateForInput(new Date());
+
+            resetDetails();
+            addPaymentReceiptDetailRow();
+
+            await loadNextNumber();
+
+            // setPkReadOnly(true);
+            // setFormLocked(false);
+
+            // getModal().show();
+            resetJsonPartialMode();
+
+            setPkReadOnly(true);
+            setFormLocked(false);
+
+            getModal().show();
+        }
+
+        // ============================================================
+        // OPEN EDIT
+        // ============================================================
+
+        async function openEdit(dataPeriod, number) {
+            clearValidation();
+
+            isEdit = true;
+
+            try {
+                await lookupsReady;
+
+                var response = await fetch(
+                    '/sales/activities/payment-receipt/GetById?dataPeriod=' +
+                    encodeURIComponent(dataPeriod) +
+                    '&number=' + encodeURIComponent(number),
+                    {
+                        method: 'GET',
+                        headers: { 'Accept': 'application/json' }
+                    }
+                );
+
+                if (!response.ok) {
+                    var err = await response.json().catch(function () { return null; });
+
+                    throw new Error(
+                        (err && err.error) ||
+                        'Failed to get Payment Receipt details.'
+                    );
+                }
+
+                var record = await response.json();
+
+                currentRecord = record;
+
+                $id('paymentReceiptModalTitle').textContent = 'Edit Payment Receipt';
+
+                $id('editDataPeriod').value = dataPeriod;
+                $id('editNumber').value = number;
+
+                fillForm(record);
+
+                resetDetails();
+
+                if (record.details && record.details.length) {
+                    record.details.forEach(function (detail) {
+                        addPaymentReceiptDetailRow(detail);
+                    });
+                }
+                else {
+                    addPaymentReceiptDetailRow();
+                }
+
+                recalcTotalAmount();
+
+                // setPkReadOnly(true);
+                // setFormLocked(false);
+
+                // getModal().show();
+                  // Edit mode: entire receipt Read Only
+                    resetJsonPartialMode();
+                    
+                    setPkReadOnly(true);
+                    setFormLocked(true);
+                    
+                    getModal().show();
+                                }
+            catch (error) {
+                console.error('Error loading Payment Receipt:', error);
+
+                AlertBox(
+                    error.message || 'Unable to load Payment Receipt details.',
+                    'error'
+                );
+            }
+        }
+
+        // ============================================================
+        // SAVE: CREATE + UPDATE
+        // ============================================================
+
+        function savePaymentReceipt() {
+            clearValidation();
+
+            var valid = true;
+
+            var date = $id('fld_PaymentReceiptDate').value;
+            var paymentreceiptNumber = $id('fld_PaymentReceiptNumber').value;
+            var partyCode = getComboValue(partyCombo);
+            var cash = numOrNull($id('fld_CashAmount').value);
+
+            if (!date) {
+                setError('fld_PaymentReceiptDate', 'err_PaymentReceiptDate', 'Date is required.');
+                valid = false;
+            }
+
+            if (isBlank(partyCode)) {
+                setError('fld_PartyCode', 'err_PartyCode', 'Party is required.');
+                valid = false;
+            }
+
+            if (cash !== null && cash < 0) {
+                setError('fld_CashAmount', 'err_CashAmount', 'Cash Amt cannot be negative.');
+                valid = false;
+            }
+
+            var details = collectDetails();
+
+            if (details.error) {
+                AlertBox(details.error, 'error');
+                valid = false;
+            }
+            else if ((cash || 0) +
+                details.list.reduce(function (s, d) { return s + (d.amount || 0); }, 0) <= 0) {
+
+                AlertBox('Enter Cash Amt or at least one draft detail.', 'error');
+
+                valid = false;
+            }
+
+            if (!valid) {
+                // Field errors ek alert mein bhi dikhao (combo ke neeche error chhup sakta hai)
+                var errs = Array.from(document.querySelectorAll('#paymentReceiptModal .invalid-feedback'))
+                    .map(function (e) { return e.textContent; })
+                    .filter(Boolean);
+
+                if (errs.length)
+                    AlertBox(errs.join(' | '), 'error');
+
+                return;
+            }
+
+            var dto = {
+                paymentReceiptDate: date,
+                partyCode: parseInt(partyCode),
+                PaymentReceiptNumber: parseInt(paymentreceiptNumber),
+                cashAmount: cash,
+                closerAmount: numOrNull($id('fld_CloserAmount').value),
+                agentAmount: numOrNull($id('fld_AgentAmount').value),
+                tdsAmount: numOrNull($id('fld_TdsAmount').value),
+
+                details: details.list
+            };
+
+            var url;
+
+            if (isEdit) {
+                // Form mein na dikhne wale fields (Extra, Deposit, Loan, Bank, advice/PO/product) wapas jaate hain
+                dto = Object.assign({}, currentRecord, dto);
+
+                url = '/sales/activities/payment-receipt/Update' +
+                    '?dataPeriod=' + encodeURIComponent($id('editDataPeriod').value) +
+                    '&number=' + encodeURIComponent($id('editNumber').value);
+            }
+            else {
+                dto.dataPeriod = DATA_PERIOD;
+
+                url = '/sales/activities/payment-receipt/Create';
+            }
+
+            setSaving(true);
+
+            $.ajax({
+                url: url,
+                method: 'POST',
+                contentType: 'application/json',
+                headers: afHeaders(),
+                data: JSON.stringify(dto)
+            })
+            .done(function (r) {
+                AlertBox(r.message, r.success ? 'success' : 'error');
+
+                if (r.success) {
+                    getModal().hide();
+                    loadList();
+                }
+            })
+            .fail(function (x) {
+                console.error('Save failed:', x.status, x.responseText);
+
+                AlertBox(
+                    (x.responseJSON && x.responseJSON.error) ||
+                    (isEdit ? 'Update failed.' : 'Create failed.'),
+                    'error'
+                );
+            })
+            .always(function () {
+                setSaving(false);
+            });
+        }
+
+        // ============================================================
+        // DELETE
+        // ============================================================
+
+        function deletePaymentReceipt(dataPeriod, number) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Payment Receipt? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    url: '/sales/activities/payment-receipt/Delete' +
+                        '?dataPeriod=' + encodeURIComponent(dataPeriod) +
+                        '&number=' + encodeURIComponent(number),
+
+                    method: 'DELETE',
+                    headers: afHeaders(),
+
+                    success: function (r) {
+                        AlertBox(r.message, r.success ? 'success' : 'error');
+
+                        if (r.success) {
+                            loadList();
+                        }
+                    },
+
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: (x.responseJSON && x.responseJSON.error) || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+    </script>
+}

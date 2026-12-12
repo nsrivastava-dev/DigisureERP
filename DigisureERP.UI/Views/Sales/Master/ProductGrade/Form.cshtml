@@ -1,0 +1,45 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for ProductGrade — rendered inside the modal in Index.cshtml 
+*@
+
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Product Grade Code</label>
+        <input id="fld_PgCode" class="form-control" type="number" min="0" max="255" step="1" data-pk-field="true" required />
+        <span id="err_PgCode" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Product Grade</label>
+        <input id="fld_PgGrade" class="form-control" type="number" min="0" max="255" step="1" data-pk-field="true" required />
+        <span id="err_PgGrade" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Product Grade Name</label>
+        <input id="fld_PgName" class="form-control" type="text" maxlength="50" />
+        <span id="err_PgName" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Packet Size</label>
+        <input id="fld_PgPacketSize" class="form-control" type="number" step="0.01" />
+        <span id="err_PgPacketSize" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Advice Difference</label>
+        <input id="fld_PgAdviceDiff" class="form-control" type="number" step="0.01" />
+        <span id="err_PgAdviceDiff" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Penalty Days</label>
+        <input id="fld_PgPenaltyDays" class="form-control" type="number" step="0.01" />
+        <span id="err_PgPenaltyDays" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3"> 
+        <label class="form-label">Unit Of Measurement</label>
+        <input id="fld_PgUom" class="form-control" type="text" maxlength="25" />
+        <span id="err_PgUom" class="text-danger"></span>
+    </div>
+</div>

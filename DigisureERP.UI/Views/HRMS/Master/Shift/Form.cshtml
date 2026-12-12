@@ -1,0 +1,58 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for Shift — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Shift Code<span class="text-danger">*</span></label>        
+            <input id="fld_StCode" class="form-control" type="text" data-pk-field="true" />
+            <div id="err_shiftCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Shift Name<span class="text-danger">*</span></label>
+            <input id="fld_StName" class="form-control" type="text" />
+            <div id="err_shiftName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Start</label>
+            <input id="fld_StStart" class="form-control" type="number" />
+            <div id="err_shiftStart" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">End</label>
+            <input id="fld_StEnd" class="form-control" type="number" />
+            <div id="err_shiftEnd" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Break Start</label>
+            <input id="fld_StBreakStart" class="form-control" type="number" />
+            <div id="err_shiftBreakStart" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Break End</label>
+            <input id="fld_StBreakEnd" class="form-control" type="number" />
+            <div id="err_shiftBreakEnd" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_StGeneralShift" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_StGeneralShift">General Shift</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Next Shift</label>
+            <input id="fld_StNextShift" class="form-control" type="text" />
+            <div id="err_shiftNextShift" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_StBreakApplicable" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_StBreakApplicable">Break Applicable</label>
+            </div>
+        </div>
+</div>

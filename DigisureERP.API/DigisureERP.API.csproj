@@ -1,0 +1,50 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+
+
+  <!--<ItemGroup>
+    <Compile Remove="Controllers\Reports\HRMS\**" />
+    <Compile Remove="Controllers\Reports\Sales\**" />
+    <Content Remove="Controllers\Reports\HRMS\**" />
+    <Content Remove="Controllers\Reports\Sales\**" />
+    <EmbeddedResource Remove="Controllers\Reports\HRMS\**" />
+    <EmbeddedResource Remove="Controllers\Reports\Sales\**" />
+    <None Remove="Controllers\Reports\HRMS\**" />
+    <None Remove="Controllers\Reports\Sales\**" />
+  </ItemGroup>-->
+
+  <!--<ItemGroup>
+    <Compile Include="..\..\..\Working_Area\Material_PODetail_Report\material\Material_API\MaterialReportController.cs" Link="Controllers\Reports\Material\MaterialReportController.cs" />
+    <Compile Remove="Controllers\Reports\Material\**" />
+    <Content Remove="Controllers\Reports\Material\**" />
+    <EmbeddedResource Remove="Controllers\Reports\Material\**" />
+    <None Remove="Controllers\Reports\Material\**" />
+
+  </ItemGroup>-->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.*" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DigisureERP.Application\DigisureERP.Application.csproj" />
+    <ProjectReference Include="..\DigisureERP.Infrastructure\DigisureERP.Infrastructure.csproj" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Folder Include="Controllers\Gate\Activities\" />
+    <Folder Include="Controllers\Reports\HRMS\" />
+    <Folder Include="Controllers\Reports\Sales\" />
+    <Folder Include="Controllers\Reports\Material\" />
+  </ItemGroup>
+
+
+</Project>

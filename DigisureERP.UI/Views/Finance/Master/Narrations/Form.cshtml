@@ -1,0 +1,51 @@
+@*
+//==============================UI@Views======================================
+//== AUTHOR NAME : Jaya Srivastava
+//== CREATE DATE : 10 Jul 2026
+//============================================================================
+*@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Code <span class="text-danger">*</span></label>
+        <input id="fld_NCode" class="form-control" type="text" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="e.g. 1" data-pk-field="true" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Estimate</label>
+        <input id="fld_NEstimate" class="form-control" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="0.00" />
+    </div>
+
+    <div class="col-md-4 mb-3">
+        <label class="form-label">Cost Centre Detail Head</label>
+        <input id="fld_NCDetail" class="form-control sync-clear" type="text" />
+    </div>
+    <div class="col-md-4 mb-3">
+        <label class="form-label">Cost Centre Code</label>
+        <input id="fld_NCCode" class="form-control sync-clear" type="text" />
+    </div>
+    <div class="col-md-4 mb-3">
+        <label class="form-label">A/c Code</label>
+        <input id="fld_NAcCode" class="form-control sync-clear" type="text" />
+    </div>
+
+    <div class="col-md-12 mb-3">
+        <label class="form-label">Narration</label>
+        <textarea id="fld_NNarration" class="form-control" rows="3" maxlength="152"></textarea>
+        <div class="form-text">Maximum 3 lines, 50 characters each.</div>
+    </div>
+
+    <div class="col-md-4 mb-3">
+        <label class="form-label d-block">Dr/Cr <span class="text-danger">*</span></label>
+        <div class="form-check mt-1">
+            <input id="fld_NDbCr" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_NDbCr">Is Debit</label>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <label class="form-label">Opening Balance</label>
+        <input id="fld_NOpBal" class="form-control" type="text" inputmode="decimal" maxlength="17" autocomplete="off" placeholder="0.00" />
+    </div>
+    <div class="col-md-4 mb-3">
+        <label class="form-label">Opening Quantity</label>
+        <input id="fld_NOpQty" class="form-control" type="text" inputmode="decimal" maxlength="17" autocomplete="off" placeholder="0.00" />
+    </div>
+</div>

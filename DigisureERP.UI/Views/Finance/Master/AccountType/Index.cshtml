@@ -1,0 +1,437 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Account Type";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Account Type</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_ACCOUNT_TYPE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Account Type</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="accountTypeGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="accountTypeModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="accountTypeModalTitle">New Account Type</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editAccountTypeId" />
+                @await Html.PartialAsync("~/Views/Finance/Master/AccountType/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveAccountType()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+                var canEditPerm = @(Perms.Has("MANAGE_FINANCE_ACCOUNT_TYPE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+                var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_ACCOUNT_TYPE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+       // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser
+        );
+
+        var gridColumns = [];
+        (function () {
+            var tmpl = '';
+
+            if (canEditPerm)
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(${accountTypeCode})"><i class="bi bi-pencil"></i></button>';
+
+            if (canDeletePerm)
+                tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(${accountTypeCode})"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl
+                });
+            }
+        })();
+
+        gridColumns.push(
+             { field: 'accountTypeCode', headerText: 'Account Type Code', isPrimaryKey: true, width: 130 },
+            { field: 'accountTypeName', headerText: 'Account Type Name', width: 200 }
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            allowSorting: true,
+            allowResizing: true,
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                'ColumnChooser',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+
+        grid.appendTo('#accountTypeGrid');
+
+        ['fld_AtCode', 'fld_AtName'].forEach(function (id) {
+            document.getElementById(id).addEventListener('input', function () {
+                this.classList.remove('is-invalid');
+            });
+        });
+        document.getElementById('accountTypeModal').addEventListener('hidden.bs.modal', function () {
+            document.querySelectorAll('#accountTypeModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+        });
+        loadList();
+
+        //=========== ReportInExcel / ReportInPdf =============
+        function ReportInExcel() {
+            window.location.href = '/Finance/Master/AccountType/ReportExcel';
+        }
+        function ReportInPdf() {
+            window.location = '/Finance/Master/AccountType/ReportPdf';
+        }
+        //=========== ReportInExcel / ReportInPdf =============
+
+        function loadList() {
+                    $.get('/Finance/Master/AccountType/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+        }
+
+        function openCreate() {
+
+            isEdit = false;
+            document.getElementById('editAccountTypeId').value = '';
+            document.getElementById('accountTypeModalTitle').textContent = 'New Account Type';
+            clearForm();
+            document.querySelectorAll('#accountTypeModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+            // Show the natural-key field for new records.
+             document.querySelectorAll('#accountTypeModal [data-pk-field]').forEach(function (el) {
+            el.closest('.col-md-6').style.display = '';
+            el.readOnly = false;
+            el.disabled = false;
+            el.classList.remove('bg-light');
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('accountTypeModal'));
+            modal.show();
+        }
+
+          async function openEdit(id) {
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('accountTypeModalTitle').textContent = 'Edit Account Type';
+
+                const response = await fetch('/finance/master/accountType/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get account type details.');
+                }
+
+                const accountType = await response.json();
+
+                // Store primary key
+                document.getElementById('editAccountTypeId').value = accountType.accountTypeCode;
+
+                // Populate form from API response
+                fillForm(accountType);
+
+                // Hide Plant Code while editing
+                  document.querySelectorAll('#accountTypeModal [data-pk-field]').forEach(function (el) {
+                      el.readOnly = true;
+                      el.disabled = false;
+                      el.classList.add('bg-light');
+
+                      const col = el.closest('.col-md-6');
+                      if (col) {
+                          col.style.display = '';
+                      }
+                  });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('accountTypeModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading account type:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load account type details.');
+            }
+        }
+
+       function saveAccountType() {
+        // ---- Required validation ----
+        var errs = [];
+        var codeEl = document.getElementById('fld_AtCode');
+        var nameEl = document.getElementById('fld_AtName');
+
+        codeEl.classList.remove('is-invalid');
+        nameEl.classList.remove('is-invalid');
+
+        if (!isEdit) {
+            if (!codeEl.value.trim() || parseInt(codeEl.value, 10) <= 0)
+                errs.push({ id: 'fld_AtCode', msg: 'Account Type Code is required.' });
+        }
+
+        if (!nameEl.value.trim())
+            errs.push({ id: 'fld_AtName', msg: 'Account Type Name is required.' });
+
+        if (errs.length) {
+            errs.forEach(function (e) { document.getElementById(e.id).classList.add('is-invalid'); });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                document.getElementById(errs[0].id).focus();
+            });
+            return;
+        }
+        var dto = {
+            accountTypeCode: codeEl.value,
+            accountTypeName: nameEl.value.trim()
+        };
+            if (isEdit) {
+                var id = document.getElementById('editAccountTypeId').value;
+                        $.ajax({ url: '/Finance/Master/AccountType/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                        data: JSON.stringify(dto),
+                        success: function (response)
+                                {
+                                 if (response.success) { AlertBox(response.message, 'success');
+                                 modal.hide();
+                                 loadList();  
+                                }
+                                else
+                                {
+                                    AlertBox(response.message, 'error');
+                                    loadList();
+                                }
+                                loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); }
+                        });
+            }
+                else
+                 {
+                        $.ajax({ url: '/Finance/Master/AccountType/Create', method: 'POST', contentType: 'application/json',
+                        data: JSON.stringify(dto),
+                            success: function (response) {
+                                 if (response.success) 
+                                 { 
+                                     AlertBox(response.message, 'success');
+                                     modal.hide();
+                                     loadList(); 
+                                 }
+                                else
+                                {
+                                    AlertBox(response.message, 'error');
+                                    loadList();
+                               }
+                               loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); }
+                        });
+            }
+        }
+
+          
+        function fillForm(row) {
+            setValue('fld_AtCode', row.accountTypeCode);
+            setValue('fld_AtName', row.accountTypeName);
+        }   
+
+              function deleteRecord(id) {
+                 Swal.fire({
+                     title: 'Are you sure?',
+                     text: 'Delete this Account Type? This cannot be undone.',
+                     icon: 'warning',
+                     showCancelButton: true,
+                     confirmButtonColor: '#d33',
+                     cancelButtonColor: '#6c757d',
+                     confirmButtonText: 'Yes, delete it!',
+                     cancelButtonText: 'Cancel'
+                 }).then((result) => {
+
+                     if (!result.isConfirmed)
+                         return;
+
+                     $.ajax({
+                         url: '/Finance/Master/AccountType/Delete?id=' + encodeURIComponent(id),
+                         method: 'DELETE',
+                         success: function (response) {
+
+                             // Response is an array
+                             if (!response || !response.length) {
+
+                                 Swal.fire({
+                                     title: 'Error!',
+                                     text: 'No response received from server.',
+                                     icon: 'error'
+                                 });
+
+                                 return;
+                             }
+
+                             const first = response[0];
+
+                             // ============================================
+                             // CHILD RECORDS FOUND
+                             // ============================================
+                             if (first.canDelete === false) {
+
+                                 let rows = '';
+
+                                 response.forEach(function (item) {
+
+                                     rows += `
+                                         <tr>
+                                             <td>${escapeHtml(item.childSchema || '')}</td>
+                                             <td>${escapeHtml(item.childTable || '')}</td>
+                                             <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                             <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                             <td class="text-end fw-bold">
+                                                 ${item.recordCount ?? 0}
+                                             </td>
+                                         </tr>
+                                     `;
+                                 });
+
+                                 const html = `
+                                     <div class="text-start">
+
+                                         <div class="alert alert-danger mb-3">
+                                             <strong>Deletion not allowed.</strong>
+                                             <br>
+                                             ${escapeHtml(first.message || 'Child records exist.')}
+                                         </div>
+
+                                         <div class="mb-3">
+                                             <strong>Parent Table:</strong>
+                                             ${escapeHtml(first.parentTable || '')}
+                                             <br>
+
+                                             <strong>Primary Key:</strong>
+                                             ${escapeHtml(first.primaryKeyValue || '')}
+                                         </div>
+
+                                         <div class="table-responsive"
+                                              style="max-height:350px; overflow-y:auto;">
+
+                                             <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                 <thead class="table-light">
+                                                     <tr>
+                                                         <th>Schema</th>
+                                                         <th>Child Table</th>
+                                                         <th>Foreign Key</th>
+                                                         <th>FK Column</th>
+                                                         <th class="text-end">Records</th>
+                                                     </tr>
+                                                 </thead>
+
+                                                 <tbody>
+                                                     ${rows}
+                                                 </tbody>
+
+                                             </table>
+
+                                         </div>
+
+                                     </div>
+                                 `;
+
+                                 Swal.fire({
+                                          title: 'Cannot Delete Account Type',
+                                     html: html,
+                                     icon: 'error',
+                                     width: '900px',
+                                     confirmButtonText: 'Close'
+                                 });
+
+                                 return;
+                             }
+
+                             // ============================================
+                             // DELETE SUCCESSFUL
+                             // ============================================
+                             if (
+                                 first.success === true ||
+                                 first.success === 'TRUE' ||
+                                 first.success === 'true'
+                             ) {
+
+                                 AlertBox(
+                                          first.message || 'Account Type deleted successfully.',
+                                     'success'
+                                 );
+
+                                 loadList();
+
+                                 return;
+                             }
+
+                             // ============================================
+                             // DELETE FAILED
+                             // ============================================
+                             AlertBox(
+                                      first.message || 'Unable to delete Account Type.',
+                                 'error'
+                             );
+
+                             loadList();
+                         },
+
+                         error: function (x) {
+
+                             Swal.fire({
+                                 title: 'Error!',
+                                 text: x.responseJSON?.error || 'Delete failed.',
+                                 icon: 'error'
+                             });
+
+                         }
+                     });
+                 });
+             }
+
+
+    </script>
+}

@@ -1,0 +1,168 @@
+<div class="row gx-3">
+    <div class="col-md-2 mb-2">
+        <label class="form-label">Code <span class="text-danger">*</span></label>
+        <input id="fld_PartyCode" class="form-control form-control-sm" type="text" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="e.g. 1001" data-pk-field="true" />
+    </div>
+    <div class="col-md-4 mb-2">
+        <label class="form-label">Name <span class="text-danger">*</span></label>
+        <input id="fld_PartyName" class="form-control form-control-sm" type="text" maxlength="60" autocomplete="off" placeholder="Party name" />
+    </div>
+    <div class="col-md-2 mb-2">
+        <label class="form-label">PAN No</label>
+        <input id="fld_PanNo" class="form-control form-control-sm text-uppercase" type="text" maxlength="10" autocomplete="off" placeholder="ABCDE1234F" />
+    </div>
+    <div class="col-md-2 mb-2">
+        <label class="form-label d-block">Individual</label>
+        <div class="form-check mt-1">
+            <input id="fld_IsIndividual" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_IsIndividual">Company</label>
+        </div>
+    </div>
+    <div class="col-md-2 mb-2">
+        <label class="form-label d-block">Non Company</label>
+        <div class="form-check mt-1">
+            <input id="fld_IsNonCompany" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_IsNonCompany">Non Company</label>
+        </div>
+    </div>
+</div>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Address</legend>
+    <div class="row gx-3">
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Address</label>
+            <textarea id="fld_PrimaryAddress" class="form-control form-control-sm" rows="2" maxlength="255"></textarea>
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Address (contd.)</label>
+            <textarea id="fld_SecondaryAddress" class="form-control form-control-sm" rows="2" maxlength="255"></textarea>
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">City</label>
+            <input id="fld_City" class="form-control form-control-sm" type="text" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">State</label>
+            <input id="fld_State" class="form-control form-control-sm" type="text" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">State Code</label>
+            <input id="fld_StateCode" class="form-control form-control-sm" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="e.g. 09" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Pin Code</label>
+            <input id="fld_PinCode" class="form-control form-control-sm" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Reg. No.</label>
+            <input id="fld_RegdNumber" class="form-control form-control-sm" type="text" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Reg. Date</label>
+            <input id="fld_RegdDate" class="form-control form-control-sm" type="date" min="1900-01-01" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Accounts</legend>
+    <div class="row gx-3">
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Type</label>
+            <input id="fld_PartyTypeCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-2 mb-2">
+            <label class="form-label">Class</label>
+            <input id="fld_Grade" class="form-control form-control-sm text-uppercase" type="text" maxlength="1" autocomplete="off" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label d-block">Lock</label>
+            <div class="form-check mt-1">
+                <input id="fld_IsLock" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label d-block">SSI</label>
+            <div class="form-check mt-1">
+                <input id="fld_IsSsi" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+
+        <div class="col-md-3 mb-2">
+            <label class="form-label">A/c</label>
+            <input id="fld_AcCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">TDS A/c</label>
+            <input id="fld_TdsCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Exempted TDS Rate</label>
+            <input id="fld_TdsRate" class="form-control form-control-sm" type="text" inputmode="decimal" maxlength="8" autocomplete="off" placeholder="0 - 100" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">WCT A/c</label>
+            <input id="fld_WctAcCode" class="form-control form-control-sm sync-clear" type="text" />
+        </div>
+
+        <div class="col-md-6 mb-2">
+            <label class="form-label">Ben. A/c</label>
+            <input id="fld_BeneficiaryAcNo" class="form-control form-control-sm" type="text" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="9 to 18 digits" />
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label">IFSC Code</label>
+            <input id="fld_IfscCode" class="form-control form-control-sm text-uppercase" type="text" maxlength="11" autocomplete="off" placeholder="SBIN0001234" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Tax</legend>
+    <div class="row gx-3">
+        <div class="col-md-2 mb-2">
+            <label class="form-label">GST Rate</label>
+            <input id="fld_GstRate" class="form-control form-control-sm" type="text" inputmode="decimal" maxlength="6" autocomplete="off" placeholder="0 - 100" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">GSTIN</label>
+            <input id="fld_Gstin" class="form-control form-control-sm text-uppercase" type="text" maxlength="15" autocomplete="off" placeholder="09ABCDE1234F1Z5" />
+        </div>
+        <div class="col-md-2 mb-2">
+            <label class="form-label">SAC</label>
+            <input id="fld_Sac" class="form-control form-control-sm" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4 to 8 digits" />
+        </div>
+        <div class="col-md-2 mb-2">
+            <label class="form-label">LST No</label>
+            <input id="fld_LstNo" class="form-control form-control-sm" type="text" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">CST No</label>
+            <input id="fld_CstNo" class="form-control form-control-sm" type="text" maxlength="30" autocomplete="off" />
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Contact</legend>
+    <div class="row gx-3">
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Mobile</label>
+            <input id="fld_Mobile" class="form-control form-control-sm" type="text" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="10 digits" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Email</label>
+            <input id="fld_Email" class="form-control form-control-sm" type="email" maxlength="30" autocomplete="off" placeholder="name@example.com" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Landline No</label>
+            <input id="fld_LandLineNo" class="form-control form-control-sm" type="text" inputmode="tel" maxlength="30" autocomplete="off" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label d-block">Send SMS</label>
+            <div class="form-check mt-1">
+                <input id="fld_SendSms" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+    </div>
+</fieldset>

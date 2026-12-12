@@ -1,0 +1,614 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Banks";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Banks</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_BANKS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Bank</button>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="bankGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="bankModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bankModalTitle">New Bank</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBankId" />
+                @await Html.PartialAsync("~/Views/finance/master/Bank/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBank()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script type="text/javascript">
+        (function initBankTabs() {
+            var el = document.getElementById('bankTabs');
+            if (!el) { return; }
+            if (el.ej2_instances && el.ej2_instances.length) {
+                el.ej2_instances[0].destroy();
+            }
+            var tabObj = new ej.navigations.Tab({
+                heightAdjustMode: 'Auto'
+            });
+            tabObj.appendTo('#bankTabs');
+        })();
+    </script>
+    <script>
+        var modal = null, isEdit = false;
+
+        // Account Code combo
+        var bankAcCodeCombo = createLookupCombo("#fld_BAcCode", "/finance/master/accounts/GetLookup", "A/c",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+
+        // Sales Bank combo (Finance bank <-> Sales bank mapping)
+        var bankSalesCombo = createLookupCombo("#fld_BSalesBankCode", "/Sales/Master/Bank/GetAll", "Sales Bank",
+            {
+                textField: "bankName",
+                valueField: "bankCode",
+                concatFields: true
+            }
+        );
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_BANKS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_BANKS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser
+        );
+
+        var gridColumns = [];
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${bCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${bCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push
+        (
+            { field: 'bCode', headerText: 'Bank Code', isPrimaryKey: true, width: 120 },
+            { field: 'bName', headerText: 'Bank Name', width: 200 },
+            { field: 'bAcCode', headerText: 'Account Code', width: 150 },
+            { field: 'bSalesBankCode', headerText: 'Sales Bank Code', type: 'string', displayAsCheckBox: false, width: 150 },
+            { field: 'bAcnumber', headerText: 'Account Number', width: 170 },
+            { field: 'bCcAccount', headerText: 'CC Account', width: 120, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'bCcLimit', headerText: 'CC Limit', width: 130, textAlign: 'Right' },
+            { field: 'bLock', headerText: 'Is Lock', width: 100, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'bOpBal', headerText: 'Opening Balance', width: 160, textAlign: 'Right' },
+            { field: 'bDbCr', headerText: 'Is Debit', width: 100, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'bChequeNameTop', headerText: 'Cheque Name Top', width: 170, textAlign: 'Right' },
+            { field: 'bChequeNameLeft', headerText: 'Cheque Name Left', width: 170, textAlign: 'Right' },
+            { field: 'bChequeNameLength', headerText: 'Cheque Name Length', width: 190, textAlign: 'Right' },
+            { field: 'bChequeDateTop', headerText: 'Cheque Date Top', width: 170, textAlign: 'Right' },
+            { field: 'bChequeDateLeft', headerText: 'Cheque Date Left', width: 170, textAlign: 'Right' },
+            { field: 'bChequeDateLength', headerText: 'Cheque Date Length', width: 190, textAlign: 'Right' },
+            { field: 'bChequeAmtTop', headerText: 'Cheque Amount Top', width: 190, textAlign: 'Right' },
+            { field: 'bChequeAmtLeft', headerText: 'Cheque Amount Left', width: 190, textAlign: 'Right' },
+            { field: 'bChequeAmtLength', headerText: 'Cheque Amount Length', width: 200, textAlign: 'Right' },
+            { field: 'bChequeAmtWordsTop', headerText: 'Cheque Amount Words Top', width: 230, textAlign: 'Right' },
+            { field: 'bChequeAmtWordsLeft', headerText: 'Cheque Amount Words Left', width: 230, textAlign: 'Right' },
+            { field: 'bChequeAmtWordsLength', headerText: 'Cheque Amount Words Length', width: 250, textAlign: 'Right' },
+            { field: 'bAcpayeeTop', headerText: 'Account Payee Top', width: 180, textAlign: 'Right' },
+            { field: 'bAcpayeeLeft', headerText: 'Account Payee Left', width: 180, textAlign: 'Right' },
+            { field: 'bAcPayeeLeft2', headerText: 'Account Payee Left 2', width: 200, textAlign: 'Right' },
+            { field: 'bAcCodeTop', headerText: 'Account Code Top', width: 170, textAlign: 'Right' },
+            { field: 'bAcCodeLeft', headerText: 'Account Code Left', width: 170, textAlign: 'Right' },
+            { field: 'bAcCodeLen', headerText: 'Account Code Length', width: 190, textAlign: 'Right' },
+            { field: 'bFtr1Top', headerText: 'Footer 1 Top', width: 140, textAlign: 'Right' },
+            { field: 'bFtr1Left', headerText: 'Footer 1 Left', width: 140, textAlign: 'Right' },
+            { field: 'bFtr1Len', headerText: 'Footer 1 Length', width: 160, textAlign: 'Right' },
+            { field: 'bFtr2Top', headerText: 'Footer 2 Top', width: 140, textAlign: 'Right' },
+            { field: 'bFtr2Left', headerText: 'Footer 2 Left', width: 140, textAlign: 'Right' },
+            { field: 'bFtr2Len', headerText: 'Footer 2 Length', width: 160, textAlign: 'Right' },
+            { field: 'bFtr3Top', headerText: 'Footer 3 Top', width: 140, textAlign: 'Right' },
+            { field: 'bFtr3Left', headerText: 'Footer 3 Left', width: 140, textAlign: 'Right' },
+            { field: 'bFtr3Len', headerText: 'Footer 3 Length', width: 160, textAlign: 'Right' },
+            { field: 'bRtgsDebitAcCode', headerText: 'RTGS Debit Account Code', width: 220 },
+            { field: 'bAddress1', headerText: 'Address 1', width: 200 },
+            { field: 'bAddress2', headerText: 'Address 2', width: 200 },
+            { field: 'bAddress3', headerText: 'Address 3', width: 200 }
+        );
+
+        var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: false,
+                allowSorting: true,
+                allowResizing: true,
+                allowFiltering: true,
+                filterSettings:
+                {
+                    type: 'Excel'
+                },
+                toolbar:
+                [
+                    'Search',
+                    'ColumnChooser',
+                    { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                    { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                    { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+                ],
+                toolbarClick: function (args)
+                {
+                    switch (args.item.id)
+                    {
+                        case 'Excel':
+                            ReportInExcel();
+                            break;
+                        case 'PDF':
+                            ReportInPdf();
+                            break;
+                        case 'Refresh':
+                            loadList();
+                            break;
+                    }
+                }
+            }
+        );
+        grid.appendTo('#bankGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+
+        var digitFields = ['fld_BCode', 'fld_BCcLimit', 'fld_BChqdateGap',
+            'fld_BChequeNameTop', 'fld_BChequeNameLeft', 'fld_BChequeNameLength',
+            'fld_BChequeDateTop', 'fld_BChequeDateLeft', 'fld_BChequeDateLength',
+            'fld_BChequeAmtTop', 'fld_BChequeAmtLeft', 'fld_BChequeAmtLength',
+            'fld_BChequeAmtWordsTop', 'fld_BChequeAmtWordsLeft', 'fld_BChequeAmtWordsLength',
+            'fld_BAcpayeeTop', 'fld_BAcpayeeLeft',
+            'fld_BAcCodeTop', 'fld_BAcCodeLeft', 'fld_BAcCodeLen',
+            'fld_BFtr1Top', 'fld_BFtr1Left', 'fld_BFtr1Len',
+            'fld_BFtr2Top', 'fld_BFtr2Left', 'fld_BFtr2Len',
+            'fld_BFtr3Top', 'fld_BFtr3Left', 'fld_BFtr3Len'];
+        var textFields = ['fld_BName', 'fld_BAddress1', 'fld_BAddress2', 'fld_BAddress3'];
+        var alphaNumFields = ['fld_BAcnumber', 'fld_BRtgsDebitAcCode'];
+
+        digitFields.concat(['fld_BOpBal']).forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el && el.type === 'number') el.type = 'text';
+        });
+
+        digitFields.forEach(function (id) {
+            var el = document.getElementById(id);
+            el.maxLength = (id === 'fld_BCcLimit') ? 17 : (id === 'fld_BCode') ? 10 : 9;
+            el.addEventListener('input', function () {
+                this.value = this.value.replace(/\D/g, '');
+            });
+        });
+
+        textFields.forEach(function (id) {
+            document.getElementById(id).addEventListener('input', function () {
+                this.value = this.value.replace(/[^A-Za-z0-9 .,&'()\/:%+#_-]/g, '').replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+            });
+        });
+
+        alphaNumFields.forEach(function (id) {
+            document.getElementById(id).addEventListener('input', function () {
+                this.value = this.value.replace(/[^A-Za-z0-9]/g, '');
+            });
+        });
+
+        document.getElementById('fld_BOpBal').maxLength = 17;
+        document.getElementById('fld_BOpBal').addEventListener('input', function () {
+            var v = this.value.replace(/[^0-9.\-]/g, '');
+            var minus = v.charAt(0) === '-' ? '-' : '';
+            v = v.replace(/-/g, '');
+            var parts = v.split('.');
+            var whole = parts[0].substring(0, 13);
+            if (parts.length === 1) {
+                this.value = minus + whole;
+            } else {
+                this.value = minus + whole + '.' + parts.slice(1).join('').substring(0, 2);
+            }
+        });
+
+        function resetValidationState() {
+            document.querySelectorAll('#bankModal .is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+            var acErr = document.getElementById('err_BAcCode');
+            if (acErr) acErr.style.display = 'none';
+        }
+
+        document.getElementById('bankModal').addEventListener('hidden.bs.modal', function () {
+            resetValidationState();
+        });
+
+        ['fld_BCode', 'fld_BName', 'fld_BOpBal'].forEach(function (id) {
+            document.getElementById(id).addEventListener('input', function () { this.classList.remove('is-invalid'); });
+        });
+
+        function showError(id, message) {
+            var field = document.getElementById(id);
+            if (field) field.classList.add('is-invalid');
+            var acErr = document.getElementById('err_BAcCode');
+            if (id === 'fld_BAcCode' && acErr) acErr.style.display = 'block';
+            AlertBox(message, 'error');
+            document.getElementById(id).focus();
+            return false;
+        }
+
+        function validateBank() {
+            resetValidationState();
+
+            var code = document.getElementById('fld_BCode').value.trim();
+            var name = document.getElementById('fld_BName').value.trim();
+            var opBal = document.getElementById('fld_BOpBal').value.trim();
+            var acCode = bankAcCodeCombo.value;
+
+            if (!isEdit) {
+                if (code === '' || parseInt(code, 10) === 0) {
+                    return showError('fld_BCode', 'Bank Code is required.');
+                }
+                if (parseInt(code, 10) > 2147483647) {
+                    return showError('fld_BCode', 'Bank Code is too large.');
+                }
+                if (grid.dataSource.some(function (r) { return String(r.bCode) === String(parseInt(code, 10)); })) {
+                    return showError('fld_BCode', 'This Code already exists.');
+                }
+            }
+
+            if (name === '') {
+                return showError('fld_BName', 'Bank Name is required.');
+            }
+            if (!/[A-Za-z0-9]/.test(name)) {
+                return showError('fld_BName', 'Bank Name must contain at least one letter or digit.');
+            }
+
+            if (opBal === '') {
+                return showError('fld_BOpBal', 'Opening Balance is required.');
+            }
+            if (!/^-?\d{1,13}(\.\d{0,2})?$/.test(opBal)) {
+                return showError('fld_BOpBal', 'Opening Balance must be a valid number (max 13 digits, 2 decimals).');
+            }
+
+            if (acCode !== null && acCode !== undefined && acCode !== '') {
+                var list = bankAcCodeCombo.dataSource;
+                if (Array.isArray(list) && list.length > 0) {
+                    var found = list.some(function (r) { return String(r.id).trim() === String(acCode).trim(); });
+                    if (!found) {
+                        return showError('fld_BAcCode', 'Please select a valid Account Code from the list.');
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/finance/master/bank/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r)
+                {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editBankId').value = '';
+            document.getElementById('bankModalTitle').textContent = 'New Bank';
+            resetValidationState();
+            clearForm();
+            bankSalesCombo.value = null;
+            var code = document.getElementById('fld_BCode');
+            code.readOnly = false;
+            code.classList.remove('bg-light');
+            document.querySelectorAll('#bankModal [data-pk-field]').forEach(function (el) {
+                var col = el.closest('.col-md-3');
+                if (col) {
+                    col.style.display = '';
+                }
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bankModal'));
+            modal.show();
+        }
+
+        async function openEdit(id) {
+            isEdit = true;
+            try {
+                document.getElementById('bankModalTitle').textContent = 'Edit Bank';
+                resetValidationState();
+
+                const response = await fetch('/finance/master/bank/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get bank details.');
+                }
+
+                const bank = await response.json();
+
+                document.getElementById('editBankId').value = bank.bCode;
+
+                fillForm(bank);
+                document.getElementById('fld_BCode').readOnly = true;
+                document.getElementById('fld_BCode').classList.add('bg-light');
+                document.getElementById('fld_BName').readOnly = false;
+                document.querySelectorAll('#bankModal [data-pk-field]').forEach(function (el) {
+                    var col = el.closest('.col-md-3');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bankModal'));
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading bank:', error);
+                AlertBox(error.message || 'Unable to load bank details.', 'error');
+            }
+        }
+
+        function saveBank() {
+            if (!validateBank()) return;
+
+            var dto = {
+                bCode: parseFloat(document.getElementById('fld_BCode').value) || 0,
+                bName: document.getElementById('fld_BName').value.trim(),
+                bAcCode: bankAcCodeCombo.value,
+                bSalesBankCode: (bankSalesCombo.value !== null && bankSalesCombo.value !== undefined && bankSalesCombo.value !== '')
+                    ? String(bankSalesCombo.value) : null,
+                bCcAccount: document.getElementById('fld_BCcAccount').checked,
+                bCcLimit: parseFloat(document.getElementById('fld_BCcLimit').value) || 0,
+                bLock: document.getElementById('fld_BLock').checked,
+                bOpBal: parseFloat(document.getElementById('fld_BOpBal').value) || 0,
+                bDbCr: document.getElementById('fld_BDbCr').checked,
+                bChequeNameTop: parseFloat(document.getElementById('fld_BChequeNameTop').value) || 0,
+                bChequeNameLeft: parseFloat(document.getElementById('fld_BChequeNameLeft').value) || 0,
+                bChequeNameLength: parseFloat(document.getElementById('fld_BChequeNameLength').value) || 0,
+                bChequeDateTop: parseFloat(document.getElementById('fld_BChequeDateTop').value) || 0,
+                bChequeDateLeft: parseFloat(document.getElementById('fld_BChequeDateLeft').value) || 0,
+                bChequeDateLength: parseFloat(document.getElementById('fld_BChequeDateLength').value) || 0,
+                bChequeAmtTop: parseFloat(document.getElementById('fld_BChequeAmtTop').value) || 0,
+                bChequeAmtLeft: parseFloat(document.getElementById('fld_BChequeAmtLeft').value) || 0,
+                bChequeAmtLength: parseFloat(document.getElementById('fld_BChequeAmtLength').value) || 0,
+                bChequeAmtWordsTop: parseFloat(document.getElementById('fld_BChequeAmtWordsTop').value) || 0,
+                bChequeAmtWordsLeft: parseFloat(document.getElementById('fld_BChequeAmtWordsLeft').value) || 0,
+                bChequeAmtWordsLength: parseFloat(document.getElementById('fld_BChequeAmtWordsLength').value) || 0,
+                bAcpayeeTop: parseFloat(document.getElementById('fld_BAcpayeeTop').value) || 0,
+                bAcpayeeLeft: parseFloat(document.getElementById('fld_BAcpayeeLeft').value) || 0,
+                bAcCodeTop: parseFloat(document.getElementById('fld_BAcCodeTop').value) || 0,
+                bAcCodeLeft: parseFloat(document.getElementById('fld_BAcCodeLeft').value) || 0,
+                bAcCodeLen: parseFloat(document.getElementById('fld_BAcCodeLen').value) || 0,
+                bFtr1Top: parseFloat(document.getElementById('fld_BFtr1Top').value) || 0,
+                bFtr1Left: parseFloat(document.getElementById('fld_BFtr1Left').value) || 0,
+                bFtr1Len: parseFloat(document.getElementById('fld_BFtr1Len').value) || 0,
+                bFtr2Top: parseFloat(document.getElementById('fld_BFtr2Top').value) || 0,
+                bFtr2Left: parseFloat(document.getElementById('fld_BFtr2Left').value) || 0,
+                bFtr2Len: parseFloat(document.getElementById('fld_BFtr2Len').value) || 0,
+                bFtr3Top: parseFloat(document.getElementById('fld_BFtr3Top').value) || 0,
+                bFtr3Left: parseFloat(document.getElementById('fld_BFtr3Left').value) || 0,
+                bFtr3Len: parseFloat(document.getElementById('fld_BFtr3Len').value) || 0,
+                bAcnumber: document.getElementById('fld_BAcnumber').value,
+                bRtgsDebitAcCode: document.getElementById('fld_BRtgsDebitAcCode').value,
+                bAddress1: document.getElementById('fld_BAddress1').value,
+                bAddress2: document.getElementById('fld_BAddress2').value,
+                bAddress3: document.getElementById('fld_BAddress3').value,
+                bChqdateGap: parseInt(document.getElementById('fld_BChqdateGap').value, 10) || 0
+            };
+
+            if (isEdit)
+            {
+                var id = document.getElementById('editBankId').value;
+                $.ajax({
+                    url: '/finance/master/bank/Update?id=' + id,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                        else { AlertBox(response.message, 'error'); }
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                });
+            } else
+            {
+                $.ajax({
+                    url: '/finance/master/bank/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                        else { AlertBox(response.message, 'error'); }
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                });
+            }
+        }
+
+        function fillForm(row) {
+            setValue('fld_BCode', row.bCode);
+            setValue('fld_BName', row.bName);
+            bankAcCodeCombo.value = row.bAcCode;
+            bankSalesCombo.value = row.bSalesBankCode ? Number(row.bSalesBankCode) : null;
+            setChecked('fld_BCcAccount', row.bCcAccount);
+            setValue('fld_BCcLimit', row.bCcLimit);
+            setChecked('fld_BLock', row.bLock);
+            setValue('fld_BOpBal', row.bOpBal);
+            setChecked('fld_BDbCr', row.bDbCr);
+            setValue('fld_BChequeNameTop', row.bChequeNameTop);
+            setValue('fld_BChequeNameLeft', row.bChequeNameLeft);
+            setValue('fld_BChequeNameLength', row.bChequeNameLength);
+            setValue('fld_BChequeDateTop', row.bChequeDateTop);
+            setValue('fld_BChequeDateLeft', row.bChequeDateLeft);
+            setValue('fld_BChequeDateLength', row.bChequeDateLength);
+            setValue('fld_BChequeAmtTop', row.bChequeAmtTop);
+            setValue('fld_BChequeAmtLeft', row.bChequeAmtLeft);
+            setValue('fld_BChequeAmtLength', row.bChequeAmtLength);
+            setValue('fld_BChequeAmtWordsTop', row.bChequeAmtWordsTop);
+            setValue('fld_BChequeAmtWordsLeft', row.bChequeAmtWordsLeft);
+            setValue('fld_BChequeAmtWordsLength', row.bChequeAmtWordsLength);
+            setValue('fld_BAcpayeeTop', row.bAcpayeeTop);
+            setValue('fld_BAcpayeeLeft', row.bAcpayeeLeft);
+            setValue('fld_BAcCodeTop', row.bAcCodeTop);
+            setValue('fld_BAcCodeLeft', row.bAcCodeLeft);
+            setValue('fld_BAcCodeLen', row.bAcCodeLen);
+            setValue('fld_BFtr1Top', row.bFtr1Top);
+            setValue('fld_BFtr1Left', row.bFtr1Left);
+            setValue('fld_BFtr1Len', row.bFtr1Len);
+            setValue('fld_BFtr2Top', row.bFtr2Top);
+            setValue('fld_BFtr2Left', row.bFtr2Left);
+            setValue('fld_BFtr2Len', row.bFtr2Len);
+            setValue('fld_BFtr3Top', row.bFtr3Top);
+            setValue('fld_BFtr3Left', row.bFtr3Left);
+            setValue('fld_BFtr3Len', row.bFtr3Len);
+            setValue('fld_BAcnumber', row.bAcnumber);
+            setValue('fld_BRtgsDebitAcCode', row.bRtgsDebitAcCode);
+            setValue('fld_BAddress1', row.bAddress1);
+            setValue('fld_BAddress2', row.bAddress2);
+            setValue('fld_BAddress3', row.bAddress3);
+            setValue('fld_BChqdateGap', row.bChqdateGap);
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Bank? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/finance/master/bank/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+
+                        if (!response || !response.length) {
+                            Swal.fire({ title: 'Error!', text: 'No response received from server.', icon: 'error' });
+                            return;
+                        }
+
+                        const first = response[0];
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">${item.recordCount ?? 0}</td>
+                                    </tr>`;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong><br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong> ${escapeHtml(first.parentTable || '')}<br>
+                                        <strong>Primary Key:</strong> ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+                                    <div class="table-responsive" style="max-height:350px; overflow-y:auto;">
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>${rows}</tbody>
+                                        </table>
+                                    </div>
+                                </div>`;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Bank',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        if (first.success === true || first.success === 'TRUE' || first.success === 'true') {
+                            AlertBox(first.message || 'Bank deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+
+                        AlertBox(first.message || 'Unable to delete Bank.', 'error');
+                        loadList();
+                    },
+
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+        function ReportInExcel()
+        {
+            window.location.href = '/finance/master/Bank/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/finance/master/Bank/ReportPdf';
+        }
+    </script>
+}

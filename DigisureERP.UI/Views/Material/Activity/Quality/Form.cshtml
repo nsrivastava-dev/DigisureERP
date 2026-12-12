@@ -1,0 +1,23 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 11 Aug 2026
+//============================================================================
+Create / Edit field inputs for Quality — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+        <label class="form-label">QC_ ITEM <span class="text-danger">*</span></label>
+            <input id="fld_QcItem" class="form-control" type="text" data-pk-field="true" />
+            <div id="err_QcItem" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">QC_ PARAM <span class="text-danger">*</span></label>
+            <input id="fld_QcParam" class="form-control" type="text" data-pk-field="true" />
+            <div id="err_QcParam" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">QC_ VALUE</label>
+            <input id="fld_QcValue" class="form-control" type="number" />
+        </div>
+</div>

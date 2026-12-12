@@ -1,0 +1,244 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Transporter Payment Import";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-cloud-download me-2 text-primary"></i>Transporter Payment Import</h4>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-3">
+                <label class="form-label fw-semibold">From Date <span class="text-danger">*</span></label>
+                <input type="date" id="fromDate" class="form-control" />
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label fw-semibold">To Date <span class="text-danger">*</span></label>
+                <input type="date" id="toDate" class="form-control" />
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label fw-semibold">Season <span class="text-danger">*</span></label>
+                <input type="number" id="season" class="form-control" value="2526" />
+            </div>
+            <div class="col-sm-2">
+                <button class="btn btn-primary w-100" id="btnFetch" onclick="fetchData()">
+                    <i class="bi bi-search me-1"></i>Fetch Data
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="lockedAlert" class="alert alert-warning align-items-center gap-2 mb-3 d-none">
+    <i class="bi bi-lock-fill fs-5"></i><span id="lockedMsg"></span>
+</div>
+
+<div id="previewCard" class="card mb-3 d-none">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Voucher Preview</span>
+        <span class="text-muted small" id="previewInfo"></span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>A/c Code</th>
+                        <th>Transporter Name</th>
+                        <th class="text-end">Amount (₹)</th>
+                        <th>TDS A/c</th>
+                        <th class="text-end">TDS Rate</th>
+                        <th class="text-end">TDS Amount (₹)</th>
+                        <th>Retention A/c</th>
+                        <th class="text-end">Ret. Rate</th>
+                        <th class="text-end">Retention (₹)</th>
+                    </tr>
+                </thead>
+                <tbody id="previewBody"></tbody>
+                <tfoot class="table-secondary fw-semibold">
+                    <tr>
+                        <td colspan="2">Total</td>
+                        <td class="text-end" id="totalAmt"></td>
+                        <td></td>
+                        <td></td>
+                        <td class="text-end" id="totalTds"></td>
+                        <td></td>
+                        <td></td>
+                        <td class="text-end" id="totalRet"></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer">
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-3">
+                <label class="form-label fw-semibold">Voucher Date</label>
+                <input type="date" id="voucherDate" class="form-control" />
+            </div>
+            <div class="col-sm-5">
+                <label class="form-label fw-semibold">Narration</label>
+                <input type="text" id="narration" class="form-control" maxlength="200" />
+            </div>
+            <div class="col-sm-2">
+                <button class="btn btn-success w-100" id="btnPost" onclick="postVoucher()">
+                    <i class="bi bi-check2-circle me-1"></i>Post Voucher
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="postResult" class="d-none"></div>
+
+@section Scripts {
+    <script>
+        var fetchedLines = [], cur = { from: '', to: '', season: 0 };
+        var fmt = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+        function pad(n) { return String(n).padStart(2, '0'); }
+        function show(id, on) { document.getElementById(id).classList.toggle('d-none', !on); }
+        function pct(v) { return parseFloat(((v || 0) * 100).toFixed(2)) + '%'; }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            var t = new Date(), y = t.getFullYear(), m = pad(t.getMonth() + 1);
+            document.getElementById('fromDate').value = y + '-' + m + '-01';
+            document.getElementById('toDate').value   = y + '-' + m + '-' + pad(t.getDate());
+        });
+
+        function apiDateFromIso(iso) {
+            var p = iso.split('-');
+            return p[2] + '-' + MON[parseInt(p[1], 10) - 1] + '-' + p[0];
+        }
+
+        function getPeriod() {
+            var f = document.getElementById('fromDate').value;
+            var t = document.getElementById('toDate').value;
+            if (!f || !t) return null;
+            if (f > t) return { error: 'From Date cannot be after To Date.' };
+            return { from: apiDateFromIso(f), to: apiDateFromIso(t), toIso: t };
+        }
+
+        function showAlert(msg, type) {
+            document.getElementById('postResult').innerHTML = '<div class="alert alert-' + type + '">' + msg + '</div>';
+            show('postResult', true);
+        }
+
+        async function fetchData() {
+            var p = getPeriod();
+            var season = parseInt(document.getElementById('season').value);
+            if (!p)      { showAlert('Please select From Date and To Date.', 'warning'); return; }
+            if (p.error) { showAlert(p.error, 'warning'); return; }
+            if (!season) { showAlert('Please enter a season.', 'warning'); return; }
+
+            setLoading('btnFetch', true, 'Fetching...');
+            show('lockedAlert', false); show('previewCard', false); show('postResult', false);
+            document.getElementById('lockedAlert').classList.remove('d-flex');
+
+            try {
+                var resp = await fetch('/Finance/Activities/CaneTransporterPayment/Fetch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getAntiForgeryToken() },
+                    body: JSON.stringify({ fromDate: p.from, toDate: p.to, season: season })
+                });
+                var data = await resp.json();
+
+                if (data.locked) {
+                    document.getElementById('lockedMsg').textContent =
+                        'Data already locked in Cane system. Ref: ' + (data.refNo || '') + '. ' + (data.message || '');
+                    show('lockedAlert', true);
+                    document.getElementById('lockedAlert').classList.add('d-flex');
+                    return;
+                }
+                if (!data.success) { showAlert(escHtml(data.message || 'Fetch failed.'), 'danger'); return; }
+
+                fetchedLines = data.data || [];
+                if (fetchedLines.length === 0) { showAlert('No data found for this period and season.', 'info'); return; }
+                cur = { from: p.from, to: p.to, season: season };
+
+                var tb = document.getElementById('previewBody');
+                tb.innerHTML = '';
+                fetchedLines.forEach(function (l) {
+                    tb.insertAdjacentHTML('beforeend',
+                        '<tr><td class="font-monospace">' + escHtml(l.sap_code) + '</td>' +
+                        '<td>' + escHtml(l.transporter_Name) + '</td>' +
+                        '<td class="text-end">' + fmt.format(l.amount) + '</td>' +
+                        '<td class="font-monospace">' + escHtml(l.tds_code_tpt) + '</td>' +
+                        '<td class="text-end">' + pct(l.tds_per_tpt) + '</td>' +
+                        '<td class="text-end">' + fmt.format(l.TDSamount) + '</td>' +
+                        '<td class="font-monospace">' + escHtml(l.ret_code_tpt) + '</td>' +
+                        '<td class="text-end">' + pct(l.ret_per_tpt) + '</td>' +
+                        '<td class="text-end">' + fmt.format(l.Retamount) + '</td></tr>');
+                });
+                document.getElementById('totalAmt').textContent = fmt.format(data.totalAmount);
+                document.getElementById('totalTds').textContent = fmt.format(data.totalTds);
+                document.getElementById('totalRet').textContent = fmt.format(data.totalRet);
+                document.getElementById('previewInfo').textContent = p.from + ' to ' + p.to + ' | ' + data.count + ' transporters';
+                document.getElementById('narration').value = 'Transporter Payment ' + p.from + ' to ' + p.to + ' Season ' + season;
+                document.getElementById('voucherDate').value = p.toIso;
+                show('previewCard', true);
+            } catch (e) {
+                showAlert('Error: ' + escHtml(e.message), 'danger');
+            } finally {
+                setLoading('btnFetch', false, '<i class="bi bi-search me-1"></i>Fetch Data');
+            }
+        }
+
+        async function postVoucher() {
+            if (fetchedLines.length === 0) { showAlert('Please fetch data first.', 'warning'); return; }
+            var vd = document.getElementById('voucherDate').value;
+            if (!vd) { showAlert('Please select a voucher date.', 'warning'); return; }
+            if (!confirm('Post Transporter Payment JV for ' + cur.from + ' to ' + cur.to +
+                         '?\nThis will create a Journal Voucher and lock data in the Cane system.')) return;
+
+            setLoading('btnPost', true, 'Posting...');
+            show('postResult', false);
+            try {
+                var resp = await fetch('/Finance/Activities/CaneTransporterPayment/Post', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getAntiForgeryToken() },
+                    body: JSON.stringify({
+                        fromDate: cur.from, toDate: cur.to, season: cur.season,
+                        voucherDate: vd + 'T00:00:00',
+                        narration: document.getElementById('narration').value,
+                        lines: fetchedLines
+                    })
+                });
+                var r = await resp.json();
+
+                if (r && r.success) {
+                    var lockOk = (r.lockMessage || '').toLowerCase().indexOf('failed') === -1;
+                    showAlert('<strong>Journal Voucher J/' + r.voucherNumber + ' posted.</strong><br><small>Cane lock: ' +
+                              escHtml(r.lockMessage || '') + '</small>' +
+                              (lockOk ? '' : '<br><b>Cane lock failed. Do not post again for this period.</b>'),
+                              lockOk ? 'success' : 'warning');
+                    show('previewCard', false);
+                    fetchedLines = [];
+                } else {
+                    showAlert(escHtml(r ? r.message : 'Post failed.'), 'danger');
+                }
+            } catch (e) {
+                showAlert('Error: ' + escHtml(e.message), 'danger');
+            } finally {
+                setLoading('btnPost', false, '<i class="bi bi-check2-circle me-1"></i>Post Voucher');
+            }
+        }
+
+        function escHtml(s) {
+            return (s || '').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+                .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        }
+        function setLoading(id, on, label) {
+            var b = document.getElementById(id); if (!b) return;
+            b.disabled = on;
+            b.innerHTML = on ? '<span class="spinner-border spinner-border-sm me-1"></span>' + label : label;
+        }
+        function getAntiForgeryToken() {
+            var el = document.querySelector('input[name="__RequestVerificationToken"]');
+            return el ? el.value : '';
+        }
+    </script>
+}

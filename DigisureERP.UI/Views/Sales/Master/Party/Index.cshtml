@@ -1,0 +1,1579 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+	ViewData["Title"] = "Party";
+}
+
+<div class="view-header">
+	<h4><i class="bi bi-table me-2 text-primary"></i>Party</h4>
+
+	<button class="btn btn-primary" asp-permission="MANAGE_SALES_PARTY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Party</button>
+
+</div>
+
+<div class="card">
+	<div class="card-body p-0">
+		<div id="partyGrid"></div>
+	</div>
+</div>
+
+
+<div class="modal fade" id="partyModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+	<div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h6 class="modal-title" id="partyModalTitle">New Party</h6>
+				<button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+			</div>
+			<div class="modal-body">
+				<input type="hidden" id="editPartyId" />
+				@* @await Html.PartialAsync("Form") *@
+				@await Html.PartialAsync("~/Views/sales/master/Party/Form.cshtml")
+			</div>
+			<div class="modal-footer">
+				<button class="btn btn-primary" onclick="saveParty()">Save</button>
+				<button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+
+
+
+@section Scripts {
+    <script>
+
+        // =========================================================
+        // Party Tabs
+        // =========================================================
+
+        var partyTabs;
+
+        (function initPartyTabs() {
+
+            var el = document.getElementById('partyTabs');
+
+            if (!el)
+                return;
+
+            if (el.ej2_instances && el.ej2_instances.length)
+                el.ej2_instances[0].destroy();
+
+            partyTabs = new ej.navigations.Tab({
+                heightAdjustMode: 'Content',
+                loadOn: 'Init'
+            });
+
+            partyTabs.appendTo('#partyTabs');
+
+        })();
+
+
+        var modal = null;
+        var isEdit = false;
+        var isFillingPartyForm = false;
+
+        var grid = null;
+
+        var partyTypeData = [];
+
+        var partyTypeCodeCombo = null;
+        var partyTypeNameCombo = null;
+
+
+        // =========================================================
+        // Helpers
+        // =========================================================
+
+        function getElement(id) {
+            return document.getElementById(id);
+        }
+
+        function getNullableNumber(id) {
+            var el = getElement(id);
+            if (!el) return null;
+
+            var value = (el.value || '').trim();
+
+            if (value === '') return null;
+
+            var number = parseFloat(value);
+
+            return isNaN(number) ? null : number;
+        }
+
+        function getNullableValue(id) {
+            var el = getElement(id);
+            if (!el) return null;
+
+            var value = (el.value || '').trim();
+
+            return value === '' ? null : value;
+        }
+
+        function getNullableDate(id) {
+            var el = getElement(id);
+            if (!el) return null;
+
+            return el.value || null;
+        }
+
+        function setValue(id, value) {
+            var el = getElement(id);
+            if (!el) return;
+
+            el.value = value === null || value === undefined ? '' : value;
+        }
+
+        function setChecked(id, value) {
+            var el = getElement(id);
+            if (!el) return;
+
+            el.checked = !!value;
+        }
+
+        function getDateValue(value) {
+            if (!value) return '';
+
+            if (typeof value === 'string') {
+                if (value.length >= 10)
+                    return value.substring(0, 10);
+            }
+
+            try {
+                var date = new Date(value);
+
+                if (isNaN(date.getTime()))
+                    return '';
+
+                var month = String(date.getMonth() + 1).padStart(2, '0');
+                var day = String(date.getDate()).padStart(2, '0');
+
+                return date.getFullYear() + '-' + month + '-' + day;
+            }
+            catch (e) {
+                return '';
+            }
+        }
+
+        function removeValidationMessages() {
+
+            document
+                .querySelectorAll('#partyModal .party-validation-message')
+                .forEach(function (el) {
+                    el.remove();
+                });
+
+            document
+                .querySelectorAll('#partyModal .is-invalid')
+                .forEach(function (el) {
+                    el.classList.remove('is-invalid');
+                });
+        }
+
+        function showValidationMessage(el, message) {
+
+            if (!el)
+                return false;
+
+            el.classList.add('is-invalid');
+
+            var oldMessage = el.parentElement
+                ? el.parentElement.querySelector('.party-validation-message')
+                : null;
+
+            if (oldMessage)
+                oldMessage.remove();
+
+            var messageElement = document.createElement('div');
+            messageElement.className = 'party-validation-message text-danger small mt-1';
+            messageElement.textContent = message;
+
+            if (el.parentElement)
+                el.parentElement.appendChild(messageElement);
+
+            var pane = el.closest('.e-item');
+
+            if (pane && partyTabs) {
+
+                var index = Array.prototype.indexOf.call(
+                    pane.parentElement.children,
+                    pane
+                );
+
+                if (index >= 0)
+                    partyTabs.select(index);
+            }
+
+            setTimeout(function () {
+                try {
+                    el.focus();
+                }
+                catch (e) {
+                }
+            }, 100);
+
+            el.addEventListener('input', function clearValidation() {
+
+                el.classList.remove('is-invalid');
+
+                var message = el.parentElement
+                    ? el.parentElement.querySelector('.party-validation-message')
+                    : null;
+
+                if (message)
+                    message.remove();
+
+                el.removeEventListener('input', clearValidation);
+            });
+
+            return false;
+        }
+
+
+        // =========================================================
+        // Party Type Lookup
+        // =========================================================
+
+        partyTypeCodeCombo = createLookupCombo(
+            "#fld_PType",
+            "/Sales/Master/PartyType/GetAll",
+            "Party Type Code",
+            {
+                textField: "partyTypeCode",
+                valueField: "partyTypeCode",
+
+                callback: function (list) {
+
+                    partyTypeData = Array.isArray(list) ? list : [];
+
+                    if (partyTypeNameCombo) {
+                        partyTypeNameCombo.dataSource = partyTypeData;
+                        partyTypeNameCombo.dataBind();
+                    }
+
+                    applyPartyTypeSelection();
+                },
+
+                change: function () {
+
+                    if (isFillingPartyForm)
+                        return;
+
+                    var code = partyTypeCodeCombo.value;
+
+                    if (code === null || code === undefined || code === '') {
+
+                        if (partyTypeNameCombo) {
+                            partyTypeNameCombo.value = null;
+                            partyTypeNameCombo.dataBind();
+                        }
+
+                        return;
+                    }
+
+                    var selected = partyTypeData.find(function (item) {
+                        return String(item.partyTypeCode) === String(code);
+                    });
+
+                    if (selected && partyTypeNameCombo) {
+                        partyTypeNameCombo.value = selected.partyTypeName;
+                        partyTypeNameCombo.dataBind();
+                    }
+                }
+            }
+        );
+
+
+        partyTypeNameCombo = createLookupCombo(
+            "#fld_PPartyType",
+            "/Sales/Master/PartyType/GetAll",
+            "Party Type",
+            {
+                textField: "partyTypeName",
+                valueField: "partyTypeName",
+
+                callback: function (list) {
+
+                    if (!partyTypeData.length)
+                        partyTypeData = Array.isArray(list) ? list : [];
+
+                    if (partyTypeCodeCombo && partyTypeData.length) {
+                        partyTypeCodeCombo.dataSource = partyTypeData;
+                        partyTypeCodeCombo.dataBind();
+                    }
+
+                    applyPartyTypeSelection();
+                },
+
+                change: function () {
+
+                    if (isFillingPartyForm)
+                        return;
+
+                    var name = partyTypeNameCombo.value;
+
+                    if (name === null || name === undefined || name === '') {
+
+                        if (partyTypeCodeCombo) {
+                            partyTypeCodeCombo.value = null;
+                            partyTypeCodeCombo.dataBind();
+                        }
+
+                        return;
+                    }
+
+                    var selected = partyTypeData.find(function (item) {
+                        return String(item.partyTypeName) === String(name);
+                    });
+
+                    if (selected && partyTypeCodeCombo) {
+                        partyTypeCodeCombo.value = selected.partyTypeCode;
+                        partyTypeCodeCombo.dataBind();
+                    }
+                }
+            }
+        );
+
+
+        var pendingPartyTypeCode = null;
+        var pendingPartyTypeName = null;
+
+
+        function applyPartyTypeSelection() {
+
+            if (!partyTypeCodeCombo || !partyTypeNameCombo)
+                return;
+
+            if (!partyTypeData || !partyTypeData.length)
+                return;
+
+            isFillingPartyForm = true;
+
+            try {
+
+                var selected = null;
+
+                if (pendingPartyTypeCode !== null &&
+                    pendingPartyTypeCode !== undefined &&
+                    pendingPartyTypeCode !== '') {
+
+                    selected = partyTypeData.find(function (item) {
+                        return String(item.partyTypeCode) === String(pendingPartyTypeCode);
+                    });
+                }
+
+                if (!selected &&
+                    pendingPartyTypeName !== null &&
+                    pendingPartyTypeName !== undefined &&
+                    pendingPartyTypeName !== '') {
+
+                    selected = partyTypeData.find(function (item) {
+                        return String(item.partyTypeName) === String(pendingPartyTypeName);
+                    });
+                }
+
+                if (selected) {
+                    partyTypeCodeCombo.value = selected.partyTypeCode;
+                    partyTypeNameCombo.value = selected.partyTypeName;
+                }
+                else {
+                    partyTypeCodeCombo.value = pendingPartyTypeCode || null;
+                    partyTypeNameCombo.value = pendingPartyTypeName || null;
+                }
+
+                partyTypeCodeCombo.dataBind();
+                partyTypeNameCombo.dataBind();
+
+            }
+            finally {
+                isFillingPartyForm = false;
+            }
+        }
+
+
+        // =========================================================
+        // Permissions
+        // =========================================================
+
+        var canEditPerm =
+            @(Perms.Has(
+                "MANAGE_SALES_PARTY",
+                DigisureERP.Application.DTOs.PermissionAction.Edit)
+                ? "true"
+                : "false");
+
+        var canDeletePerm =
+            @(Perms.Has(
+                "MANAGE_SALES_PARTY",
+                DigisureERP.Application.DTOs.PermissionAction.Delete)
+                ? "true"
+                : "false");
+
+
+        var gridColumns = [];
+
+
+        // =========================================================
+        // Action Buttons
+        // =========================================================
+
+        (function () {
+
+            var tmpl = '';
+
+            if (canEditPerm) {
+                tmpl +=
+                    '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                    'title="Edit" ' +
+                    'onclick="openEdit(${pCode})">' +
+                    '<i class="bi bi-pencil"></i>' +
+                    '</button>';
+            }
+
+            if (canDeletePerm) {
+                tmpl +=
+                    '<button class="btn btn-sm btn-outline-danger" ' +
+                    'title="Delete" ' +
+                    'onclick="deleteRecord(${pCode})">' +
+                    '<i class="bi bi-trash"></i>' +
+                    '</button>';
+            }
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl,
+                    showInColumnChooser: false
+                });
+            }
+
+        })();
+
+
+        // =========================================================
+        // Grid Columns
+        // =========================================================
+
+        gridColumns.push(
+
+            { field: 'pCode', headerText: 'Party Code', isPrimaryKey: true, width: 130 },
+            { field: 'pName', headerText: 'Party Name', width: 150 },
+            { field: 'pPrAdd', headerText: 'PR Address', width: 150 },
+            { field: 'pScAdd', headerText: 'SC Addess', width: 150 },
+            { field: 'pAcCode', headerText: 'Account Code', width: 150 },
+            { field: 'pCity', headerText: 'City Name', width: 150 },
+            { field: 'pState', headerText: 'State Name', width: 150 },
+            { field: 'pType', headerText: 'Party TYPE', width: 150 },
+            { field: 'pCommRate', headerText: 'Commission Rate', width: 150, textAlign: 'Right' },
+            { field: 'pLock', headerText: 'Lock', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pEccNo', headerText: 'ECC Number', width: 150 },
+            { field: 'pInternal', headerText: 'Internal', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pRateType', headerText: 'Rate Type', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pCreditSale', headerText: 'Credit Sale', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pUpttNo', headerText: 'UPTT Number', width: 150 },
+            { field: 'pUpttDate', headerText: 'UPTT Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'pCstNo', headerText: 'CST Number', width: 150 },
+            { field: 'pCstDate', headerText: 'CST Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'pForm19No', headerText: 'Form19 No.', width: 150 },
+            { field: 'pForm19Date', headerText: 'Form19 Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'pClass', headerText: 'Class', width: 150, textAlign: 'Right' },
+            { field: 'pTdsRate', headerText: 'TDS Rate', width: 150, textAlign: 'Right' },
+            { field: 'pCommRateBag', headerText: 'Commission Rate Bag', width: 150, textAlign: 'Right' },
+            { field: 'pTInNo', headerText: 'TIN Number', width: 150 },
+            { field: 'pPhoneNo', headerText: 'Phone Number', width: 150 },
+            { field: 'pMobNo', headerText: 'Mobile Number', width: 150 },
+            { field: 'pCreditAmountLimit', headerText: 'Credit Amount Limit', width: 150, textAlign: 'Right' },
+            { field: 'pCreditDaysLimit', headerText: 'Credit Days Limit', width: 150, textAlign: 'Right' },
+            { field: 'pPanNumber', headerText: 'PAN Number', width: 150 },
+            { field: 'pOldAccode', headerText: 'OLD Account Code', width: 150, textAlign: 'Right' },
+            { field: 'pDltHead', headerText: 'DLT HEAD', width: 150 },
+            { field: 'pCcCODE', headerText: 'CC Code', width: 150, textAlign: 'Right' },
+            { field: 'pStaxApply', headerText: 'STAX APPLY', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pDistance', headerText: 'Distance', width: 150, textAlign: 'Right' },
+            { field: 'pDefaultSaleType', headerText: 'Default Sale Type', width: 150, textAlign: 'Right' },
+            { field: 'pDefaultTaxType', headerText: 'Default Tax Type', width: 150, textAlign: 'Right' },
+            { field: 'pDefaultFrieghtRate', headerText: 'Default Freight Rate', width: 150, textAlign: 'Right' },
+            { field: 'pVatno', headerText: 'VAT Number', width: 150 },
+            { field: 'pBrate', headerText: 'Brate', width: 150, textAlign: 'Right' },
+            { field: 'pSapPoNo', headerText: 'SAP PO Number', width: 150, textAlign: 'Right' },
+            { field: 'pSapPoDate', headerText: 'SAP PO Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'pGstin', headerText: 'GSTIN', width: 150 },
+            { field: 'pStateCode', headerText: 'State Code 2', width: 150, textAlign: 'Right' },
+            { field: 'pForceTcs', headerText: 'FORCE TCS', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pTcsNotApplicable', headerText: 'TCS Not Applicable', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pTcsAc', headerText: 'TCS Account', width: 150 },
+            { field: 'pVerificationStatus', headerText: 'Verification Status', width: 150, textAlign: 'Right' },
+            { field: 'pVerifiedLegalName', headerText: 'Verified Legal Name', width: 150 },
+            { field: 'pVerifiedTradeName', headerText: 'Verified Trade Name', width: 150 },
+            { field: 'pVerifiedAddress1', headerText: 'Verified Address 1', width: 150 },
+            { field: 'pVerifiedAddress2', headerText: 'Verified Address 2', width: 150 },
+            { field: 'pVerifiedAddress3', headerText: 'Verified Address 3', width: 150 },
+            { field: 'pVerifiedAddress4', headerText: 'Verified Address 4', width: 150 },
+            { field: 'pVerifiedLocation', headerText: 'Verified Location', width: 150 },
+            { field: 'pVerifiedStateCode', headerText: 'Verified State Code', width: 150 },
+            { field: 'pVerifiedPinCode', headerText: 'Verified PIN Code', width: 150 },
+            { field: 'pVerifiedTaxType', headerText: 'Verified Tax Type', width: 150 },
+            { field: 'pVerifiedStatus', headerText: 'Verified Status', width: 150 },
+            { field: 'pTurnOver10Cr', headerText: 'Turn Over 10 Cr', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pDoubleTdsRate', headerText: 'Double TDS Rate', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pDeclarationReceived', headerText: 'Declaration Received', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'pIecCode', headerText: 'IEC Code', width: 150 },
+            { field: 'pArnNo', headerText: 'ARN Number', width: 150 },
+            { field: 'pEmailId', headerText: 'Email ID', width: 150 },
+            { field: 'pPartyType', headerText: 'Party Type', width: 150 },
+            { field: 'pAuthPersonName', headerText: 'Auth Person Name', width: 150 },
+            { field: 'pAuthPersonDesig', headerText: 'Auth Person Designation', width: 150 }
+
+        );
+
+
+        // =========================================================
+        // Action Column Helper
+        // =========================================================
+
+        function getActionColumnIndex() {
+
+            if (!grid || !grid.columns)
+                return -1;
+
+            for (var i = 0; i < grid.columns.length; i++) {
+                if (grid.columns[i].headerText === 'Actions')
+                    return i;
+            }
+
+            return -1;
+        }
+
+
+        // =========================================================
+        // PDF Export Config
+        // =========================================================
+
+        var pdfFields = ['pCode', 'pName', 'pCity', 'pState', 'pMobNo'];
+
+        var partyDateFields = [
+            'pUpttDate',
+            'pCstDate',
+            'pForm19Date',
+            'pSapPoDate'
+        ];
+
+
+        // =========================================================
+        // EJ2 Grid Export Modules
+        // FIXED: Removed duplicate modules and syntax error
+        // =========================================================
+
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+
+        // =========================================================
+        // Grid
+        // =========================================================
+
+        grid = new ej.grids.Grid({
+
+            dataSource: [],
+
+            allowPaging: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            allowSorting: true,
+            allowFiltering: true,
+
+            allowExcelExport: true,
+            allowPdfExport: true,
+
+            toolbar: [
+                'Search',
+                'ColumnChooser',
+                'ExcelExport',
+                'PdfExport',
+                {
+                    text: 'Refresh',
+                    tooltipText: 'Refresh Party List',
+                    prefixIcon: 'e-refresh',
+                    id: 'partyGrid_refresh'
+                }
+            ],
+
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            columns: gridColumns,
+
+
+            // Null / undefined values safe for PDF
+            pdfQueryCellInfo: function (args) {
+
+                if (args.value === null || args.value === undefined)
+                    args.value = '';
+            },
+
+
+            toolbarClick: function (args) {
+
+                // =====================================================
+                // Refresh
+                // =====================================================
+
+                if (args.item.id === 'partyGrid_refresh') {
+                    loadList();
+                    return;
+                }
+
+
+                // =====================================================
+                // Excel Export
+                // =====================================================
+
+                if (args.item.id === 'partyGrid_excelexport') {
+
+                    var actionIndex = getActionColumnIndex();
+
+                    if (actionIndex >= 0) {
+                        grid.columns[actionIndex].visible = false;
+                        grid.refreshColumns();
+                    }
+
+                    var visibleColumnCount = grid.columns.filter(function (c) {
+                        return c.visible !== false;
+                    }).length;
+
+                    var excelExportProperties = {
+
+                        fileName: "Party Master Report.xlsx",
+
+                        theme: {
+
+                            header: {
+                                fontName: "Calibri",
+                                fontSize: 12,
+                                bold: true,
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            },
+
+                            record: {
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            }
+                        },
+
+                        header: {
+
+                            headerRows: 2,
+
+                            rows: [
+
+                                {
+                                    cells: [{
+                                        colSpan: visibleColumnCount,
+                                        value: "PARTY MASTER REPORT",
+                                        style: {
+                                            bold: true,
+                                            fontSize: 18,
+                                            hAlign: "Center",
+                                            backColor: "#D9EAD3",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+
+                                {
+                                    cells: [{
+                                        colSpan: visibleColumnCount,
+                                        value: "Generated On : " + new Date().toLocaleDateString(),
+                                        style: {
+                                            italic: true,
+                                            fontSize: 11,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+
+                            ]
+                        }
+                    };
+
+                    grid
+                        .excelExport(excelExportProperties)
+                        .then(function () {
+
+                            if (actionIndex >= 0) {
+                                grid.columns[actionIndex].visible = true;
+                                grid.refreshColumns();
+                            }
+
+                        })
+                        .catch(function (error) {
+
+                            console.error('Party Excel Export Error:', error);
+
+                            if (actionIndex >= 0) {
+                                grid.columns[actionIndex].visible = true;
+                                grid.refreshColumns();
+                            }
+
+                        });
+                }
+
+
+                // =====================================================
+                // PDF Export
+                // =====================================================
+
+                if (args.item.id === 'partyGrid_pdfexport') {
+
+                    /*
+                     * IMPORTANT:
+                     * Do NOT pass EJ2 GridColumn objects directly
+                     * to PDF exporter.
+                     *
+                     * Create completely plain objects containing
+                     * only field + headerText.
+                     * Only columns listed in pdfFields are exported.
+                     */
+
+                    var exportColumns = gridColumns
+                        .filter(function (c) {
+                            return c.field && pdfFields.indexOf(c.field) >= 0;
+                        })
+                        .map(function (c) {
+                            return {
+                                field: String(c.field),
+                                headerText: String(c.headerText || c.field)
+                            };
+                        });
+
+                    console.log('Party PDF Export Columns:', exportColumns);
+
+                    var pdfExportProperties = {
+
+                        fileName: "Party Master Report.pdf",
+
+                        pageOrientation: "Landscape",
+
+                        pageSize: "A4",
+
+                        exportType: "CurrentPage",
+
+                        columns: exportColumns
+                    };
+
+                    try {
+
+                        console.log('Party PDF Export Starting');
+
+                        var exportResult = grid.pdfExport(pdfExportProperties);
+
+                        if (exportResult && typeof exportResult.then === "function") {
+
+                            exportResult
+                                .then(function () {
+                                    console.log('Party PDF Export Completed');
+                                })
+                                .catch(function (error) {
+
+                                    console.error('Party PDF Export Error:', error);
+                                    console.error('Message:', error && error.message);
+                                    console.error('Stack:', error && error.stack);
+
+                                    AlertBox('PDF export failed. Please check the console.', 'error');
+                                });
+                        }
+
+                    }
+                    catch (error) {
+
+                        console.error('Party PDF Export Error:', error);
+
+                        AlertBox('PDF export failed. Please check the console.', 'error');
+                    }
+
+                }
+
+            }
+
+        });
+
+
+        grid.appendTo('#partyGrid');
+
+
+        setTimeout(function () {
+            loadList();
+        }, 300);
+
+
+        // =========================================================
+        // Party List Response Normalizer
+        // =========================================================
+
+        function getPartyList(response) {
+
+            if (Array.isArray(response))
+                return response;
+
+            if (!response)
+                return [];
+
+            if (Array.isArray(response.result))
+                return response.result;
+
+            if (response.result && Array.isArray(response.result.items))
+                return response.result.items;
+
+            if (response.result && Array.isArray(response.result.data))
+                return response.result.data;
+
+            if (Array.isArray(response.data))
+                return response.data;
+
+            if (response.data && Array.isArray(response.data.items))
+                return response.data.items;
+
+            if (response.data && Array.isArray(response.data.data))
+                return response.data.data;
+
+            if (Array.isArray(response.items))
+                return response.items;
+
+            return [];
+        }
+
+
+        // =========================================================
+        // Load Party List
+        // =========================================================
+
+        function loadList() {
+
+            $.ajax({
+
+                url: '/sales/master/party/GetAll',
+                method: 'GET',
+                dataType: 'json',
+
+                success: function (response) {
+
+                    var list = getPartyList(response);
+
+                    if (!Array.isArray(list)) {
+                        console.error('Unexpected Party List Response:', response);
+                        list = [];
+                    }
+
+                    // Convert ISO date strings to Date objects
+                    list.forEach(function (r) {
+                        partyDateFields.forEach(function (f) {
+                            r[f] = r[f] ? new Date(r[f]) : null;
+                        });
+                    });
+
+                    grid.dataSource = list;
+                    grid.refresh();
+                },
+
+                error: function (x) {
+
+                    console.error('Party List Load Error:', x);
+
+                    var message = 'Unable to load Party list.';
+
+                    if (x.responseJSON) {
+                        message = x.responseJSON.error || x.responseJSON.message || message;
+                    }
+
+                    AlertBox(message, 'error');
+                }
+            });
+        }
+
+
+        // =========================================================
+        // Create
+        // =========================================================
+
+        function openCreate() {
+
+            isEdit = false;
+
+            getElement('editPartyId').value = '';
+            getElement('partyModalTitle').textContent = 'New Party';
+
+            clearForm();
+
+            removeValidationMessages();
+
+            document
+                .querySelectorAll('#partyModal [data-pk-field]')
+                .forEach(function (el) {
+
+                    var wrapper = el.closest('.col-xl-3, .col-lg-4, .col-md-6, .col-sm-12');
+
+                    if (wrapper)
+                        wrapper.style.display = '';
+
+                    el.readOnly = false;
+                });
+
+            pendingPartyTypeCode = null;
+            pendingPartyTypeName = null;
+
+            isFillingPartyForm = true;
+
+            try {
+
+                if (partyTypeCodeCombo) {
+                    partyTypeCodeCombo.value = null;
+                    partyTypeCodeCombo.dataBind();
+                }
+
+                if (partyTypeNameCombo) {
+                    partyTypeNameCombo.value = null;
+                    partyTypeNameCombo.dataBind();
+                }
+
+            }
+            finally {
+                isFillingPartyForm = false;
+            }
+
+            if (partyTabs)
+                partyTabs.select(0);
+
+            modal = bootstrap.Modal.getOrCreateInstance(getElement('partyModal'));
+
+            modal.show();
+        }
+
+
+        // =========================================================
+        // Edit
+        // =========================================================
+
+        function openEdit(id) {
+
+            isEdit = true;
+
+            var row = grid.dataSource.find(function (r) {
+                return String(r.pCode) === String(id);
+            });
+
+            if (!row) {
+                console.error('Party record not found:', id);
+                return;
+            }
+
+            getElement('editPartyId').value = row.pCode;
+            getElement('partyModalTitle').textContent = 'Edit Party';
+
+            removeValidationMessages();
+
+            fillForm(row);
+
+            document
+                .querySelectorAll('#partyModal [data-pk-field]')
+                .forEach(function (el) {
+
+                    var wrapper = el.closest('.col-xl-3, .col-lg-4, .col-md-6, .col-sm-12');
+
+                    if (wrapper)
+                        wrapper.style.display = '';
+
+                    el.readOnly = true;
+                });
+
+            if (partyTabs)
+                partyTabs.select(0);
+
+            modal = bootstrap.Modal.getOrCreateInstance(getElement('partyModal'));
+
+            modal.show();
+        }
+
+
+        // =========================================================
+        // Validation
+        // =========================================================
+
+        function validateParty() {
+
+            removeValidationMessages();
+
+            var partyTypeCodeElement = getElement('fld_PType');
+            var partyCodeElement = getElement('fld_PCode');
+
+            if (!partyCodeElement.value.trim()) {
+                return showValidationMessage(partyCodeElement, 'Party Code is required.');
+            }
+
+            var partyCode = parseInt(partyCodeElement.value, 10);
+
+            if (isNaN(partyCode)) {
+                return showValidationMessage(partyCodeElement, 'Party Code must be a number.');
+            }
+
+            if (!partyTypeCodeCombo ||
+                partyTypeCodeCombo.value === null ||
+                partyTypeCodeCombo.value === undefined ||
+                partyTypeCodeCombo.value === '') {
+
+                return showValidationMessage(partyTypeCodeElement, 'Party Type Code is required.');
+            }
+
+            var fields = document.querySelectorAll('#partyModal input.form-control');
+
+            for (var i = 0; i < fields.length; i++) {
+
+                var el = fields[i];
+                var label = el.dataset.label || el.id;
+                var value = (el.value || '').trim();
+
+                if (el.id === 'fld_PType' || el.id === 'fld_PPartyType')
+                    continue;
+
+                if (el.hasAttribute('required') && value === '') {
+                    return showValidationMessage(el, label + ' is required.');
+                }
+
+                if (value === '')
+                    continue;
+
+                if (el.maxLength > 0 && value.length > el.maxLength) {
+                    return showValidationMessage(
+                        el,
+                        label + ' cannot exceed ' + el.maxLength + ' characters.'
+                    );
+                }
+
+                if (el.type === 'number') {
+
+                    var number = parseFloat(value);
+
+                    if (isNaN(number)) {
+                        return showValidationMessage(el, label + ' must be a number.');
+                    }
+
+                    if (el.min !== '' && number < parseFloat(el.min)) {
+                        return showValidationMessage(el, label + ' must be >= ' + el.min + '.');
+                    }
+
+                    if (el.max !== '' && number > parseFloat(el.max)) {
+                        return showValidationMessage(el, label + ' must be <= ' + el.max + '.');
+                    }
+
+                    if (el.step === '1' && !Number.isInteger(number)) {
+                        return showValidationMessage(el, label + ' must be a whole number.');
+                    }
+                }
+
+                if (el.dataset.pattern) {
+
+                    var regex = new RegExp(el.dataset.pattern);
+
+                    if (!regex.test(value.toUpperCase())) {
+                        return showValidationMessage(
+                            el,
+                            el.dataset.msg || label + ' is invalid.'
+                        );
+                    }
+                }
+            }
+
+            return true;
+        }
+
+
+        // =========================================================
+        // Save
+        // =========================================================
+
+        function saveParty() {
+
+            if (!validateParty())
+                return;
+
+            var partyCode = parseInt(getElement('fld_PCode').value, 10);
+
+            var dto = {
+
+                pCode: partyCode,
+
+                pType: partyTypeCodeCombo.value,
+
+                pName: getNullableValue('fld_PName'),
+                pPrAdd: getNullableValue('fld_PPrAdd'),
+                pScAdd: getNullableValue('fld_PScAdd'),
+                pAcCode: getNullableValue('fld_PAcCode'),
+                pCity: getNullableValue('fld_PCity'),
+                pState: getNullableValue('fld_PState'),
+
+                pCommRate: getNullableNumber('fld_PCommRate'),
+                pClass: getNullableNumber('fld_PClass'),
+                pTdsRate: getNullableNumber('fld_PTdsRate'),
+                pCommRateBag: getNullableNumber('fld_PCommRateBag'),
+                pCreditAmountLimit: getNullableNumber('fld_PCreditAmountLimit'),
+                pCreditDaysLimit: getNullableNumber('fld_PCreditDaysLimit'),
+                pOldAccode: getNullableNumber('fld_POldAccode'),
+                pCcCODE: getNullableNumber('fld_PCcCODE'),
+                pDistance: getNullableNumber('fld_PDistance'),
+                pDefaultSaleType: getNullableNumber('fld_PDefaultSaleType'),
+                pDefaultTaxType: getNullableNumber('fld_PDefaultTaxType'),
+                pDefaultFrieghtRate: getNullableNumber('fld_PDefaultFrieghtRate'),
+                pStateCode: getNullableNumber('fld_PStateCode'),
+                pBrate: getNullableNumber('fld_PBrate'),
+                pSapPoNo: getNullableNumber('fld_PSapPoNo'),
+                pVerificationStatus: getNullableNumber('fld_PVerificationStatus'),
+
+                pEccNo: getNullableValue('fld_PEccNo'),
+                pUpttNo: getNullableValue('fld_PUpttNo'),
+                pCstNo: getNullableValue('fld_PCstNo'),
+                pForm19No: getNullableValue('fld_PForm19No'),
+                pTInNo: getNullableValue('fld_PTInNo'),
+                pPhoneNo: getNullableValue('fld_PPhoneNo'),
+                pMobNo: getNullableValue('fld_PMobNo'),
+                pPanNumber: getNullableValue('fld_PPanNumber'),
+                pDltHead: getNullableValue('fld_PDltHead'),
+                pVatno: getNullableValue('fld_PVatno'),
+                pGstin: getNullableValue('fld_PGstin'),
+                pTcsAc: getNullableValue('fld_PTcsAc'),
+
+                pVerifiedLegalName: getNullableValue('fld_PVerifiedLegalName'),
+                pVerifiedTradeName: getNullableValue('fld_PVerifiedTradeName'),
+                pVerifiedAddress1: getNullableValue('fld_PVerifiedAddress1'),
+                pVerifiedAddress2: getNullableValue('fld_PVerifiedAddress2'),
+                pVerifiedAddress3: getNullableValue('fld_PVerifiedAddress3'),
+                pVerifiedAddress4: getNullableValue('fld_PVerifiedAddress4'),
+                pVerifiedLocation: getNullableValue('fld_PVerifiedLocation'),
+                pVerifiedStateCode: getNullableValue('fld_PVerifiedStateCode'),
+                pVerifiedPinCode: getNullableValue('fld_PVerifiedPinCode'),
+                pVerifiedTaxType: getNullableValue('fld_PVerifiedTaxType'),
+                pVerifiedStatus: getNullableValue('fld_PVerifiedStatus'),
+
+                pIecCode: getNullableValue('fld_PIecCode'),
+                pArnNo: getNullableValue('fld_PArnNo'),
+                pEmailId: getNullableValue('fld_PEmailId'),
+
+                pPartyType: partyTypeNameCombo && partyTypeNameCombo.value
+                    ? partyTypeNameCombo.value
+                    : null,
+
+                pAuthPersonName: getNullableValue('fld_PAuthPersonName'),
+                pAuthPersonDesig: getNullableValue('fld_PAuthPersonDesig'),
+
+                pUpttDate: getNullableDate('fld_PUpttDate'),
+                pCstDate: getNullableDate('fld_PCstDate'),
+                pForm19Date: getNullableDate('fld_PForm19Date'),
+                pSapPoDate: getNullableDate('fld_PSapPoDate'),
+
+                pLock: getElement('fld_PLock').checked,
+                pInternal: getElement('fld_PInternal').checked,
+                pRateType: getElement('fld_PRateType').checked,
+                pCreditSale: getElement('fld_PCreditSale').checked,
+                pStaxApply: getElement('fld_PStaxApply').checked,
+                pForceTcs: getElement('fld_PForceTcs').checked,
+                pTcsNotApplicable: getElement('fld_PTcsNotApplicable').checked,
+                pTurnOver10Cr: getElement('fld_PTurnOver10Cr').checked,
+                pDoubleTdsRate: getElement('fld_PDoubleTdsRate').checked,
+                pDeclarationReceived: getElement('fld_PDeclarationReceived').checked
+            };
+
+            console.table(dto);
+
+
+            if (isEdit) {
+
+                var id = getElement('editPartyId').value;
+
+                $.ajax({
+
+                    url: '/sales/master/party/Update?id=' + encodeURIComponent(id),
+                    method: 'POST',
+                    contentType: 'application/json; charset=utf-8',
+                    data: JSON.stringify(dto),
+
+                    success: function (response) {
+
+                        if (response && response.success) {
+
+                            if (modal)
+                                modal.hide();
+
+                            loadList();
+
+                            AlertBox(response.message || 'Party updated successfully.', 'success');
+                        }
+                        else {
+                            AlertBox(
+                                response && (response.message || response.error) || 'Update failed.',
+                                'error'
+                            );
+                        }
+                    },
+
+                    error: function (x) {
+
+                        console.error('Party Update Error:', x);
+
+                        var message = 'Update failed.';
+
+                        if (x.responseJSON) {
+                            message = x.responseJSON.error || x.responseJSON.message || message;
+                        }
+
+                        AlertBox(message, 'error');
+                    }
+                });
+
+                return;
+            }
+
+
+            $.ajax({
+
+                url: '/sales/master/party/Create',
+                method: 'POST',
+                contentType: 'application/json; charset=utf-8',
+                data: JSON.stringify(dto),
+
+                success: function (response) {
+
+                    if (response && response.success) {
+
+                        if (modal)
+                            modal.hide();
+
+                        loadList();
+
+                        AlertBox(response.message || 'Party created successfully.', 'success');
+                    }
+                    else {
+                        AlertBox(
+                            response && (response.message || response.error) || 'Create failed.',
+                            'error'
+                        );
+                    }
+                },
+
+                error: function (x) {
+
+                    console.error('Party Create Error:', x);
+
+                    var message = 'Create failed.';
+
+                    if (x.responseJSON) {
+                        message = x.responseJSON.error || x.responseJSON.message || message;
+                    }
+
+                    AlertBox(message, 'error');
+                }
+            });
+        }
+
+
+        // =========================================================
+        // Fill Form
+        // =========================================================
+
+        function fillForm(row) {
+
+            console.table(row);
+
+            isFillingPartyForm = true;
+
+            try {
+
+                setValue('fld_PCode', row.pCode);
+                setValue('fld_PName', row.pName);
+                setValue('fld_PPrAdd', row.pPrAdd);
+                setValue('fld_PScAdd', row.pScAdd);
+                setValue('fld_PAcCode', row.pAcCode);
+                setValue('fld_PCity', row.pCity);
+                setValue('fld_PState', row.pState);
+
+                pendingPartyTypeCode = row.pType != null ? String(row.pType) : null;
+                pendingPartyTypeName = row.pPartyType != null ? String(row.pPartyType) : null;
+
+                if (partyTypeCodeCombo)
+                    partyTypeCodeCombo.value = pendingPartyTypeCode;
+
+                if (partyTypeNameCombo)
+                    partyTypeNameCombo.value = pendingPartyTypeName;
+
+                setValue('fld_PCommRate', row.pCommRate);
+                setChecked('fld_PLock', row.pLock);
+                setValue('fld_PEccNo', row.pEccNo);
+                setChecked('fld_PInternal', row.pInternal);
+                setChecked('fld_PRateType', row.pRateType);
+                setChecked('fld_PCreditSale', row.pCreditSale);
+                setValue('fld_PUpttNo', row.pUpttNo);
+                setValue('fld_PUpttDate', getDateValue(row.pUpttDate));
+                setValue('fld_PCstNo', row.pCstNo);
+                setValue('fld_PCstDate', getDateValue(row.pCstDate));
+                setValue('fld_PForm19No', row.pForm19No);
+                setValue('fld_PForm19Date', getDateValue(row.pForm19Date));
+                setValue('fld_PClass', row.pClass);
+                setValue('fld_PTdsRate', row.pTdsRate);
+                setValue('fld_PCommRateBag', row.pCommRateBag);
+                setValue('fld_PTInNo', row.pTInNo);
+                setValue('fld_PPhoneNo', row.pPhoneNo);
+                setValue('fld_PMobNo', row.pMobNo);
+                setValue('fld_PCreditAmountLimit', row.pCreditAmountLimit);
+                setValue('fld_PCreditDaysLimit', row.pCreditDaysLimit);
+                setValue('fld_PPanNumber', row.pPanNumber);
+                setValue('fld_POldAccode', row.pOldAccode);
+                setValue('fld_PDltHead', row.pDltHead);
+                setValue('fld_PCcCODE', row.pCcCODE);
+                setChecked('fld_PStaxApply', row.pStaxApply);
+                setValue('fld_PDistance', row.pDistance);
+                setValue('fld_PDefaultSaleType', row.pDefaultSaleType);
+                setValue('fld_PDefaultTaxType', row.pDefaultTaxType);
+                setValue('fld_PDefaultFrieghtRate', row.pDefaultFrieghtRate);
+                setValue('fld_PVatno', row.pVatno);
+                setValue('fld_PStateCode', row.pStateCode);
+                setValue('fld_PBrate', row.pBrate);
+                setValue('fld_PSapPoNo', row.pSapPoNo);
+                setValue('fld_PSapPoDate', getDateValue(row.pSapPoDate));
+                setValue('fld_PGstin', row.pGstin);
+                setChecked('fld_PForceTcs', row.pForceTcs);
+                setChecked('fld_PTcsNotApplicable', row.pTcsNotApplicable);
+                setValue('fld_PTcsAc', row.pTcsAc);
+                setValue('fld_PVerificationStatus', row.pVerificationStatus);
+                setValue('fld_PVerifiedLegalName', row.pVerifiedLegalName);
+                setValue('fld_PVerifiedTradeName', row.pVerifiedTradeName);
+                setValue('fld_PVerifiedAddress1', row.pVerifiedAddress1);
+                setValue('fld_PVerifiedAddress2', row.pVerifiedAddress2);
+                setValue('fld_PVerifiedAddress3', row.pVerifiedAddress3);
+                setValue('fld_PVerifiedAddress4', row.pVerifiedAddress4);
+                setValue('fld_PVerifiedLocation', row.pVerifiedLocation);
+                setValue('fld_PVerifiedStateCode', row.pVerifiedStateCode);
+                setValue('fld_PVerifiedPinCode', row.pVerifiedPinCode);
+                setValue('fld_PVerifiedTaxType', row.pVerifiedTaxType);
+                setValue('fld_PVerifiedStatus', row.pVerifiedStatus);
+                setChecked('fld_PTurnOver10Cr', row.pTurnOver10Cr);
+                setChecked('fld_PDoubleTdsRate', row.pDoubleTdsRate);
+                setChecked('fld_PDeclarationReceived', row.pDeclarationReceived);
+                setValue('fld_PIecCode', row.pIecCode);
+                setValue('fld_PArnNo', row.pArnNo);
+                setValue('fld_PEmailId', row.pEmailId);
+                setValue('fld_PAuthPersonName', row.pAuthPersonName);
+                setValue('fld_PAuthPersonDesig', row.pAuthPersonDesig);
+
+            }
+            finally {
+                isFillingPartyForm = false;
+            }
+
+            applyPartyTypeSelection();
+        }
+
+
+        // =========================================================
+        // HTML Escape Helper
+        // =========================================================
+
+        function escapeHtml(value) {
+
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+
+        // =========================================================
+        // Delete
+        // =========================================================
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Party? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+
+                    url: '/sales/master/party/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function (item) {
+
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Party',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Party deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+                            first.message || 'Unable to delete Party.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+    </script>
+}
+
+
+
+

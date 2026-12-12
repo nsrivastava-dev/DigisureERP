@@ -1,0 +1,386 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Fixed Asset Sale";
+}
+<div class="view-header">
+    <h4><i class="bi bi-cash-coin me-2 text-primary"></i>Fixed Asset Sale</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_FIXED_ASSET_SALE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Entry</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="fixedAssetSaleGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="fixedAssetSaleModal" tabindex="-1" aria-hidden="true"  data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="fixedAssetSaleModalTitle">New Entry</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editFixedAssetSaleId" />
+                @await Html.PartialAsync("~/Views/Finance/Activities/FixedAssetSale/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveFixedAssetSale()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+var fixedAssetSaleList = [];
+var fixedAssetLookup = [];
+var voucherTypesLookup = [];
+var partyLookup = [];
+var voucherList = [];
+var suppressCascade = false;
+
+var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_FIXED_ASSET_SALE", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_FIXED_ASSET_SALE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+var fsCodeCombo = createLookupCombo("#fld_FsCode", "/Finance/Activities/FixedAssets/GetLookup", "Fixed Asset",
+    {
+        textField: "name",
+        valueField: "id",
+        callback: function (list) { fixedAssetLookup.push.apply(fixedAssetLookup, list); grid.refresh(); }
+    }
+);
+var fsVTypeCombo = createLookupCombo("#fld_FsVType", "/finance/Master/vouchertype/GetLookup", "Vch. Type",
+    {
+        textField: "name",
+        valueField: "id",
+        callback: function (list) { voucherTypesLookup.push.apply(voucherTypesLookup, list); grid.refresh(); },
+        change: function () {
+            if (suppressCascade) return;
+            populateVNumberDropdown(fsVTypeCombo.value);
+        }
+    }
+);
+var fsVNumberCombo = createLookupCombo("#fld_FsVNumber", [], "Vch. No.",
+    {
+        textField: "displayText",
+        valueField: "number",
+        change: function () {
+            var v = voucherList.find(function (r) { return r.type === fsVTypeCombo.value && r.number === fsVNumberCombo.value; });
+            setValue('fld_FsVDataperiod', v ? v.dataPeriod : '');
+        }
+    }
+);
+var fsPartyCombo = createLookupCombo("#fld_FsParty", "/Finance/Activities/Party/GetLookup", "Party",
+    {
+        textField: "name",
+        valueField: "id",
+        callback: function (list) { partyLookup.push.apply(partyLookup, list); grid.refresh(); }
+    }
+);
+
+function loadVoucherListLookup() {
+    $.get('/Finance/Activities/Voucher/GetAll', function (r) { voucherList = (r && r.result) || r || []; grid.refresh(); });
+}
+loadVoucherListLookup();
+
+function populateVNumberDropdown(type, keepValue) {
+    if (!type) {
+        fsVNumberCombo.dataSource = [];
+        fsVNumberCombo.dataBind();
+        fsVNumberCombo.enabled = false;
+        fsVNumberCombo.value = null;
+        return;
+    }
+    var matches = voucherList
+        .filter(function (v) { return v.type === type; })
+        .map(function (v) { return { number: v.number, displayText: String(v.number) }; });
+    fsVNumberCombo.dataSource = matches;
+    fsVNumberCombo.dataBind();
+    fsVNumberCombo.enabled = true;
+    var resolvedNumber = (keepValue !== undefined && keepValue !== null && keepValue !== '') ? keepValue : null;
+    fsVNumberCombo.value = resolvedNumber;
+    var v = voucherList.find(function (r) { return r.type === type && r.number === resolvedNumber; });
+    setValue('fld_FsVDataperiod', v ? v.dataPeriod : '');
+}
+
+function fixedAssetDisplay(code) {
+    if (code === null || code === undefined || code === '') return '';
+    var row = fixedAssetLookup.find(function (r) { return String(r.id) === String(code); });
+    return row ? (code + ' — ' + (row.name || '')) : String(code);
+}
+function voucherTypeDisplay(code) {
+    if (code === null || code === undefined || code === '') return '';
+    var row = voucherTypesLookup.find(function (r) { return String(r.id) === String(code); });
+    return row ? (code + ' — ' + (row.name || '')) : String(code);
+}
+function partyDisplay(code) {
+    if (code === null || code === undefined || code === '') return '';
+    var row = partyLookup.find(function (r) { return String(r.id) === String(code); });
+    return row ? (code + ' — ' + (row.name || '')) : String(code);
+}
+
+var gridColumns = [];
+
+(function () {
+    var tmpl = '';
+    if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${rowKey}&quot;)"><i class="bi bi-pencil"></i></button>';
+    if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${rowKey}&quot;)"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+gridColumns.push(
+    { field: 'rowKey', headerText: 'Row Key', isPrimaryKey: true, width: 90, visible: false },
+    { field: 'fsCode', headerText: 'Fixed Asset', width: 220, valueAccessor: function (field, data) { return fixedAssetDisplay(data[field]); } },
+    { field: 'fsDate', headerText: 'Date', width: 130, type: 'date', format: 'dd MMM yyyy' },
+    { field: 'fsOrgValue', headerText: 'Original Val.', width: 130, textAlign: 'Right' },
+    { field: 'fsSaleValue', headerText: 'Sale Value', width: 130, textAlign: 'Right' },
+    { field: 'fsProfit', headerText: 'Profit', width: 120, textAlign: 'Right' },
+    { field: 'fsQty', headerText: 'Quantity', width: 110, textAlign: 'Right' },
+    { field: 'fsVType', headerText: 'Vch. Type', width: 160, valueAccessor: function (field, data) { return voucherTypeDisplay(data[field]); } },
+    { field: 'fsVNumber', headerText: 'Vch. No.', width: 110, textAlign: 'Right' },
+    { field: 'fsVDataperiod', headerText: 'V DP', width: 90, textAlign: 'Right' },
+    { field: 'fsNarration', headerText: 'Narration', width: 180 },
+    { field: 'fsDepreOnOrg', headerText: 'Depre On Orig.Value', width: 160, textAlign: 'Right' },
+    { field: 'fsOrgDepreDate', headerText: 'Depre.Date', width: 130, type: 'date', format: 'dd MMM yyyy' },
+    { field: 'fsParty', headerText: 'Party', width: 180, valueAccessor: function (field, data) { return partyDisplay(data[field]); } },
+    { field: 'fsSalesTax', headerText: 'Sales Tax', width: 120, textAlign: 'Right' },
+    { field: 'fsPacks', headerText: 'Packs', width: 100, textAlign: 'Right' },
+    { field: 'fsGatepass', headerText: 'Gate Pass', width: 110, textAlign: 'Right' },
+    { field: 'fsTruck', headerText: 'Truck No.', width: 130 },
+    { field: 'fsTransporter', headerText: 'Transporter', width: 150 },
+    { field: 'fsBilty', headerText: 'Bilty', width: 130 }
+);
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    allowPaging: true,
+    allowSorting: true,
+    allowResizing:true,
+    allowFiltering: true,
+    filterSettings: { type: 'Excel' },
+    toolbar: [
+        'Search',
+        { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+        { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+        { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+    ],
+    toolbarClick: function (args) {
+        switch (args.item.id) {
+            case 'Excel': ReportInExcel(); break;
+            case 'PDF': ReportInPdf(); break;
+            case 'Refresh': loadList(); break;
+        }
+    },
+    columns: gridColumns
+});
+grid.appendTo('#fixedAssetSaleGrid');
+
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() {
+    $.ajax({
+        url: '/Finance/Activities/FixedAssetSale/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            fixedAssetSaleList = r.result || [];
+            fixedAssetSaleList.forEach(function (d) { d.rowKey = [d.fsCode, d.fsDate].join('~~'); });
+            grid.setProperties({ dataSource: fixedAssetSaleList });
+        },
+        error: function (xhr) {
+            AlertBox('Unable to load Fixed Asset Sale list (HTTP ' + xhr.status + ').', 'error');
+        }
+    });
+}
+
+function openCreate() {
+    isEdit = false;
+    document.getElementById('editFixedAssetSaleId').value = '';
+    document.getElementById('fixedAssetSaleModalTitle').textContent = 'New Entry';
+    clearForm();
+    document.querySelectorAll('#fixedAssetSaleModal [data-pk-field]').forEach(function (el) { el.disabled = false; el.readOnly = false; });
+    fsCodeCombo.enabled = true;
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('fixedAssetSaleModal'));
+    modal.show();
+}
+
+async function openEdit(rowKey) {
+    isEdit = true;
+
+    var row = fixedAssetSaleList.find(function (r) {
+        return r.rowKey === rowKey;
+    });
+
+    if (!row) return;
+
+    try {
+        var oldKey = rowKey.split('~~');
+
+        document.getElementById('editFixedAssetSaleId').value = rowKey;
+        document.getElementById('fixedAssetSaleModalTitle').textContent = 'Edit Fixed Asset Sale';
+
+        const response = await fetch(
+            '/Finance/Activities/FixedAssetSale/GetById?fsCode=' + encodeURIComponent(oldKey[0]) + '&fsDate=' + encodeURIComponent(oldKey[1]),
+            {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json'
+                }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error('Failed to get Fixed Asset Sale details.');
+        }
+
+        const fixedAssetSale = await response.json();
+
+        console.log('GetById Data:', fixedAssetSale);
+
+        fillForm(fixedAssetSale);
+
+        document.querySelectorAll('#fixedAssetSaleModal [data-pk-field]').forEach(function (el) {
+            el.disabled = true;
+            el.readOnly = true;
+        });
+
+        fsCodeCombo.enabled = false;
+
+        modal = bootstrap.Modal.getOrCreateInstance(
+            document.getElementById('fixedAssetSaleModal')
+        );
+
+        modal.show();
+    }
+    catch (error) {
+        console.error('Error loading Fixed Asset Sale:', error);
+        alert(error.message || 'Unable to load Fixed Asset Sale details.');
+    }
+}
+
+
+function clearForm() {
+    document.querySelectorAll('#fixedAssetSaleModal input.form-control').forEach(function (i) { i.value = ''; });
+    fsCodeCombo.value = null;
+    fsVTypeCombo.value = null;
+    fsVNumberCombo.dataSource = [];
+    fsVNumberCombo.dataBind();
+    fsVNumberCombo.value = null;
+    fsVNumberCombo.enabled = false;
+    fsPartyCombo.value = null;
+}
+
+function fillForm(row) {
+    fsCodeCombo.value = (row.fsCode !== null && row.fsCode !== undefined) ? String(row.fsCode) : null;
+    setDateValue('fld_FsDate', row.fsDate);
+    setValue('fld_FsOrgValue', row.fsOrgValue);
+    setValue('fld_FsSaleValue', row.fsSaleValue);
+    setValue('fld_FsProfit', row.fsProfit);
+    setValue('fld_FsQty', row.fsQty);
+    setValue('fld_FsVDataperiod', row.fsVDataperiod);
+    setValue('fld_FsNarration', row.fsNarration);
+    setValue('fld_FsDepreOnOrg', row.fsDepreOnOrg);
+    setDateValue('fld_FsOrgDepreDate', row.fsOrgDepreDate);
+    setValue('fld_FsSalesTax', row.fsSalesTax);
+    setValue('fld_FsPacks', row.fsPacks);
+    setValue('fld_FsGatepass', row.fsGatepass);
+    setValue('fld_FsTruck', row.fsTruck);
+    setValue('fld_FsTransporter', row.fsTransporter);
+    setValue('fld_FsBilty', row.fsBilty);
+    fsPartyCombo.value = (row.fsParty !== null && row.fsParty !== undefined) ? String(row.fsParty) : null;
+    suppressCascade = true;
+    fsVTypeCombo.value = row.fsVType;
+    suppressCascade = false;
+    populateVNumberDropdown(row.fsVType, row.fsVNumber);
+}
+function setDateValue(id, value) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.value = value ? value.substring(0, 10) : '';
+}
+
+function saveFixedAssetSale() {
+    var fsCode = parseInt(fsCodeCombo.value);
+    var date = document.getElementById('fld_FsDate').value;
+
+    if (!isEdit && (isNaN(fsCode) || !date)) {
+        Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Fixed Asset and Date are required.' });
+        return;
+    }
+
+    var vType = fsVTypeCombo.value || null;
+    var vNumber = parseInt(fsVNumberCombo.value) || null;
+
+    var dto = {
+        fsCode: fsCode || 0,
+        fsDate: date,
+        fsOrgValue: parseFloat(document.getElementById('fld_FsOrgValue').value) || 0,
+        fsSaleValue: parseFloat(document.getElementById('fld_FsSaleValue').value) || 0,
+        fsProfit: parseFloat(document.getElementById('fld_FsProfit').value) || 0,
+        fsQty: parseFloat(document.getElementById('fld_FsQty').value) || null,
+        fsVType: vType,
+        fsVNumber: vNumber,
+        fsVDataperiod: parseInt(document.getElementById('fld_FsVDataperiod').value) || null,
+        fsNarration: document.getElementById('fld_FsNarration').value || null,
+        fsDepreOnOrg: parseFloat(document.getElementById('fld_FsDepreOnOrg').value) || 0,
+        fsOrgDepreDate: document.getElementById('fld_FsOrgDepreDate').value || null,
+        fsParty: parseInt(fsPartyCombo.value) || null,
+        fsSalesTax: parseFloat(document.getElementById('fld_FsSalesTax').value) || null,
+        fsPacks: parseInt(document.getElementById('fld_FsPacks').value) || null,
+        fsGatepass: parseInt(document.getElementById('fld_FsGatepass').value) || null,
+        fsTruck: document.getElementById('fld_FsTruck').value || null,
+        fsTransporter: document.getElementById('fld_FsTransporter').value || null,
+        fsBilty: document.getElementById('fld_FsBilty').value || null
+    };
+
+    if (isEdit) {
+        var oldKey = document.getElementById('editFixedAssetSaleId').value.split('~~');
+        $.ajax({
+            url: '/Finance/Activities/FixedAssetSale/Update?fsCode=' + oldKey[0] + '&fsDate=' + oldKey[1],
+            method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+            success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+            error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+        });
+    } else {
+        $.ajax({
+            url: '/Finance/Activities/FixedAssetSale/Create', method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+            success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+            error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+        });
+    }
+}
+
+function deleteRecord(rowKey) {
+    var row = fixedAssetSaleList.find(function (r) { return r.rowKey === rowKey; });
+    if (!row) return;
+    Swal.fire({
+        title: 'Are you sure?',
+        text: 'Delete this Fixed Asset Sale entry? This cannot be undone.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#6c757d',
+        confirmButtonText: 'Yes, delete it!',
+        cancelButtonText: 'Cancel'
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+        $.ajax({
+            url: '/Finance/Activities/FixedAssetSale/Delete?fsCode=' + row.fsCode + '&fsDate=' + row.fsDate,
+            method: 'DELETE',
+            success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadList(); },
+            error: function (x) {
+                Swal.fire({ title: 'Error!', text: x.responseJSON?.message || x.responseJSON?.error || 'Delete failed.', icon: 'error' });
+            }
+        });
+    });
+}
+
+function ReportInExcel() { window.location.href = '/Finance/Activities/FixedAssetSale/ReportExcel'; }
+function ReportInPdf()   { window.location = '/Finance/Activities/FixedAssetSale/ReportPdf'; }
+</script>
+}

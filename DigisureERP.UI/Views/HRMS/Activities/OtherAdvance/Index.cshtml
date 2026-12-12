@@ -1,0 +1,205 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Other Advance";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Other Advance</h4>
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_OTHER_ADVANCE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Other Advance</button>
+</div>
+
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="otherAdvance"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="otherAdvanceModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="otherAdvanceModalTitle">New Other Advance</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editOtherAdvanceId" />
+                @await Html.PartialAsync("~/Views/hrms/activities/otheradvance/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveOtherAdvance()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+    <script>
+
+        var modal = null; var isEdit = false;
+
+        var canEditPerm = @(Perms.Has("MANAGE_HRMS_OTHER_ADVANCE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_OTHER_ADVANCE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        var gridColumns = [];
+        var employeeLookup = [];
+        var loanTypeLookup = [];
+
+
+        var employeeCombo = createLookupCombo("#fld_OaEmployee", "/HRMS/Master/Employee/GetLookup", "Employee",
+            {
+                textField: "name",
+                valueField: "id", concatFields: true, enableVirtualization: false,
+                placeholder: "Select Employee",
+                callback: function(list) { employeeLookup.push.apply(employeeLookup, list); grid.refresh(); }
+            }
+        );
+
+        
+        // var loanTypeCombo = createLookupCombo("#fld_LoanType", "/HRMS/Master/LoanType/GetLookup", "Loan Type",
+        //     {
+        //         textField: "name",
+        //         valueField: "id", concatFields: true, enableVirtualization: false,
+        //         placeholder: "Select Leave Heade",
+        //         callback: function(list) { loanTypeLookup.push.apply(loanTypeLookup, list); grid.refresh(); }
+        //     }
+        // );
+
+
+        
+        function employeeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = employeeLookup.find(function(r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        // function loanTypeDisplay(code) {
+        //     if (code === null || code === undefined || code === '') return '';
+        //     var row = loanTypeLookup.find(function(r) { return String(r.id) === String(code); });
+        //     return row ? (code + ' — ' + (row.name || '')) : String(code);
+        // }
+
+
+        (function() {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${OaEmployee}~~${OaType}~~${OaYear}~~${OaHead}~~${OaMonth}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${OaEmployee}~~${OaType}~~${OaYear}~~${OaHead}~~${OaMonth}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+
+              
+        gridColumns.push(
+            { field: 'oaEmployee', headerText: 'Employee', width: 150, valueAccessor: function(field, data) { return employeeDisplay(data[field]);} },
+            { field: 'oaType', headerText: 'Advance Type', width: 150 },
+            { field: 'oaYear', headerText: 'Year', width: 120 },
+            { field: 'oaHead', headerText: 'Advance Head', width: 150 },
+            { field: 'oaAmount', headerText: 'Amount', width: 150 },
+            { field: 'oaMonth', headerText: 'Month', width: 120 }
+        );
+
+        var grid = new ej.grids.Grid
+            (
+                {
+                    dataSource: [],
+                    columns: gridColumns,
+                    allowPaging: true,
+                    showColumnChooser: true,
+                    allowSorting: true,
+                    allowResizing: true,
+                    allowFiltering: true,
+                    filterSettings: {
+                        type: 'Excel'
+                    },
+                    allowExcelExport: true,
+                    allowPdfExport: true,
+                    toolbar: ['Search', 'ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                    toolbarClick: function(args) {
+                        if (args.item.id === 'Refresh') { loadList(); return; }
+
+                        if (args.item.id === 'otherAdvanceGrid_excelexport') {
+                            var actionsColIndex = grid.columns.findIndex(function(c) { return c.headerText === 'Actions'; });
+                            grid.columns[actionsColIndex].visible = false;
+                            grid.refreshColumns();
+
+                            var excelExportProperties = {
+                                fileName: "Other Advance Activities Report.xlsx",
+                                theme: {
+                                    header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                    record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                                },
+                                header: {
+                                    headerRows: 2,
+                                    rows: [
+                                        { cells: [{ colSpan: grid.columns.length - 1, value: "OTHER ADVANCE ACTIVITIES REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                        { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                    ]
+                                }
+                            };
+
+                            grid.excelExport(excelExportProperties).then(function() {
+                                grid.columns[actionsColIndex].visible = true;
+                                grid.refreshColumns();
+                            }).catch(function(err) {
+                                grid.columns[actionsColIndex].visible = true;
+                                grid.refreshColumns();
+                                console.error('Excel export failed:', err);
+                                AlertBox('Excel export failed. See browser console for details.', 'error');
+                            });
+                        }
+
+                        if (args.item.id === 'otherAdvanceGrid_pdfexport') {
+                            window.location.href = '/hrms/activities/otheradvance/ReportPdf';
+                        }
+                    },
+                }
+            );
+
+        grid.appendTo('#otherAdvanceGrid');
+        grid.dataBound = function() {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function() { loadList(); }, 300);
+
+        function loadList() {
+            grid.showSpinner();
+            $.ajax
+                ({
+                    url: '/hrms/activities/otherAdvance/GetAll?_=' + new Date().getTime(),
+                    type: 'GET',
+                    cache: false,
+                    success: function(r) {
+                        grid.dataSource = r.result || [];
+                        grid.refresh();
+                    },
+                    complete: function() {
+                        grid.hideSpinner();
+                    }
+                });
+        }
+
+
+              
+    </script>
+}
+

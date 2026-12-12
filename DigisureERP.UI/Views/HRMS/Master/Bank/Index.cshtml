@@ -1,0 +1,688 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Bank";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Bank</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_BANK" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Bank</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="bankGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="bankModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bankModalTitle">New Bank</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBankId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/Bank/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBank()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+            var modal = null, isEdit = false;
+
+            // Runtime per-user gating — each permission checked independently.
+            var canEditPerm   = @(Perms.Has("MANAGE_HRMS_BANK", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+            var canDeletePerm = @(Perms.Has("MANAGE_HRMS_BANK", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+            // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+            var gridColumns = [];
+
+            (function (){
+                var tmpl = '';
+                if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${bCode})"><i class="bi bi-pencil"></i></button>';
+                if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${bCode})"><i class="bi bi-trash"></i></button>';
+                if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+            })();
+
+            gridColumns.push
+            (
+                    { field: 'bCode', headerText: 'Bank Code', isPrimaryKey: true, width: 130 },
+                    { field: 'bName', headerText: 'Bank Name', width: 150 },
+                    { field: 'bAddressLine1', headerText: 'Address Line 1', width: 150 },
+                    { field: 'bAddressLine2', headerText: 'Address Line 2', width: 150 },
+                    { field: 'bAccountNo', headerText: 'Account Number', width: 150 },
+                    { field: 'bBranchCode', headerText: 'Branch Code', width: 150 },
+                    { field: 'bRefCode', headerText: 'Reference Code', width: 150 },
+                    { field: 'bDescription', headerText: 'Description', width: 150 },
+                    { field: 'bPayIdentifier', headerText: 'Pay Identifier', width: 150 },
+                    { field: 'bDebitAcNo', headerText: 'Debit Account Number', width: 150 },
+            );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: true,
+                allowSorting: true,
+                allowFiltering: true,
+                filterSettings: {
+                    type: 'Excel'
+                },
+                //======== Excep & PDF Download ==============
+                toolbar: [
+                    'Search',
+                    'ColumnChooser',
+                    {
+                        text: 'Excel',
+                        prefixIcon: 'e-excelexport',
+                        id: 'Excel'
+                    },
+                    {
+                        text: 'PDF',
+                        prefixIcon: 'e-pdfexport',
+                        id: 'PDF'
+                    },
+                    {
+                        text: 'Refresh',
+                        prefixIcon: 'e-refresh',
+                        id: 'Refresh'
+                    }
+                ],
+
+                toolbarClick: function (args) {
+
+                    switch (args.item.id) {
+
+                        case 'Excel':
+                            ReportInExcel();
+                            break;
+
+                        case 'PDF':
+                            ReportInPdf();
+                            break;
+
+                        case 'Refresh':
+                            loadList();
+                            break;
+                    }
+                },
+                //======== Excep & PDF Download ==============
+
+            });
+                grid.appendTo('#bankGrid');
+                grid.dataBound = function () {
+                    this.columns.forEach(col => {
+                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                        if (input) {
+                            input.placeholder = col.headerText;
+                        }
+                    });
+                };
+                setTimeout(function () { loadList(); }, 300);
+
+                function loadList()
+                {
+                    $.ajax({
+                        url: '/hrms/master/bank/GetAll?_=' + new Date().getTime(),
+                        type: 'GET',
+                        cache: false,
+                        success: function (r) {
+                            grid.dataSource = r.result || [];
+                            grid.refresh();
+                        }
+                    });
+                }
+
+                
+           //===================================== Start Validation =======================================     
+
+          var BANK_NAME_REGEX = /^(?=.*[A-Za-z])[A-Za-z .&'-]+$/;
+          var ADDRESS_REGEX = /^[A-Za-z0-9 .,#&'\/()-]+$/;
+          var ACCOUNT_REGEX = /^[A-Za-z0-9-]+$/;
+          var CODE_REGEX = /^[A-Za-z0-9_-]+$/;
+          var DESCRIPTION_REGEX = /^[A-Za-z0-9 .,&'()\/-]+$/;
+          
+          function validateBankForm()
+          {
+              clearValidation();
+              var valid = true;
+          
+              var code = $('#fld_BCode').val().trim();
+              var name = $('#fld_BName').val().trim();
+              var addressLine1 = $('#fld_BAddressLine1').val().trim();
+              var addressLine2 = $('#fld_BAddressLine2').val().trim();
+              var accountNo = $('#fld_BAccountNo').val().trim();
+              var branchCode = $('#fld_BBranchCode').val().trim();
+              var refCode = $('#fld_BRefCode').val().trim();
+              var description = $('#fld_BDescription').val().trim();
+              var payIdentifier = $('#fld_BPayIdentifier').val().trim();
+              var debitAcNo = $('#fld_BDebitAcNo').val().trim();
+          
+              // Bank Code
+              if (!isEdit)
+              {
+                  if (!code)
+                  {
+                      setError('fld_BCode', 'err_bankCode', 'Bank Code is required.');
+                      valid = false;
+                  }
+                  else if (!/^\d+$/.test(code))
+                  {
+                      setError('fld_BCode', 'err_bankCode', 'Only numbers are allowed.');
+                      valid = false;
+                  }
+                  else if (parseInt(code) < 1 || parseInt(code) > 32767)
+                  {
+                      setError('fld_BCode', 'err_bankCode', 'Bank Code must be between 1 and 32767.');
+                      valid = false;
+                  }
+              }
+          
+              // Bank Name
+              if (!name)
+              {
+                  setError('fld_BName', 'err_bankName', 'Bank Name is required.');
+                  valid = false;
+              }
+              else if (name.length > 30)
+              {
+                  setError('fld_BName', 'err_bankName', 'Bank Name cannot exceed 30 characters.');
+                  valid = false;
+              }
+              else if (!BANK_NAME_REGEX.test(name))
+              {
+                  setError('fld_BName', 'err_bankName', 'Only letters, numbers, spaces and . & - are allowed.');
+                  valid = false;
+              }
+          
+              // Address Line 1
+              if (addressLine1.length > 80)
+              {
+                  setError('fld_BAddressLine1', 'err_bankAddressLine1', 'Address Line 1 cannot exceed 80 characters.');
+                  valid = false;
+              }
+              else if (addressLine1 && !ADDRESS_REGEX.test(addressLine1))
+              {
+                  setError('fld_BAddressLine1', 'err_bankAddressLine1', 'Only valid address characters are allowed.');
+                  valid = false;
+              }
+          
+              // Address Line 2
+              if (addressLine2.length > 80)
+              {
+                  setError('fld_BAddressLine2', 'err_bankAddressLine2', 'Address Line 2 cannot exceed 80 characters.');
+                  valid = false;
+              }
+              else if (addressLine2 && !ADDRESS_REGEX.test(addressLine2))
+              {
+                  setError('fld_BAddressLine2', 'err_bankAddressLine2', 'Only valid address characters are allowed.');
+                  valid = false;
+              }
+          
+             // Account Number
+             if (accountNo && (accountNo.length < 9 || accountNo.length > 18))
+            {
+                setError('fld_BAccountNo', 'err_bankAccountNo', 'Account Number must be between 9 and 18 characters.');
+                valid = false;
+            }
+            else if (accountNo && !ACCOUNT_REGEX.test(accountNo))
+            {
+                setError('fld_BAccountNo', 'err_bankAccountNo', 'Only letters, numbers and hyphen are allowed.');
+                valid = false;
+            }
+          
+              // Branch Code
+              if (branchCode.length > 20)
+              {
+                  setError('fld_BBranchCode', 'err_bankBranchCode', 'Branch Code cannot exceed 20 characters.');
+                  valid = false;
+              }
+              else if (branchCode && !ACCOUNT_REGEX.test(branchCode))
+              {
+                  setError('fld_BBranchCode', 'err_bankBranchCode', 'Only letters, numbers and hyphen are allowed.');
+                  valid = false;
+              }
+          
+              // Reference Code
+              if (refCode.length > 20)
+              {
+                  setError('fld_BRefCode', 'err_bankRefCode', 'Reference Code cannot exceed 20 characters.');
+                  valid = false;
+              }
+              else if (refCode && !CODE_REGEX.test(refCode))
+              {
+                  setError('fld_BRefCode', 'err_bankRefCode', 'Only letters, numbers, hyphen and underscore are allowed.');
+                  valid = false;
+              }
+          
+              // Description
+              if (description.length > 50)
+              {
+                  setError('fld_BDescription', 'err_bankDescription', 'Description cannot exceed 50 characters.');
+                  valid = false;
+              }
+              else if (description && !DESCRIPTION_REGEX.test(description))
+              {
+                  setError('fld_BDescription', 'err_bankDescription', 'Only valid characters are allowed.');
+                  valid = false;
+              }
+          
+              // Pay Identifier
+              if (payIdentifier.length > 20)
+              {
+                  setError('fld_BPayIdentifier', 'err_bankPayIdentifier', 'Pay Identifier cannot exceed 20 characters.');
+                  valid = false;
+              }
+              else if (payIdentifier && !CODE_REGEX.test(payIdentifier))
+              {
+                  setError('fld_BPayIdentifier', 'err_bankPayIdentifier', 'Only letters, numbers, hyphen and underscore are allowed.');
+                  valid = false;
+              }
+          
+              // Debit Account Number
+              if (debitAcNo.length > 15)
+              {
+                  setError('fld_BDebitAcNo', 'err_bankDebitAcNo', 'Debit Account Number cannot exceed 15 characters.');
+                  valid = false;
+              }
+              else if (debitAcNo && !ACCOUNT_REGEX.test(debitAcNo))
+              {
+                  setError('fld_BDebitAcNo', 'err_bankDebitAcNo', 'Only letters, numbers and hyphen are allowed.');
+                  valid = false;
+              }
+          
+              return valid;
+          }
+
+           //===================================== End Validation =======================================
+
+         //=============== Clear individual field error when the value becomes valid =========================== Start
+
+             function validateFieldOnInput(fieldId) {
+             const field = document.getElementById(fieldId);
+         
+             if (!field) return;
+             field.addEventListener('input', function () {
+                 validateBankForm();
+             });
+         }
+         
+           validateFieldOnInput('fld_BCode');
+           validateFieldOnInput('fld_BName');
+           validateFieldOnInput('fld_BAddressLine1');
+           validateFieldOnInput('fld_BAddressLine2');
+           validateFieldOnInput('fld_BAccountNo');
+           validateFieldOnInput('fld_BBranchCode');
+           validateFieldOnInput('fld_BRefCode');
+           validateFieldOnInput('fld_BDescription');
+           validateFieldOnInput('fld_BPayIdentifier');
+           validateFieldOnInput('fld_BDebitAcNo');
+
+        //=============== Clear individual field error when the value becomes valid =========================== End
+
+
+
+
+               function openCreate() {
+                          isEdit = false;
+                          document.getElementById('editBankId').value = '';
+                          document.getElementById('bankModalTitle').textContent = 'New Bank';
+                      
+                          clearForm();
+                          clearValidation();
+                      
+                          document.querySelectorAll('#bankModal [data-pk-field]').forEach(function (el) {
+                              const col = el.closest('.col-md-6');
+                              if (col) {
+                                  col.style.display = '';
+                              }
+                      
+                              el.readOnly = false;
+                              el.disabled = false;
+                          });
+                      
+                          modal = bootstrap.Modal.getOrCreateInstance(
+                              document.getElementById('bankModal')
+                          );
+                          modal.show();
+                      }
+
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('bankModalTitle').textContent = 'Edit Bank';
+
+                const response = await fetch('/hrms/master/bank/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get Bank details.');
+                }
+
+                const bank = await response.json();
+
+                // Store primary key
+                document.getElementById('editBankId').value = bank.bCode;
+
+                // Populate form from API response
+                fillForm(bank);
+
+                document.querySelectorAll('#bankModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('bankModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading bank:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load bank details.');
+            }
+        }
+
+
+
+           function saveBank() 
+                {
+                      if (!validateBankForm())
+                        return;
+                    var dto = 
+                    {
+                        bCode: parseFloat(document.getElementById('fld_BCode').value) || 0,
+                        bName: document.getElementById('fld_BName').value,
+                        bAddressLine1: document.getElementById('fld_BAddressLine1').value,
+                        bAddressLine2: document.getElementById('fld_BAddressLine2').value,
+                        bAccountNo: document.getElementById('fld_BAccountNo').value,
+                        bBranchCode: document.getElementById('fld_BBranchCode').value,
+                        bRefCode: document.getElementById('fld_BRefCode').value,
+                        bDescription: document.getElementById('fld_BDescription').value,
+                        bPayIdentifier: document.getElementById('fld_BPayIdentifier').value,
+                        bDebitAcNo: document.getElementById('fld_BDebitAcNo').value
+                    };
+
+              if (isEdit) 
+                    {
+                        var id = document.getElementById('editBankId').value;
+                        $.ajax({
+                           url: '/hrms/master/bank/Update?id=' + id,
+                           method: 'POST',
+                           contentType: 'application/json',
+                           data: JSON.stringify(dto),                        
+                           success: function (response) {
+                               if (response.success) {
+                                   AlertBox(response.message, 'success');
+                               } else {
+                                   AlertBox(response.message, 'error');
+                               }
+                               setTimeout(function () { modal.hide(); loadList(); }, 300);
+                           },
+                           
+                           error: function (x) {
+                               AlertBox(
+                                   x.responseJSON && x.responseJSON.error
+                                       || 'Update failed.',
+                                   'error'
+                               );
+                           }
+                           });
+                    } 
+
+                    else 
+                    {
+                        $.ajax({
+                            url: '/hrms/master/bank/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+                    }
+                }
+
+                function clearForm() {
+                    document.querySelectorAll('#bankModal input.form-control').forEach(function (i) { i.value = ''; });
+                    document.querySelectorAll('#bankModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+                }
+                function fillForm(row) {
+                    document.getElementById('fld_BCode').value = row.bCode ?? '';
+                    document.getElementById('fld_BName').value = row.bName ?? '';
+                    document.getElementById('fld_BAddressLine1').value = row.bAddressLine1 ?? '';
+                    document.getElementById('fld_BAddressLine2').value = row.bAddressLine2 ?? '';
+                    document.getElementById('fld_BAccountNo').value = row.bAccountNo ?? '';
+                    document.getElementById('fld_BBranchCode').value = row.bBranchCode ?? '';
+                    document.getElementById('fld_BRefCode').value = row.bRefCode ?? '';
+                    document.getElementById('fld_BDescription').value = row.bDescription ?? '';
+                    document.getElementById('fld_BPayIdentifier').value = row.bPayIdentifier ?? '';
+                    document.getElementById('fld_BDebitAcNo').value = row.bDebitAcNo ?? '';
+                }
+
+         function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Bank? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/hrms/master/bank/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function (item) {
+
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Bank',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Bank deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Bank.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+
+            //=========== ReportInExcel PDF =============
+            function ReportInExcel()
+            {
+                window.location.href = '/hrms/master/bank/ReportExcel';
+            }
+            function ReportInPdf()
+            {
+                window.location = '/hrms/master/bank/ReportPdf';
+            }
+            //=========== ReportInExcel PDF =============
+             function clearValidation()
+            {
+                $('.is-invalid').removeClass('is-invalid');
+            
+                $('#err_bankCode').text('');
+                $('#err_bankName').text('');
+                $('#err_bankAddressLine1').text('');
+                $('#err_bankAddressLine2').text('');
+                $('#err_bankAccountNo').text('');
+                $('#err_bankBranchCode').text('');
+                $('#err_bankRefCode').text('');
+                $('#err_bankDescription').text('');
+                $('#err_bankPayIdentifier').text('');
+                $('#err_bankDebitAcNo').text('');
+            }
+    </script>
+}

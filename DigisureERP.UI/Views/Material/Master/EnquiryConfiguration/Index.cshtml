@@ -1,0 +1,561 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Uom";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i> Enquiry Configuration</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_ENQUIRY_CONFIGURATION" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New  Enquiry Configuration</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="enquiryConfigurationGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="enquiryConfigurationModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="enquiryConfigurationModalTitle">New Enquiry Configuration</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editEnquiryConfigurationId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Material/Master/EnquiryConfiguration/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveEnquiryConfiguration()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+<script>
+var modal = null, isEdit = false;
+
+// Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_MATERIAL_ENQUIRY_CONFIGURATION", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_ENQUIRY_CONFIGURATION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ExcelExport,
+            ej.grids.ColumnChooser,
+            ej.grids.PdfExport
+        );
+
+        var gridColumns = [
+            {
+                headerText: 'Actions',
+                field: 'actions',
+                width: 120,
+                textAlign: 'Center',
+                template: function (data) {
+                    var html = '';
+
+                    if (canEditPerm) {
+                        html += '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                            'title="Edit" ' +
+                            'onclick="openEdit(\'' + data.id + '\')">' +
+                            '<i class="bi bi-pencil"></i></button>';
+                    }
+
+                    if (canDeletePerm) {
+                        html += '<button class="btn btn-sm btn-outline-danger" ' +
+                            'title="Delete" ' +
+                            'onclick="deleteRecord(\'' + data.id + '\')">' +
+                            '<i class="bi bi-trash"></i></button>';
+                    }
+
+                    return html;
+                }
+            },
+            { field: 'configurationName', headerText: 'Configuration Name', isPrimaryKey: true, width: 180 },
+            { field: 'companyName', headerText: 'Company Name', width: 180 },
+            { field: 'purchaseEmail', headerText: 'Purchase Email', width: 200 },
+            { field: 'generalEmail', headerText: 'General Email', width: 200 },
+            { field: 'contactNumbers', headerText: 'Contact Numbers', width: 160 },
+            { field: 'stateName', headerText: 'State Name', width: 130 },
+            {
+                field: 'isActive',
+                headerText: 'Status',
+                width: 100,
+                textAlign: 'Center',
+                template: function (data) {
+                    return data.isActive
+                        ? '<span class="badge bg-success">Active</span>'
+                        : '<span class="badge bg-secondary">Inactive</span>';
+                }
+            }
+        ];
+
+
+        var exportColumns = gridColumns
+            .filter(col => col.field !== "actions") // Exclude Actions column
+            .map(col => {
+                var exportCol = { ...col }; // Clone column
+
+                delete exportCol.width;      // Remove width
+                delete exportCol.template;   // Remove template
+                delete exportCol.clipMode;
+                delete exportCol.textAlign;  // Optional
+
+                return exportCol;
+            });
+
+// (function () {
+//     var tmpl = '';
+//     if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${uomCode})"><i class="bi bi-pencil"></i></button>';
+//             if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${uomCode})"><i class="bi bi-trash"></i></button>';
+//     if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+// })();
+
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    allowPaging: true,
+    allowSorting: true,
+    allowExcelExport: true,
+    allowPdfExport: true,
+    showColumnChooser: true,
+    enablePersistence: true,
+    allowFiltering: true,
+    filterSettings: {
+        type: 'Excel'
+    },
+            toolbar: ['Search', 'ColumnChooser', {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }],
+    toolbarClick: function (args) {
+
+                if (args.item.id.indexOf('Refresh') !== -1) {
+                    loadList();
+                }
+            },
+
+    // Excel Header Styling
+    excelHeaderQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.bold = true;
+                args.style.backColor = "#4472C4";
+                args.style.fontColor = "#FFFFFF";
+                args.style.hAlign = "Center";
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+
+    // Excel Data Cell Styling
+    excelQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+    columns: gridColumns
+});
+        grid.appendTo('#enquiryConfigurationGrid');
+loadList();
+
+function loadList() {
+            $.get('/Material/Master/EnquiryConfiguration/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+            document.getElementById('editEnquiryConfigurationId').value = '';
+            document.getElementById('enquiryConfigurationModalTitle').textContent = 'New Enquiry Configuration';
+    clearForm();
+
+    // Show the natural-key field for new records.
+            document.querySelectorAll('#enquiryConfigurationModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('enquiryConfigurationModal'));
+    modal.show();
+}
+
+        async function openEdit(id) {
+            //alert(id)
+            clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('enquiryConfigurationModalTitle').textContent = 'Edit Enquiry Configuration';
+
+                const response = await fetch('/Material/Master/EnquiryConfiguration/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get Enquiry Configuration details.');
+                }
+
+                const enquiryConfiguration = await response.json();
+                console.log(enquiryConfiguration)
+
+                // Store primary key
+                document.getElementById('editEnquiryConfigurationId').value = enquiryConfiguration.id;
+
+                // Populate form from API response
+                fillForm(enquiryConfiguration);
+
+                // Hide Plant Code while editing
+                // document.querySelectorAll('#enquiryConfigurationModal [data-pk-field]').forEach(function (el) {
+                //     const col = el.closest('.col-md-6');
+                //     if (col) {
+                //         col.style.display = '';
+                //         el.readOnly = true;
+                //     }
+                //     el.classList.add('bg-light');
+                // });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('enquiryConfigurationModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading enquiry Configuration:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load enquiry Configuration details.');
+            }
+        }
+
+
+
+
+
+// function openEdit(id) {
+//     isEdit = true;
+//     var row = grid.dataSource.find(function (r) { return r.uomCode === id; });
+//     if (!row) return;
+//     document.getElementById('editUomId').value = id;
+//     document.getElementById('uomModalTitle').textContent = 'Edit Uom';
+//     fillForm(row);
+
+//     // Hide the natural-key field when editing — the key is immutable.
+//     document.querySelectorAll('#uomModal [data-pk-field]').forEach(function (el) {
+//         el.closest('.col-md-6').style.display = 'none';
+//     });
+
+//     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('uomModal'));
+//     modal.show();
+// }
+
+        function saveEnquiryConfiguration() {
+            let valid = true;
+
+            clearValidation();
+
+            var dto = {
+                configurationName: $('#fld_ConfigurationName').val().trim(),
+                companyName: $('#fld_CompanyName').val().trim(),
+                companyAddress: nullIfEmpty($('#fld_CompanyAddress').val()),
+                purchaseEmail: nullIfEmpty($('#fld_PurchaseEmail').val()),
+                generalEmail: nullIfEmpty($('#fld_GeneralEmail').val()),
+                faxNumber: nullIfEmpty($('#fld_FaxNumber').val()),
+                gstNumber: nullIfEmpty($('#fld_GstNumber').val()),
+                panNumber: nullIfEmpty($('#fld_PanNumber').val()),
+                stateName: nullIfEmpty($('#fld_StateName').val()),
+                contactNumbers: nullIfEmpty($('#fld_ContactNumbers').val()),
+                documentTitle: nullIfEmpty($('#fld_DocumentTitle').val()),
+                quotationInstruction: nullIfEmpty($('#fld_QuotationInstruction').val()),
+                enclosureText: nullIfEmpty($('#fld_EnclosureText').val()),
+                thankingText: nullIfEmpty($('#fld_ThankingText').val()),
+                closingText: nullIfEmpty($('#fld_ClosingText').val()),
+                signatureCompanyText: nullIfEmpty($('#fld_SignatureCompanyText').val()),
+                signatureDesignation: nullIfEmpty($('#fld_SignatureDesignation').val()),
+                issueRequestNo: nullIfEmpty($('#fld_IssueRequestNo').val()),
+                canePurchaseAccountCode: nullIfEmpty($('#fld_CanePurchaseAccountCode').val()),
+                societyAccountCode: nullIfEmpty($('#fld_SocietyAccountCode').val()),
+                councilAccountCode: nullIfEmpty($('#fld_CouncilAccountCode').val()),
+                isActive: $('#fld_IsActive').val() === 'true'
+            };
+
+            if (!dto.configurationName) {
+                setError(
+                    'fld_ConfigurationName',
+                    'err_ConfigurationName',
+                    'Configuration Name is required.'
+                );
+                valid = false;
+            }
+
+            if (!dto.companyName) {
+                setError(
+                    'fld_CompanyName',
+                    'err_CompanyName',
+                    'Company Name is required.'
+                );
+                valid = false;
+            }
+
+            if (!valid)
+                return;
+
+            const isUpdating = isEdit;
+            const id = document.getElementById('editEnquiryConfigurationId').value;
+
+            $.ajax({
+                url: isUpdating
+                    ? '/Material/Master/EnquiryConfiguration/Update?id=' + encodeURIComponent(id)
+                    : '/Material/Master/EnquiryConfiguration/Create',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(dto),
+
+                success: function (response) {
+                    if (response.success) {
+                        AlertBox(
+                            response.message,
+                            'success'
+                        );
+
+                        loadList();
+                        modal.hide();
+                    } else {
+                        AlertBox(
+                            response.message || 'Unable to save enquiry configuration.',
+                            'error'
+                        );
+                    }
+                },
+
+                error: function (x) {
+                    AlertBox(
+                        x.responseJSON?.error ||
+                        (isUpdating ? 'Update failed.' : 'Create failed.'),
+                        'error'
+                    );
+                }
+            });
+        }
+
+        function fillForm(row) {
+            document.getElementById('fld_ConfigurationName').value =
+                row.configurationName ?? '';
+
+            document.getElementById('fld_CompanyName').value =
+                row.companyName ?? '';
+
+            document.getElementById('fld_CompanyAddress').value =
+                row.companyAddress ?? '';
+
+            document.getElementById('fld_PurchaseEmail').value =
+                row.purchaseEmail ?? '';
+
+            document.getElementById('fld_GeneralEmail').value =
+                row.generalEmail ?? '';
+
+            document.getElementById('fld_FaxNumber').value =
+                row.faxNumber ?? '';
+
+            document.getElementById('fld_GstNumber').value =
+                row.gstNumber ?? '';
+
+            document.getElementById('fld_PanNumber').value =
+                row.panNumber ?? '';
+
+            document.getElementById('fld_StateName').value =
+                row.stateName ?? '';
+
+            document.getElementById('fld_ContactNumbers').value =
+                row.contactNumbers ?? '';
+
+            document.getElementById('fld_DocumentTitle').value =
+                row.documentTitle ?? '';
+
+            document.getElementById('fld_QuotationInstruction').value =
+                row.quotationInstruction ?? '';
+
+            document.getElementById('fld_EnclosureText').value =
+                row.enclosureText ?? '';
+
+            document.getElementById('fld_ThankingText').value =
+                row.thankingText ?? '';
+
+            document.getElementById('fld_ClosingText').value =
+                row.closingText ?? '';
+
+            document.getElementById('fld_SignatureCompanyText').value =
+                row.signatureCompanyText ?? '';
+
+            document.getElementById('fld_SignatureDesignation').value =
+                row.signatureDesignation ?? '';
+
+            document.getElementById('fld_IssueRequestNo').value =
+                        row.issueRequestNo ?? '';
+
+            document.getElementById('fld_CanePurchaseAccountCode').value =
+                                        row.canePurchaseAccountCode ?? '';
+
+            document.getElementById('fld_SocietyAccountCode').value =
+                                        row.societyAccountCode ?? '';
+
+           document.getElementById('fld_CouncilAccountCode').value =
+                                        row.councilAccountCode ?? '';
+
+            document.getElementById('fld_IsActive').value =
+                String(row.isActive ?? true);
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Enquiry Configuration? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/Material/Master/EnquiryConfiguration/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                                    <tr>
+                                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                        <td class="text-end fw-bold">
+                                                            ${item.recordCount ?? 0}
+                                                        </td>
+                                                    </tr>
+                                                `;
+                            });
+
+                            const html = `
+                                                <div class="text-start">
+                                                    <div class="alert alert-danger mb-3">
+                                                        <strong>Deletion not allowed.</strong>
+                                                        <br>
+                                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <strong>Parent Table:</strong>
+                                                        ${escapeHtml(first.parentTable || '')}
+                                                        <br>
+                                                        <strong>Primary Key:</strong>
+                                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                                    </div>
+                                                    <div class="table-responsive"
+                                                         style="max-height:350px; overflow-y:auto;">
+                                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                                            <thead class="table-light">
+                                                                <tr>
+                                                                    <th>Schema</th>
+                                                                    <th>Child Table</th>
+                                                                    <th>Foreign Key</th>
+                                                                    <th>FK Column</th>
+                                                                    <th class="text-end">Records</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                ${rows}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Enquiry Configuration',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'Enquiry Configuration deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete Enquiry Configuration.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+
+        function clearValidation() {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_ConfigurationName').text('');
+            $('#err_CompanyName').text('');
+            $('#err_PurchaseEmail').text('');
+            $('#err_GeneralEmail').text('');
+        }
+</script>
+}

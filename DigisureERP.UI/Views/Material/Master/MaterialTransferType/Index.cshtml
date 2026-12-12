@@ -1,0 +1,589 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Transfer Type";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Transfer Type</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_TRANSFER_TYPE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Transfer Type</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="transferTypeGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="transferTypeModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="transferTypeModalTitle">New Transfer Type</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editTransferTypeId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Material/Master/MaterialTransferType/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveTransferType()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+<script>
+        var flagData = [
+            { Id: 0, Name: "Normal" },
+            { Id: 1, Name: "QC" },
+            { Id: 2, Name: "Rejected" },
+];
+        var flagCombo = createLookupCombo("#fld_TtFlag", flagData, "Transfer Type Flag",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+var modal = null, isEdit = false;
+
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm = @(Perms.Has("MANAGE_MATERIAL_TRANSFER_TYPE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_TRANSFER_TYPE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ExcelExport,
+            ej.grids.ColumnChooser,
+            ej.grids.PdfExport
+        );
+
+var gridColumns = [
+            {
+                field: 'actions',
+                headerText: 'Actions',
+                width: 120,
+                textAlign: 'Center',
+                template: function (data) {
+
+                    var html = '';
+
+                    if (canEditPerm) {
+                        html += '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                            'title="Edit" ' +
+                            'onclick="openEdit(\'' + data.transferTypeCode + '\')">' +
+                            '<i class="bi bi-pencil"></i></button>';
+                    }
+
+                    if (canDeletePerm) {
+                        html += '<button class="btn btn-sm btn-outline-danger" ' +
+                            'title="Delete" ' +
+                            'onclick="deleteRecord(\'' + data.transferTypeCode + '\')">' +
+                            '<i class="bi bi-trash"></i></button>';
+                    }
+
+                    return html;
+                }
+            },
+        { field: 'transferTypeCode', headerText: 'Transfer Type Code', isPrimaryKey: true, width: 130 },
+        { field: 'transferTypeName', headerText: 'Transfer Type Name', width: 150 },
+        { field: 'lastNoOfIn', headerText: 'Last No. of In', width: 150 },
+        { field: 'lastNoOfOutTransfer', headerText: 'Last No of Out Transfer', width: 150 },
+            { field: 'flag', headerText: 'Flag', width: 150, valueAccessor: lookupValueAccessor(flagData, "Id", "Name") },
+        { field: 'adjustment', headerText: 'Adjustment', width: 150,displayAsCheckBox: true },
+        { field: 'stationery', headerText: 'Stationery', width: 150,displayAsCheckBox: true },
+];
+        var exportColumns = gridColumns
+            .filter(col => col.field !== "actions") // Exclude Actions column
+            .map(col => {
+                var exportCol = { ...col }; // Clone column
+
+                delete exportCol.width;      // Remove width
+                delete exportCol.template;   // Remove template
+                delete exportCol.clipMode;
+                delete exportCol.textAlign;  // Optional
+
+                return exportCol;
+            });
+
+var grid = new ej.grids.Grid({
+
+            dataSource: [],
+
+            allowPaging: true,
+            allowSorting: true,
+
+            allowExcelExport: true,
+            allowPdfExport: true,
+            allowFiltering: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            filterSettings: {
+                type: 'Excel'
+            },
+            toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser', {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }],
+
+            toolbarClick: function (args) {
+
+                // Excel Export
+                if (args.item.id.indexOf('excelexport') !== -1) {
+
+                    var exportProperties = {
+
+                        fileName: "TransferTypeMaster.xlsx",
+
+                        columns: exportColumns,
+
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: "Transfer Type Master Report",
+                                        style: {
+                                            fontSize: 18,
+                                            bold: true,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: "Generated On : " + new Date().toLocaleString(),
+                                        style: {
+                                            fontSize: 11,
+                                            italic: true,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.excelExport(exportProperties);
+                }
+
+                // PDF Export
+                if (args.item.id.indexOf('pdfexport') !== -1) {
+
+                    var pdfExportProperties = {
+
+                        fileName: "TransferTypeMaster.pdf",
+                        pageOrientation: "Landscape",
+                        pageSize: "A4",
+                        fitColumnsToPage: true,
+                        columns: exportColumns,
+
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+                            contents: [
+                                {
+                                    type: 'Text',
+                                    value: 'Transfer Type Master Report',
+                                    position: { x: 180, y: 20 },
+                                    style: {
+                                        textBrushColor: '#000000',
+                                        fontSize: 18,
+                                        hAlign: 'Center',
+                                        bold: true
+                                    }
+                                },
+                                {
+                                    type: 'Text',
+                                    value: 'Generated On : ' + new Date().toLocaleString(),
+                                    position: { x: 160, y: 45 },
+                                    style: {
+                                        textBrushColor: '#000000',
+                                        fontSize: 10,
+                                        hAlign: 'Center',
+                                        italic: true
+                                    }
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.pdfExport(pdfExportProperties);
+                }
+
+                if (args.item.id.indexOf('Refresh') !== -1) {
+                    loadList();
+                }
+            },
+
+            // Excel Header Styling
+            excelHeaderQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.bold = true;
+                args.style.backColor = "#4472C4";
+                args.style.fontColor = "#FFFFFF";
+                args.style.hAlign = "Center";
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+
+            // Excel Data Cell Styling
+            excelQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+
+            columns: gridColumns
+});
+grid.appendTo('#transferTypeGrid');
+loadList();
+
+function loadList() {
+            $.get('/Material/Master/TransferType/GetAll', function (r) {
+                console.log(r)
+                grid.dataSource = r.result || []; grid.refresh(); });
+}
+
+function openCreate() {
+            clearValidation()
+    isEdit = false;
+    document.getElementById('editTransferTypeId').value = '';
+            document.getElementById('transferTypeModalTitle').textContent = 'New Transfer Type';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#transferTypeModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('transferTypeModal'));
+    modal.show();
+}
+
+async function openEdit(id) {
+   clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('transferTypeModalTitle').textContent = 'Edit Transfer Type';
+
+                const response = await fetch('/Material/Master/transferType/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get transferType details.');
+                }
+
+                const transferType = await response.json();
+
+                // Store primary key
+                document.getElementById('editTransferTypeId').value = transferType.transferTypeCode;
+
+                // Populate form from API response
+                fillForm(transferType);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#transferTypeModal [data-pk-field]').forEach(function(el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('transferTypeModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading transferType:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load transferType details.');
+            }
+        }
+
+
+        function saveTransferType() {
+
+            
+
+            let valid = true;
+
+
+            var dto = {
+                transferTypeCode: $('#fld_TtCode').val().trim(),
+                transferTypeName: $('#fld_TtName').val().trim(),
+                lastNoOfIn: nullIfEmpty($('#fld_TtLastNoOfIn').val()),
+                lastNoOfOutTransfer: nullIfEmpty($('#fld_TtLastNoOfOutTransfer').val()),
+                flag: flagCombo.value,
+                adjustment: $('#fld_TtAdjustment').is(':checked'),
+                stationery: $('#fld_TtStationery').is(':checked')
+            };
+
+            if (isEdit) {
+                clearValidation();
+
+                if (!$('#fld_TtName').val().trim()) {
+                    setError('fld_TtName', 'err_TtName', 'Transfer Type Name is required.');
+                    valid = false;
+                }
+                 if (!$('#fld_TtFlag').val().trim()) {
+                    setError('fld_TtFlag', 'err_TtFlag', 'Transfer Type Flag is required.');
+                    valid = false;
+                }
+
+              
+
+                if (!valid)
+                    return;
+
+                var id = $('#editTransferTypeId').val();
+
+                $.ajax({
+                    url: '/Material/Master/TransferType/Update?id=' + id,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                            modal.hide();
+                        }
+                        else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        
+                        loadList();
+                    },
+                    error: function (x) {
+                        AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error');
+                    }
+                });
+
+            } else {
+                clearValidation();
+                if (!$('#fld_TtCode').val().trim()) {
+                    setError('fld_TtCode', 'err_TtCode', 'Transfer Type Code is required.');
+                    valid = false;
+                }
+
+                if (!$('#fld_TtName').val().trim()) {
+                    setError('fld_TtName', 'err_TtName', 'Transfer Type Name is required.');
+                    valid = false;
+                }
+                if (!$('#fld_TtFlag').val().trim()) {
+                    setError('fld_TtFlag', 'err_TtFlag', 'Transfer Type Flag is required.');
+                    valid = false;
+                }
+
+                if (!valid)
+                    return;
+
+                $.ajax({
+                    url: '/Material/Master/TransferType/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                            modal.hide();
+                        }
+                        else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                       
+                        loadList();
+                    },
+                    error: function (x) {
+                        AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                    }
+                });
+            }
+        }
+
+function fillForm(row) {
+            document.getElementById('fld_TtCode').value = row.transferTypeCode ?? '';
+            document.getElementById('fld_TtName').value = row.transferTypeName ?? '';
+            document.getElementById('fld_TtLastNoOfIn').value = row.lastNoOfIn ?? '';
+            document.getElementById('fld_TtLastNoOfOutTransfer').value = row.lastNoOfOutTransfer ?? '';
+            flagCombo.value = row.flag ;
+            document.getElementById('fld_TtAdjustment').checked = row.adjustment ?? '';
+            document.getElementById('fld_TtStationery').checked = row.stationery ?? '';
+        
+}
+
+             function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Transfer Type? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/Material/Master/TransferType/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                                    <tr>
+                                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                        <td class="text-end fw-bold">
+                                                            ${item.recordCount ?? 0}
+                                                        </td>
+                                                    </tr>
+                                                `;
+                            });
+
+                            const html = `
+                                                <div class="text-start">
+                                                    <div class="alert alert-danger mb-3">
+                                                        <strong>Deletion not allowed.</strong>
+                                                        <br>
+                                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <strong>Parent Table:</strong>
+                                                        ${escapeHtml(first.parentTable || '')}
+                                                        <br>
+                                                        <strong>Primary Key:</strong>
+                                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                                    </div>
+                                                    <div class="table-responsive"
+                                                         style="max-height:350px; overflow-y:auto;">
+                                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                                            <thead class="table-light">
+                                                                <tr>
+                                                                    <th>Schema</th>
+                                                                    <th>Child Table</th>
+                                                                    <th>Foreign Key</th>
+                                                                    <th>FK Column</th>
+                                                                    <th class="text-end">Records</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                ${rows}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Transfer Type',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'Transfer Type deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete Transfer Type.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+        function clearValidation() {
+
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_TtCode').text('');
+                    $('#err_TtFlag').text('');
+            $('#err_TtName').text('');
+            $('#err_TtAdjustment').text('');
+        }
+
+</script>
+}

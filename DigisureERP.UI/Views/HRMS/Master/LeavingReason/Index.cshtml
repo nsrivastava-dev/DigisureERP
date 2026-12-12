@@ -1,0 +1,518 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Reason Of Leaving";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Reason Of Leaving</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_REASON_OF_LEAVING" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Leaving Reason</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="leavingReasonGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="leavingReasonModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="leavingReasonModalTitle">New Leaving Reason</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLeavingReasonId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/LeavingReason/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLeavingReason()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_REASON_OF_LEAVING", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_REASON_OF_LEAVING", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+        
+        // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${lvCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${lvCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'lvCode', headerText: 'Leaving Reason Code', isPrimaryKey: true, width: 130 },
+                    { field: 'lvName', headerText: 'Leaving Reason Name', width: 150 },
+        );
+
+                var grid = new ej.grids.Grid({
+                                    dataSource: [],
+                                        columns: gridColumns,
+                                        allowPaging: true,
+                                        showColumnChooser: true,
+                                        enablePersistence: true,
+                                        allowSorting: true,
+                                        allowFiltering: true,
+                                        filterSettings: {
+                                            type: 'Excel'
+                                        },
+                                                    //======== Excep & PDF Download ==============
+                                                    toolbar: [
+                                                        'Search',
+                                                        'ColumnChooser',
+                                                        {
+                                                            text: 'Excel',
+                                                            prefixIcon: 'e-excelexport',
+                                                            id: 'Excel'
+                                                        },
+                                                        {
+                                                            text: 'PDF',
+                                                            prefixIcon: 'e-pdfexport',
+                                                            id: 'PDF'
+                                                        },
+                                                        {
+                                                            text: 'Refresh',
+                                                            prefixIcon: 'e-refresh',
+                                                            id: 'Refresh'
+                                                        }
+                                                    ],
+
+                                                    toolbarClick: function (args) {
+
+                                                        switch (args.item.id) {
+
+                                                            case 'Excel':
+                                                                ReportInExcel();
+                                                                break;
+
+                                                            case 'PDF':
+                                                                ReportInPdf();
+                                                                break;
+
+                                                            case 'Refresh':
+                                                                loadList();
+                                                                break;
+                                                        }
+                                                    },
+                                                    //======== Excep & PDF Download ==============
+
+                                });
+                                grid.appendTo('#leavingReasonGrid');
+                                grid.dataBound = function () {
+                                    this.columns.forEach(col => {
+                                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                                        if (input) {
+                                            input.placeholder = col.headerText;
+                                        }
+                                    });
+                                };
+                                setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/leavingreason/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+
+        //=================== Start Validation ==============================
+
+          var CODE_REGEX = /^[A-Za-z0-9]+$/;      
+          var NAME_REGEX = /^[A-Za-z ]+$/;               
+          
+          function validateLeavingReasonForm()
+          {
+              clearValidation();
+              var valid = true;
+          
+              var code = $('#fld_LvCode').val().trim();
+              var name = $('#fld_LvName').val().trim();
+          
+              // ---- Leaving Reason Code (sirf Create me; Edit me disabled hai) ----
+              if (!isEdit)
+              {
+                  if (!code)
+                  {
+                      setError('fld_LvCode', 'err_leavingReasonCode', 'Leaving Reason Code is required.');
+                      valid = false;
+                  }
+                  else if (code.length > 5)
+                  {
+                      setError('fld_LvCode', 'err_leavingReasonCode', 'Code cannot exceed 5 characters.');
+                      valid = false;
+                  }
+                  else if (!CODE_REGEX.test(code))
+                  {
+                      setError('fld_LvCode', 'err_leavingReasonCode', 'Only letters and numbers are allowed (no spaces or special characters).');
+                      valid = false;
+                  }
+              }
+          
+              // ---- Leaving Reason Name ----
+              if (!name)
+              {
+                  setError('fld_LvName', 'err_leavingReasonName', 'Leaving Reason Name is required.');
+                  valid = false;
+              }
+              else if (name.length > 30)
+              {
+                  setError('fld_LvName', 'err_leavingReasonName', 'Name cannot exceed 30 characters.');
+                  valid = false;
+              }
+              else if (!NAME_REGEX.test(name))
+              {
+                  setError('fld_LvName', 'err_leavingReasonName', 'Only letters are allowed .');
+                  valid = false;
+              }
+          
+              return valid;
+          }
+          //=================== End Validation ==============================
+
+
+          //=============== Clear individual field error when the value becomes valid =========================== Start
+
+          function validateFieldOnInput(fieldId) {
+               const field = document.getElementById(fieldId);
+           
+               if (!field) return;
+           
+               field.addEventListener('input', function () {
+                   validateLeavingReasonForm();
+               });
+           }
+           
+           validateFieldOnInput('fld_LvCode');
+           validateFieldOnInput('fld_LvName');
+
+          //=============== Clear individual field error when the value becomes valid =========================== End
+
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editLeavingReasonId').value = '';
+            document.getElementById('leavingReasonModalTitle').textContent = 'New Leaving Reason';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#leavingReasonModal [data-pk-field]').forEach(function (el) {
+               const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('leavingReasonModal'));
+            modal.show();
+        }
+
+         async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('leavingReasonModalTitle').textContent = 'Edit LeavingReason';
+
+                const response = await fetch('/hrms/master/leavingReason/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get leavingReason details.');
+                }
+
+                const leavingReason = await response.json();
+
+                // Store primary key
+                document.getElementById('editLeavingReasonId').value = leavingReason.lvCode;
+
+                // Populate form from API response
+                fillForm(leavingReason);
+
+                document.querySelectorAll('#leavingReasonModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('leavingReasonModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading leavingReason:', error);
+
+                alert(error.message || 'Unable to load leavingReason details.');
+            }
+        }
+
+        function saveLeavingReason()
+        {
+            if (!validateLeavingReasonForm())
+                 return;
+            let valid = true;
+
+            var dto =
+            {
+                lvCode: document.getElementById('fld_LvCode').value,
+                lvName: document.getElementById('fld_LvName').value
+            };
+
+            if (isEdit)
+            {
+                var id = document.getElementById('editLeavingReasonId').value;
+                      $.ajax({
+                        url: '/hrms/master/leavingreason/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            }
+            else
+            {
+                   $.ajax({
+                             url: '/hrms/master/leavingreason/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#leavingReasonModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#leavingReasonModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) {
+            document.getElementById('fld_LvCode').value = row.lvCode ?? '';
+            document.getElementById('fld_LvName').value = row.lvName ?? '';
+        }
+
+         
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Leavingreason? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/leavingreason/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Leavingreason',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Leavingreason deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Leavingreason.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/leavingreason/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/leavingreason/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_leavingReasonCode').text('');
+            $('#err_leavingReasonName').text('');
+        }
+    </script>
+} 

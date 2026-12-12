@@ -1,0 +1,43 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 06 Jul 2026
+//============================================================================
+Create / Edit field inputs for Category — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Category Code <span class="text-danger">*</span></label>
+            <input id="fld_CgCode" class="form-control" type="text" data-pk-field="true" />
+        <div id="err_CgCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Category Name</label>
+            <input id="fld_CgName" class="form-control" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Main Group <span class="text-danger">*</span></label>
+        <input id="fld_CgMgroup" class="form-control sync-clear" type="text" />
+        <div id="err_CgMgroup" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Old Code</label>
+            <input id="fld_CgOldCode" class="form-control" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Account Head</label>
+        <input id="fld_CgAchead" class="form-control sync-clear" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">DTL Code</label>
+        <input id="fld_CgDtlCode" class="form-control  sync-clear" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">CC Code</label>
+        <input id="fld_CgCcCode" class="form-control  sync-clear" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Consumption Account Code</label>
+            <input id="fld_CgConsumptionAcCode" class="form-control sync-clear" type="text" />
+        </div>
+</div>

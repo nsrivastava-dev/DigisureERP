@@ -1,0 +1,61 @@
+﻿<div class="row">
+    <div class="col-md-12 mb-3">
+        <label class="form-label">Number</label>
+        <input id="fld_OtNumber" class="form-control" type="number" placeholder="Auto" readonly />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Start Date <span class="text-danger">*</span></label>
+        <input id="fld_OtStartDate" class="form-control" type="date" />
+        <div id="err_OtStartDate" class="text-danger small"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Start Time <span class="text-danger">*</span></label>
+        <input id="fld_OtStartTime" class="form-control" type="time" />
+        <div id="err_OtStartTime" class="text-danger small"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">End Date <span class="text-danger">*</span></label>
+        <input id="fld_OtEndDate" class="form-control" type="date" />
+        <div id="err_OtEndDate" class="text-danger small"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">End Time <span class="text-danger">*</span></label>
+        <input id="fld_OtEndTime" class="form-control" type="time" />
+        <div id="err_OtEndTime" class="text-danger small"></div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Employee <span class="text-danger">*</span></label>
+        <input id="fld_OtEmployee" class="form-control sync-clear" type="text" />
+        <div id="err_OtEmployee" class="text-danger small"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Duration</label>
+        <input id="fld_OtHrs" class="form-control" type="text" readonly />
+        <input id="fld_OtDuration" type="hidden" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Approver</label>
+        <input id="fld_OtApprover" class="form-control sync-clear" type="text" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Type</label>
+        <select id="fld_OtType" class="form-select">
+            <option value="0">Extra</option>
+            <option value="1">Replacement</option>
+            <option value="2">Holiday</option>
+        </select>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            <input id="fld_OtCancel" class="form-check-input" type="checkbox" /> Cancel
+        </label>
+    </div>
+</div>

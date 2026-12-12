@@ -1,0 +1,94 @@
+@{
+    ViewData["Title"] = "Greetings";
+}
+
+<div class="page-header d-print-none mb-4">
+    <div class="row align-items-center">
+        <div class="col">
+            <h2 class="page-title"><i class="bi bi-chat-square-text me-2"></i>Greetings</h2>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" onclick="openCreateDialog()">
+                <i class="bi bi-plus-lg me-1"></i>New Greeting
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="greetingsGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="greetingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title">New Greeting</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label">Message</label>
+                <input id="messageInput" class="form-control" maxlength="300" />
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveGreeting()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null;
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    allowPaging: true,
+    allowSorting: true,
+    toolbar: ['Search'],
+    columns: [
+        { field: 'id', headerText: 'ID', width: 80, visible: false },
+        { field: 'message', headerText: 'Message', width: 260 },
+        { field: 'createdAt', headerText: 'Created At', width: 160, type: 'dateTime', format: 'dd MMM yyyy HH:mm' }
+    ]
+});
+
+grid.appendTo('#greetingsGrid');
+loadGreetings();
+
+function loadGreetings() {
+    $.get('/Greetings/GetAll', function (resp) {
+        grid.dataSource = resp.result || [];
+        grid.refresh();
+    });
+}
+
+function openCreateDialog() {
+    document.getElementById('messageInput').value = '';
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('greetingModal'));
+    modal.show();
+}
+
+function saveGreeting() {
+    var message = document.getElementById('messageInput').value.trim();
+    if (!message) { alert('Message is required.'); return; }
+
+    $.ajax({
+        url: '/Greetings/Create',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ message: message }),
+        success: function () {
+            modal.hide();
+            loadGreetings();
+        },
+        error: function (xhr) {
+            var err = xhr.responseJSON && xhr.responseJSON.error ? xhr.responseJSON.error : 'Save failed.';
+            alert(err);
+        }
+    });
+}
+</script>
+}

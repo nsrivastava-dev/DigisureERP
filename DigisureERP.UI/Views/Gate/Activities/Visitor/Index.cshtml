@@ -1,0 +1,1383 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+
+@{
+    ViewData["Title"] = "Visitor";
+}
+
+<div class="view-header">
+
+    <h4>
+        <i class="bi bi-table me-2 text-primary"></i>
+        Visitor
+    </h4>
+
+    <button class="btn btn-primary"
+            asp-permission="MANAGE_GATE_VISITOR"
+            asp-permission-op="Add"
+            onclick="openCreate()">
+
+        <i class="bi bi-plus-lg me-1"></i>
+        New Visitor
+
+    </button>
+
+</div>
+
+
+<div class="card">
+
+    <div class="card-body p-0">
+
+        <div id="visitorGrid"></div>
+
+    </div>
+
+</div>
+
+
+<!-- ============================================================
+     VISITOR MODAL
+============================================================ -->
+
+<div class="modal fade"
+     id="visitorModal"
+     tabindex="-1"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <h6 class="modal-title"
+                    id="visitorModalTitle">
+
+                    New Visitor
+
+                </h6>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal">
+                </button>
+
+            </div>
+
+
+            <div class="modal-body">
+
+                <input type="hidden"
+                       id="editVisitorId" />
+
+                @await Html.PartialAsync(
+                    "~/Views/Gate/Activities/Visitor/Form.cshtml"
+                )
+
+            </div>
+
+
+            <div class="modal-footer">
+
+                <button type="button"
+                        class="btn btn-primary"
+                        onclick="saveVisitor()">
+
+                    Save
+
+                </button>
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-bs-dismiss="modal">
+
+                    Cancel
+
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+@section Scripts {
+
+    <script>
+
+        // ============================================================
+        // GLOBAL VARIABLES
+        // ============================================================
+
+        var modal = null;
+
+        var isEdit = false;
+
+
+        // ============================================================
+        // PERMISSION
+        // ============================================================
+
+        var canEditPerm = @(
+            Perms.Has(
+                    "MANAGE_GATE_VISITOR",
+                    DigisureERP.Application.DTOs.PermissionAction.Edit
+            ) ? "true" : "false"
+        );
+
+        var canDeletePerm = @(
+            Perms.Has(
+                    "MANAGE_GATE_VISITOR",
+                    DigisureERP.Application.DTOs.PermissionAction.Delete
+            ) ? "true" : "false"
+        );
+
+
+        // ============================================================
+        // LOOKUP DATA
+        // ============================================================
+
+        var employeeData = [];
+
+        var userData = [];
+
+
+        // ============================================================
+        // GRID COLUMNS
+        // ============================================================
+
+        var gridColumns = [];
+
+
+        // ============================================================
+        // ACTION COLUMN
+        // ============================================================
+
+        (function () {
+
+            var tmpl = '';
+
+
+            // --------------------------------------------------------
+            // EDIT
+            // --------------------------------------------------------
+
+            if (canEditPerm) {
+
+                tmpl +=
+                    '<button ' +
+                    'class="btn btn-sm btn-outline-primary me-1" ' +
+                    'title="Edit" ' +
+                    'onclick="openEdit(&quot;${visitorNumber}&quot;)">' +
+
+                    '<i class="bi bi-pencil"></i>' +
+
+                    '</button>';
+
+            }
+
+
+            // --------------------------------------------------------
+            // DELETE
+            // --------------------------------------------------------
+
+            if (canDeletePerm) {
+
+                tmpl +=
+                    '<button ' +
+                    'class="btn btn-sm btn-outline-danger" ' +
+                    'title="Delete" ' +
+                    'onclick="deleteRecord(&quot;${visitorNumber}&quot;)">' +
+
+                    '<i class="bi bi-trash"></i>' +
+
+                    '</button>';
+
+            }
+
+
+            if (tmpl) {
+
+                gridColumns.push({
+
+                    headerText: 'Actions',
+
+                    width: 120,
+
+                    textAlign: 'Center',
+
+                    template: tmpl
+
+                });
+
+            }
+
+        })();
+
+
+        // ============================================================
+        // GRID DATA COLUMNS
+        // ============================================================
+
+        gridColumns.push(
+
+            {
+                field: 'visitorNumber',
+                headerText: 'Visitor Number',
+                isPrimaryKey: true,
+                width: 140
+            },
+
+
+            {
+                field: 'visitDate',
+                headerText: 'Visit Date',
+                width: 170,
+                type: 'dateTime',
+                format: 'dd-MM-yyyy HH:mm'
+            },
+
+
+            {
+                field: 'visitorName',
+                headerText: 'Visitor Name',
+                width: 170
+            },
+
+
+            {
+                field: 'visitedEmployee',
+                headerText: 'Visited Employee',
+                width: 180,
+
+                valueAccessor: lookupValueAccessor(
+                    employeeData,
+                    "employeeCode",
+                    "employeeName"
+                )
+            },
+
+
+            {
+                field: 'purpose',
+                headerText: 'Purpose',
+                width: 100
+            },
+
+
+            {
+                field: 'vehicle',
+                headerText: 'Vehicle',
+                width: 130
+            },
+
+
+            {
+                field: 'returnDate',
+                headerText: 'Return Date',
+                width: 170,
+                type: 'dateTime',
+                format: 'dd-MM-yyyy HH:mm'
+            },
+
+
+            {
+                field: 'userCode',
+                headerText: 'User',
+                width: 180,
+
+                valueAccessor: lookupValueAccessor(
+                    userData,
+                    "userCode",
+                    "userName"
+                )
+            },
+
+
+            {
+                field: 'belongings',
+                headerText: 'Belongings',
+                width: 180
+            }
+
+        );
+
+
+        // ============================================================
+        // EMPLOYEE LOOKUP
+        // ============================================================
+
+        var employeeCombo = createLookupCombo(
+            "#fld_VisitedEmployee",
+            "/Gate/Master/Employee/GetAll",
+            "Employee",
+            {
+
+                textField: "employeeName",
+
+                valueField: "employeeCode",
+
+                concatFields: true,
+
+                callback: function (list) {
+
+                    employeeData = list || [];
+
+                    grid.refresh();
+
+                }
+
+            }
+        );
+
+
+        // ============================================================
+        // USER LOOKUP
+        // ============================================================
+
+        var userCombo = createLookupCombo(
+            "#fld_UserCode",
+            "/Gate/Master/User/GetAll",
+            "User",
+            {
+
+                textField: "userName",
+
+                valueField: "userCode",
+
+                concatFields: true,
+
+                callback: function (list) {
+
+                    userData = list || [];
+
+                    grid.refresh();
+
+                }
+
+            }
+        );
+
+
+        // ============================================================
+        // GRID
+        // ============================================================
+
+        var grid = new ej.grids.Grid({
+
+            dataSource: [],
+
+            columns: gridColumns,
+
+            allowPaging: true,
+
+            allowSorting: true,
+
+            allowFiltering: true,
+
+
+            filterSettings: {
+
+                type: 'Excel'
+
+            },
+
+
+            toolbar: [
+
+                'Search',
+
+                {
+                    text: 'Excel',
+                    prefixIcon: 'e-excelexport',
+                    id: 'Excel'
+                },
+
+                {
+                    text: 'PDF',
+                    prefixIcon: 'e-pdfexport',
+                    id: 'PDF'
+                },
+
+                {
+                    text: 'Refresh',
+                    prefixIcon: 'e-refresh',
+                    id: 'Refresh'
+                }
+
+            ],
+
+
+            toolbarClick: function (args) {
+
+                switch (args.item.id) {
+
+                    case 'Excel':
+
+                        ReportInExcel();
+
+                        break;
+
+
+                    case 'PDF':
+
+                        ReportInPdf();
+
+                        break;
+
+
+                    case 'Refresh':
+
+                        loadList();
+
+                        break;
+
+                }
+
+            }
+
+        });
+
+
+        grid.appendTo('#visitorGrid');
+
+
+        // ============================================================
+        // GRID DATA BOUND
+        // ============================================================
+
+        grid.dataBound = function () {
+
+            this.columns.forEach(function (col) {
+
+                var input = document.getElementById(
+
+                    this.element.id +
+                    col.uid +
+                    "_filterBarcell"
+
+                );
+
+
+                if (input) {
+
+                    input.placeholder =
+                        col.headerText;
+
+                }
+
+            }, this);
+
+        };
+
+
+        // ============================================================
+        // INITIAL LOAD
+        // ============================================================
+
+        setTimeout(function () {
+
+            loadList();
+
+        }, 300);
+
+
+        // ============================================================
+        // LOAD LIST
+        // ============================================================
+
+        function loadList() {
+
+            grid.showSpinner();
+
+
+            $.ajax({
+
+                url:
+                    '/Gate/Activities/Visitor/GetAll?_=' +
+                    new Date().getTime(),
+
+                type: 'GET',
+
+                cache: false,
+
+
+                success: function (r) {
+
+                    grid.dataSource =
+                        r.result || [];
+
+                    grid.refresh();
+
+                },
+
+
+                error: function (x) {
+
+                    console.error(
+                        'GetAll Error:',
+                        x
+                    );
+
+
+                    AlertBox(
+
+                        x.responseJSON?.error ||
+                        x.responseJSON?.message ||
+                        'Unable to load visitors.',
+
+                        'error'
+
+                    );
+
+                },
+
+
+                complete: function () {
+
+                    grid.hideSpinner();
+
+                }
+
+            });
+
+        }
+
+
+        // ============================================================
+        // CREATE
+        // ============================================================
+
+        function openCreate() {
+
+            isEdit = false;
+
+
+            document.getElementById(
+                'editVisitorId'
+            ).value = '';
+
+
+            document.getElementById(
+                'visitorModalTitle'
+            ).textContent = 'New Visitor';
+
+
+            clearForm();
+
+
+            // --------------------------------------------------------
+            // Show Visitor Number
+            // --------------------------------------------------------
+
+            document
+                .querySelectorAll(
+                    '#visitorModal [data-pk-field]'
+                )
+                .forEach(function (el) {
+
+                    var parent =
+                        el.closest('.col-md-6');
+
+
+                    if (parent) {
+
+                        parent.style.display = '';
+
+                    }
+
+
+                    el.readOnly = false;
+
+                });
+
+
+            modal =
+                bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById(
+                        'visitorModal'
+                    )
+                );
+
+
+            modal.show();
+
+        }
+
+
+        // ============================================================
+        // EDIT
+        // ============================================================
+
+        function openEdit(id) {
+
+            isEdit = true;
+
+
+            console.log(
+                'Edit Visitor Number:',
+                id
+            );
+
+
+            var row =
+                grid.dataSource.find(function (r) {
+
+                    return String(
+                        r.visitorNumber
+                    ) === String(id);
+
+                });
+
+
+            if (!row) {
+
+                console.error(
+                    'Visitor record not found:',
+                    id
+                );
+
+
+                AlertBox(
+                    'Visitor record not found.',
+                    'error'
+                );
+
+
+                return;
+
+            }
+
+
+            console.log(
+                'Selected Visitor:',
+                row
+            );
+
+
+            document.getElementById(
+                'editVisitorId'
+            ).value =
+                row.visitorNumber;
+
+
+            document.getElementById(
+                'visitorModalTitle'
+            ).textContent =
+                'Edit Visitor';
+
+
+            // Fill form
+            fillForm(row);
+
+
+            // --------------------------------------------------------
+            // Hide Visitor Number during Edit
+            // --------------------------------------------------------
+
+            document
+                .querySelectorAll(
+                    '#visitorModal [data-pk-field]'
+                )
+                .forEach(function (el) {
+
+                    var parent =
+                        el.closest('.col-md-6');
+
+
+                    if (parent) {
+
+                        parent.style.display =
+                            'none';
+
+                    }
+
+
+                    el.readOnly = true;
+
+                });
+
+
+            modal =
+                bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById(
+                        'visitorModal'
+                    )
+                );
+
+
+            modal.show();
+
+        }
+
+
+        // ============================================================
+        // SAVE VISITOR
+        // ============================================================
+
+        function saveVisitor() {
+
+
+            var dto = {
+
+                visitorNumber:
+                    Number(
+                        document.getElementById(
+                            'fld_VisitorNumber'
+                        ).value
+                    ),
+
+
+                visitDate:
+                    document.getElementById(
+                        'fld_VisitDate'
+                    ).value,
+
+
+                visitorName:
+                    document.getElementById(
+                        'fld_VisitorName'
+                    ).value,
+
+
+                visitedEmployee:
+                    employeeCombo.value,
+
+
+                purpose:
+                    Number(
+                        document.getElementById(
+                            'fld_Purpose'
+                        ).value || 0
+                    ),
+
+
+                vehicle:
+                    document.getElementById(
+                        'fld_Vehicle'
+                    ).value || null,
+
+
+                returnDate:
+                    document.getElementById(
+                        'fld_ReturnDate'
+                    ).value || null,
+
+
+                userCode:
+                    userCombo.value,
+
+
+                belongings:
+                    document.getElementById(
+                        'fld_Belongings'
+                    ).value || null
+
+            };
+
+
+            console.log(
+                'Visitor DTO:',
+                dto
+            );
+
+
+            submitVisitor(dto);
+
+        }
+
+
+        // ============================================================
+        // SUBMIT VISITOR
+        // ============================================================
+
+        function submitVisitor(dto) {
+
+
+            // ========================================================
+            // UPDATE
+            // ========================================================
+
+            if (isEdit) {
+
+                var id =
+                    document.getElementById(
+                        'editVisitorId'
+                    ).value;
+
+
+                if (!id) {
+
+                    AlertBox(
+                        'Visitor ID is missing.',
+                        'error'
+                    );
+
+
+                    return;
+
+                }
+
+
+                $.ajax({
+
+                    url:
+                        '/Gate/Activities/Visitor/Update?id=' +
+                        encodeURIComponent(id),
+
+                    method: 'POST',
+
+                    contentType:
+                        'application/json',
+
+                    data:
+                        JSON.stringify(dto),
+
+
+                    success: function (response) {
+
+                        console.log(
+                            'Update Response:',
+                            response
+                        );
+
+
+                        if (response.success) {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Visitor updated successfully.',
+
+                                'success'
+
+                            );
+
+
+                            loadList();
+
+
+                            if (modal) {
+
+                                modal.hide();
+
+                            }
+
+                        }
+                        else {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Visitor update failed.',
+
+                                'error'
+
+                            );
+
+                        }
+
+                    },
+
+
+                    error: function (x) {
+
+                        console.error(
+                            'Update Error:',
+                            x
+                        );
+
+
+                        AlertBox(
+
+                            x.responseJSON?.error ||
+                            x.responseJSON?.message ||
+                            'Update failed.',
+
+                            'error'
+
+                        );
+
+                    }
+
+                });
+
+            }
+
+
+            // ========================================================
+            // CREATE
+            // ========================================================
+
+            else {
+
+                $.ajax({
+
+                    url:
+                        '/Gate/Activities/Visitor/Create',
+
+                    method: 'POST',
+
+                    contentType:
+                        'application/json',
+
+                    data:
+                        JSON.stringify(dto),
+
+
+                    success: function (response) {
+
+                        console.log(
+                            'Create Response:',
+                            response
+                        );
+
+
+                        if (response.success) {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Visitor created successfully.',
+
+                                'success'
+
+                            );
+
+
+                            loadList();
+
+
+                            if (modal) {
+
+                                modal.hide();
+
+                            }
+
+                        }
+                        else {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Visitor creation failed.',
+
+                                'error'
+
+                            );
+
+                        }
+
+                    },
+
+
+                    error: function (x) {
+
+                        console.error(
+                            'Create Error:',
+                            x
+                        );
+
+
+                        AlertBox(
+
+                            x.responseJSON?.error ||
+                            x.responseJSON?.message ||
+                            'Create failed.',
+
+                            'error'
+
+                        );
+
+                    }
+
+                });
+
+            }
+
+        }
+
+
+        // ============================================================
+        // CLEAR FORM
+        // ============================================================
+
+        function clearForm() {
+
+
+            document
+                .querySelectorAll(
+                    '#visitorModal input.form-control'
+                )
+                .forEach(function (i) {
+
+                    i.value = '';
+
+                });
+
+
+            document
+                .querySelectorAll(
+                    '#visitorModal input.form-check-input[type="checkbox"]'
+                )
+                .forEach(function (i) {
+
+                    i.checked = false;
+
+                });
+
+
+            // --------------------------------------------------------
+            // Clear Employee Lookup
+            // --------------------------------------------------------
+
+            if (employeeCombo) {
+
+                employeeCombo.value = null;
+
+                employeeCombo.dataBind();
+
+            }
+
+
+            // --------------------------------------------------------
+            // Clear User Lookup
+            // --------------------------------------------------------
+
+            if (userCombo) {
+
+                userCombo.value = null;
+
+                userCombo.dataBind();
+
+            }
+
+        }
+
+
+        // ============================================================
+        // FILL FORM
+        // ============================================================
+
+        function fillForm(row) {
+
+
+            // --------------------------------------------------------
+            // Visitor Number
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_VisitorNumber'
+            ).value =
+                row.visitorNumber ?? '';
+
+
+            // --------------------------------------------------------
+            // Visit Date
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_VisitDate'
+            ).value =
+                toDateTimeLocal(
+                    row.visitDate
+                );
+
+
+            // --------------------------------------------------------
+            // Visitor Name
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_VisitorName'
+            ).value =
+                row.visitorName ?? '';
+
+
+            // --------------------------------------------------------
+            // Employee Lookup
+            // --------------------------------------------------------
+
+            if (employeeCombo) {
+
+                employeeCombo.value =
+                    row.visitedEmployee ?? '';
+
+                employeeCombo.dataBind();
+
+            }
+
+
+            // --------------------------------------------------------
+            // Purpose
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_Purpose'
+            ).value =
+                row.purpose ?? '';
+
+
+            // --------------------------------------------------------
+            // Vehicle
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_Vehicle'
+            ).value =
+                row.vehicle ?? '';
+
+
+            // --------------------------------------------------------
+            // Return Date
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_ReturnDate'
+            ).value =
+                toDateTimeLocal(
+                    row.returnDate
+                );
+
+
+            // --------------------------------------------------------
+            // User Lookup
+            // --------------------------------------------------------
+
+            if (userCombo) {
+
+                userCombo.value =
+                    row.userCode ?? '';
+
+                userCombo.dataBind();
+
+            }
+
+
+            // --------------------------------------------------------
+            // Belongings
+            // --------------------------------------------------------
+
+            document.getElementById(
+                'fld_Belongings'
+            ).value =
+                row.belongings ?? '';
+
+        }
+
+
+        // ============================================================
+        // DATE TIME LOCAL
+        // ============================================================
+
+        function toDateTimeLocal(date) {
+
+            if (!date) {
+
+                return '';
+
+            }
+
+
+            var d = new Date(date);
+
+
+            if (isNaN(d.getTime())) {
+
+                return '';
+
+            }
+
+
+            var year =
+                d.getFullYear();
+
+
+            var month =
+                String(
+                    d.getMonth() + 1
+                ).padStart(2, '0');
+
+
+            var day =
+                String(
+                    d.getDate()
+                ).padStart(2, '0');
+
+
+            var hour =
+                String(
+                    d.getHours()
+                ).padStart(2, '0');
+
+
+            var minute =
+                String(
+                    d.getMinutes()
+                ).padStart(2, '0');
+
+
+            return (
+                year +
+                '-' +
+                month +
+                '-' +
+                day +
+                'T' +
+                hour +
+                ':' +
+                minute
+            );
+
+        }
+
+
+        // ============================================================
+        // DELETE
+        // ============================================================
+
+        function deleteRecord(id) {
+
+
+            Swal.fire({
+
+                title:
+                    'Are you sure?',
+
+
+                text:
+                    'Delete this Visitor? This cannot be undone.',
+
+
+                icon:
+                    'warning',
+
+
+                showCancelButton:
+                    true,
+
+
+                confirmButtonColor:
+                    '#d33',
+
+
+                cancelButtonColor:
+                    '#6c757d',
+
+
+                confirmButtonText:
+                    'Yes, delete it!',
+
+
+                cancelButtonText:
+                    'Cancel'
+
+            }).then(function (result) {
+
+
+                if (!result.isConfirmed) {
+
+                    return;
+
+                }
+
+
+                $.ajax({
+
+                    url:
+                        '/Gate/Activities/Visitor/Delete?id=' +
+                        encodeURIComponent(id),
+
+                    method:
+                        'DELETE',
+
+
+                    success: function (response) {
+
+
+                        if (response.success) {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Visitor deleted successfully.',
+
+                                'success'
+
+                            );
+
+                        }
+                        else {
+
+                            AlertBox(
+
+                                response.message ||
+                                'Delete failed.',
+
+                                'error'
+
+                            );
+
+                        }
+
+
+                        loadList();
+
+                    },
+
+
+                    error: function (x) {
+
+                        Swal.fire({
+
+                            title:
+                                'Error!',
+
+                            text:
+                                x.responseJSON?.error ||
+                                x.responseJSON?.message ||
+                                'Delete failed.',
+
+                            icon:
+                                'error'
+
+                        });
+
+                    }
+
+                });
+
+            });
+
+        }
+
+
+        // ============================================================
+        // EXCEL REPORT
+        // ============================================================
+
+        function ReportInExcel() {
+
+            window.location.href =
+                '/Gate/Activities/Visitor/ReportExcel';
+
+        }
+
+
+        // ============================================================
+        // PDF REPORT
+        // ============================================================
+
+        function ReportInPdf() {
+
+            window.location.href =
+                '/Gate/Activities/Visitor/ReportPdf';
+
+        }
+
+    </script>
+
+}

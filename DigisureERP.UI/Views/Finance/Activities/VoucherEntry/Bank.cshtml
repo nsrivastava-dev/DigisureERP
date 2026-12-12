@@ -1,0 +1,358 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Bank Voucher Entry";
+}
+
+<style>
+    /* Theme makes .card-header flex -> force a normal block wrapper inside it */
+    .bv-card {
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+        .bv-card > .bv-head {
+            display: block !important;
+            padding: 1.25rem 1.5rem;
+            background: linear-gradient(180deg,#fff 0%,#f8faff 100%);
+            border-bottom: 1px solid #e6eaf2;
+        }
+
+    .bv-wrap {
+        display: block;
+        width: 100%;
+    }
+
+    .bv-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        width: 100%;
+        align-items: flex-end;
+    }
+
+        .bv-row + .bv-row {
+            margin-top: 1rem;
+        }
+
+    .bv-field {
+        min-width: 0;
+    }
+
+    .bv-f-type {
+        flex: 1 1 290px;
+    }
+
+    .bv-f-bank {
+        flex: 1.3 1 320px;
+    }
+
+    .bv-f-date {
+        flex: 0 1 170px;
+    }
+
+    .bv-f-vch {
+        flex: 0 1 110px;
+    }
+
+    .bv-f-chq {
+        flex: 1 1 210px;
+    }
+
+    .bv-f-chqdt {
+        flex: 0 1 190px;
+    }
+
+    .bv-f-payee {
+        flex: 2 1 320px;
+    }
+
+    .bv-f-full {
+        flex: 1 1 100%;
+    }
+
+    .bv-card .form-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: .7rem;
+        letter-spacing: .06em;
+        white-space: nowrap;
+        margin-bottom: .4rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #6c757d;
+    }
+
+    .bv-card .form-control, .bv-card .form-select {
+        width: 100%;
+        border-radius: 8px;
+        border: 1px solid #d9dee7;
+        min-height: 40px;
+    }
+
+        .bv-card .form-control:focus, .bv-card .form-select:focus {
+            border-color: #0d6efd;
+            box-shadow: 0 0 0 .2rem rgba(13,110,253,.12);
+        }
+
+        .bv-card .form-control[readonly] {
+            background: #f1f4f9;
+        }
+
+    .bv-card .btn-group {
+        display: flex;
+        width: 100%;
+    }
+
+        .bv-card .btn-group .btn {
+            flex: 1 1 50%;
+            white-space: nowrap;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+            .bv-card .btn-group .btn:first-of-type {
+                border-radius: 8px 0 0 8px;
+            }
+
+            .bv-card .btn-group .btn:last-of-type {
+                border-radius: 0 8px 8px 0;
+            }
+
+    #bankBalBadge {
+        font-size: .72rem;
+        padding: .35em .7em;
+        border-radius: 20px;
+        text-transform: none;
+        letter-spacing: 0;
+    }
+
+    #tblLineItems {
+        min-width: 1050px;
+    }
+
+        #tblLineItems thead th {
+            font-size: .7rem;
+            letter-spacing: .05em;
+            padding: .75rem .6rem;
+            background: #f4f6fb;
+            border-bottom: 2px solid #dfe5f0;
+        }
+
+        #tblLineItems tbody td {
+            padding: .5rem .6rem;
+        }
+
+        #tblLineItems tfoot td {
+            padding: .75rem .6rem;
+            background: #f4f6fb;
+        }
+
+    .bv-card > .card-footer {
+        background: #fafbfe;
+    }
+
+    .bv-card .card-footer .btn {
+        border-radius: 8px;
+    }
+
+    #btnSave {
+        box-shadow: 0 4px 12px rgba(13,110,253,.25);
+    }
+</style>
+
+<div class="container-fluid px-3 py-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <div class="d-flex align-items-center gap-3">
+            <div class="bg-primary text-white p-2 rounded-3 shadow-sm d-flex align-items-center justify-content-center" style="width:44px;height:44px;">
+                <i class="bi bi-bank fs-4"></i>
+            </div>
+            <div>
+                <h4 class="mb-0 fw-bold text-dark">Bank Voucher Entry</h4>
+                <small class="text-muted">Entry for bank payments, receipts, and cheque transactions</small>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 mt-2 mt-sm-0">
+            <span id="sr_GeneratedBadge" class="badge bg-success d-none"></span>
+            <button type="button" id="btnOpenSalesReceipt" class="btn btn-sm btn-success d-none"
+                    asp-permission="MANAGE_FINANCE_VOUCHER_ENTRY" asp-permission-op="Add">
+                <i class="bi bi-receipt me-1"></i> Generate Payment Receipt
+            </button>
+            <a href="/Finance/Activities/Voucher/Index?type=B" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" id="btnGoToVoucher"><i class="bi bi-box-arrow-up-right"></i> Go to Voucher</a>
+        </div>
+    </div>
+
+    <div id="validationAlertContainer" class="d-none mb-3"></div>
+
+    <div class="card bv-card border-0 shadow-sm mb-4">
+        <div class="bv-head">
+            <div class="bv-wrap">
+                <div class="bv-row">
+                    <div class="bv-field bv-f-type">
+                        <label class="form-label">Transaction Type</label>
+                        <div class="btn-group" role="group">
+                            <input type="radio" class="btn-check" name="btnTxType" id="txPayment" value="20" checked autocomplete="off">
+                            <label class="btn btn-outline-danger fw-semibold" for="txPayment">
+                                <i class="bi bi-arrow-up-right me-1"></i> Bank Payment
+                            </label>
+                            <input type="radio" class="btn-check" name="btnTxType" id="txReceipt" value="21" autocomplete="off">
+                            <label class="btn btn-outline-success fw-semibold" for="txReceipt">
+                                <i class="bi bi-arrow-down-left me-1"></i> Bank Receipt
+                            </label>
+                        </div>
+                        <div class="form-check mt-2 d-none" id="salesReceiptWrap">
+                            <input class="form-check-input" type="checkbox" id="chkSalesReceipt">
+                            <label class="form-check-label small fw-semibold" for="chkSalesReceipt">Sales Receipt (Only Sales Party)</label>
+                        </div>
+                    </div>
+                    <div class="bv-field bv-f-bank">
+                        <label class="form-label">
+                            <span>Bank Account</span>
+                            <span id="bankBalBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle">Balance: ₹0.00</span>
+                        </label>
+                        <select id="selBankAccount" class="form-select fw-semibold border-primary">
+                            <option value="">-- Select Bank Account --</option>
+                        </select>
+                        <input type="hidden" id="hidBankCode" value="" />
+                        <input type="hidden" id="hidBankAccountCode" value="" />
+                    </div>
+                    <div class="bv-field bv-f-date">
+                        <label class="form-label">Voucher Date</label>
+                        <input type="date" id="txtVoucherDate" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="bv-field bv-f-vch">
+                        <label class="form-label">Vch No.</label>
+                        <input type="text" id="txtVoucherNumber" class="form-control text-center fw-bold font-monospace" placeholder="Auto" readonly />
+                    </div>
+                </div>
+
+                <!-- Cheque Details Row -->
+                <div class="bv-row" id="chequeDetailsRow">
+                    <div class="bv-field bv-f-chq">
+                        <label class="form-label">Cheque / RTGS No.</label>
+                        <input type="text" id="txtChequeNo" class="form-control font-monospace" maxlength="20" placeholder="e.g. 123456 or RTGS-..." />
+                    </div>
+                    <div class="bv-field bv-f-chqdt">
+                        <label class="form-label">Cheque Date</label>
+                        <input type="date" id="txtChequeDate" class="form-control" />
+                    </div>
+                    <div class="bv-field bv-f-payee">
+                        <label class="form-label">Payee / Beneficiary Name</label>
+                        <input type="text" id="txtChequeName" class="form-control" maxlength="100" placeholder="Payee or beneficiary name for cheque..." />
+                    </div>
+                </div>
+                <div class="bv-row">
+                    <div class="bv-field bv-f-full">
+                        <label class="form-label">Master Narration / Remarks</label>
+                        <input type="text" id="txtMasterNarration" class="form-control" placeholder="Enter voucher purpose, party narration, or general description..." />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="p-3 bg-light border-bottom d-flex justify-content-between align-items-center">
+                <div>
+                    <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-list-check me-2 text-primary"></i>Detail Line Items</h6>
+                    <small class="text-muted">Enter opposite account heads and amounts</small>
+                </div>
+                <button type="button" id="btnAddRow" class="btn btn-sm btn-primary d-flex align-items-center gap-1 shadow-sm">
+                    <i class="bi bi-plus-circle"></i> Add Row
+                </button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover mb-0 align-middle" id="tblLineItems">
+                    <thead class="table-light small text-uppercase text-muted">
+                        <tr>
+                            <th style="width:45px;" class="text-center">#</th>
+                            <th style="min-width:220px;">Account Head</th>
+                            <th style="width:130px;" class="text-end">Amount (₹)</th>
+                            <th style="min-width:160px;">Cost Centre</th>
+                            <th style="min-width:170px;">Bill References</th>
+                            <th style="min-width:240px;">Narrations</th>
+                            <th style="width:90px;" class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyLineItems"></tbody>
+                    <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td colspan="2" class="text-end text-uppercase">Total Bank Amount:</td>
+                            <td class="text-end text-primary fs-6 font-monospace" id="lblTotalAmount">₹0.00</td>
+                            <td colspan="4"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <div class="card-footer py-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="btnValidate" class="btn btn-outline-secondary d-flex align-items-center gap-1">
+                    <i class="bi bi-check2-circle"></i> Check Validation
+                </button>
+                <button type="button" id="btnClear" class="btn btn-outline-danger d-flex align-items-center gap-1">
+                    <i class="bi bi-arrow-counterclockwise"></i> Reset Form
+                </button>
+            </div>
+            <div>
+                <button type="button" id="btnSave" class="btn btn-primary px-4 py-2 fw-semibold d-flex align-items-center gap-2">
+                    <i class="bi bi-save2-fill"></i> Save Bank Voucher
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<partial name="~/Views/Finance/Activities/VoucherEntry/_DetailEntryModal.cshtml" />
+<script>
+    window.VoucherPerms = {
+        canAdd:  @(Perms.Has("MANAGE_FINANCE_VOUCHER_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Add) ? "true" : "false"),
+        canEdit: @(Perms.Has("MANAGE_FINANCE_VOUCHER_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false")
+    };
+</script>
+<style>
+    #salesReceiptModal .e-control-wrapper,
+    #salesReceiptModal .e-input-group,
+    #salesReceiptModal .e-ddl {
+        width: 100%;
+    }
+
+    #salesReceiptModal table th, #salesReceiptModal table td {
+        vertical-align: middle;
+    }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="modal fade" id="salesReceiptModal" tabindex="-1" aria-hidden="true"
+     data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title">Payment Receipt</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="salesReceiptModalContent"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Full-screen loader shown while the Payment Receipt form is loading -->
+<div id="srLoader" class="position-fixed top-0 start-0 w-100 h-100 align-items-center justify-content-center"
+     style="display:none; background:rgba(255,255,255,.65); z-index:2000;">
+    <div class="text-center">
+        <div class="spinner-border text-primary" style="width:3rem;height:3rem;" role="status"></div>
+        <div class="mt-2 fw-semibold text-secondary">Loading Payment Receipt...</div>
+    </div>
+</div>
+
+<div id="toastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1090;"></div>
+
+@section Scripts {
+    <script src="~/js/Finance/voucherCommon.js" asp-append-version="true"></script>
+    <script src="~/js/Finance/voucherBankSales.js" asp-append-version="true"></script>
+    <script src="~/js/Finance/voucherBank.js" asp-append-version="true"></script>
+}

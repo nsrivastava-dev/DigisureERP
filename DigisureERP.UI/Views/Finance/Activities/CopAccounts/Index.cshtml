@@ -1,0 +1,258 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "COP Accounts";
+}
+<div class="view-header">
+    <h4><i class="bi bi-diagram-2 me-2 text-primary"></i>COP Accounts</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_COP_ACCOUNTS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Mapping</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="copAccountsGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="copAccountsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="copAccountsModalTitle">New Mapping</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editCopAccountsId" />
+                @await Html.PartialAsync("~/Views/Finance/Activities/CopAccounts/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveCopAccount()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+        var copAccountsList = [];
+        var copLookup = [];
+        var accountsLookup = [];
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_COP_ACCOUNTS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_COP_ACCOUNTS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var copCombo = createLookupCombo("#fld_CaCop", "/Finance/Master/CostOfProduction/GetLookup", "COP",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { copLookup.push.apply(copLookup, list); grid.refresh(); }
+            }
+        );
+        var acCombo = createLookupCombo("#fld_CaAcCode", "/finance/master/accounts/GetLookup", "A/c",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { accountsLookup.push.apply(accountsLookup, list); grid.refresh(); }
+            }
+        );
+
+        function copDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = copLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function accountDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = accountsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${rowKey}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${rowKey}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push(
+            { field: 'rowKey', headerText: 'Row Key', isPrimaryKey: true, width: 90, visible: false },
+            { field: 'caCop', headerText: 'COP', width: 260, valueAccessor: function (field, data) { return copDisplay(data[field]); } },
+            { field: 'caAcCode', headerText: 'A/c', width: 260, valueAccessor: function (field, data) { return accountDisplay(data[field]); } }
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowResizing: true,
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+        grid.appendTo('#copAccountsGrid');
+
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/Finance/Activities/CopAccounts/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    copAccountsList = r.result || [];
+                    copAccountsList.forEach(function (d) { d.rowKey = [d.caCop, d.caAcCode].join('~~'); });
+                    grid.setProperties({ dataSource: copAccountsList });
+                },
+                error: function (xhr) {
+                    AlertBox('Unable to load COP Accounts list (HTTP ' + xhr.status + ').', 'error');
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editCopAccountsId').value = '';
+            document.getElementById('copAccountsModalTitle').textContent = 'New Mapping';
+            clearForm();
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('copAccountsModal'));
+            modal.show();
+        }
+
+
+        // Edit Section 
+           
+           async function openEdit(rowKey) {
+               isEdit = true;
+           
+               var row = copAccountsList.find(function (r) {
+                   return r.rowKey === rowKey;
+               });
+           
+               if (!row) return;
+           
+               try {
+                   var oldKey = rowKey.split('~~');
+           
+                   document.getElementById('editCopAccountsId').value = rowKey;
+                   document.getElementById('copAccountsModalTitle').textContent = 'Edit Mapping';
+           
+                   const response = await fetch('/Finance/Activities/CopAccounts/GetById?caCop=' + oldKey[0] + '&caAcCode=' + encodeURIComponent(oldKey[1]),
+                       {
+                           method: 'GET',
+                           headers: {
+                               'Accept': 'application/json'
+                           }
+                       }
+                   );
+           
+                   if (!response.ok) {
+                       throw new Error('Failed to get copAccounts details.');
+                   }
+           
+                   const copAccounts = await response.json();
+           
+                   console.log('GetById Data:', copAccounts);
+           
+                   fillForm(copAccounts);
+           
+                   modal = bootstrap.Modal.getOrCreateInstance(
+                       document.getElementById('copAccountsModal')
+                   );
+           
+                   modal.show();
+               }
+               catch (error) {
+                   console.error('Error loading copAccounts:', error);
+                   alert(error.message || 'Unable to load copAccounts details.');
+               }
+           }
+
+
+
+
+        // end edit 
+        function clearForm() {
+            copCombo.value = null;
+            acCombo.value = null;
+        }
+
+        function fillForm(row) {
+            copCombo.value = (row.caCop !== null && row.caCop !== undefined) ? String(row.caCop) : null;
+            acCombo.value = row.caAcCode;
+        }
+
+        function saveCopAccount() {
+            var cop = copCombo.value;
+            var acCode = acCombo.value;
+
+            if (!cop || !acCode) {
+                Swal.fire({ icon: 'warning', title: 'Required Field', text: 'COP and A/c are required.' });
+                return;
+            }
+
+            var dto = { caCop: parseInt(cop) || 0, caAcCode: acCode };
+
+            if (isEdit) {
+                var oldKey = document.getElementById('editCopAccountsId').value.split('~~');
+                $.ajax({
+                    url: '/Finance/Activities/CopAccounts/Update?caCop=' + oldKey[0] + '&caAcCode=' + encodeURIComponent(oldKey[1]),
+                    method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                });
+            } else {
+                $.ajax({
+                    url: '/Finance/Activities/CopAccounts/Create', method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                });
+            }
+        }
+
+        function deleteRecord(rowKey) {
+            var row = copAccountsList.find(function (r) { return r.rowKey === rowKey; });
+            if (!row) return;
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this COP Account ? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+                $.ajax({
+                    url: '/Finance/Activities/CopAccounts/Delete?caCop=' + row.caCop + '&caAcCode=' + encodeURIComponent(row.caAcCode),
+                    method: 'DELETE',
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadList(); },
+                    error: function (x) {
+                        Swal.fire({ title: 'Error!', text: x.responseJSON?.message || x.responseJSON?.error || 'Delete failed.', icon: 'error' });
+                    }
+                });
+            });
+        }
+
+        function ReportInExcel() { window.location.href = '/Finance/Activities/CopAccounts/ReportExcel'; }
+        function ReportInPdf()   { window.location = '/Finance/Activities/CopAccounts/ReportPdf'; }
+    </script>
+}

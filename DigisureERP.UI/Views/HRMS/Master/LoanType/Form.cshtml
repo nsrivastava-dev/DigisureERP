@@ -1,0 +1,49 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for LoanType — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Loan Type Code<span class="text-danger">*</span></label>
+            <input id="fld_LtCode" class="form-control" type="text" data-pk-field="true" />
+            <div id="err_loanTypeCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Loan Type Name<span class="text-danger">*</span></label>
+            <input id="fld_LtName" class="form-control" type="text" />
+            <div id="err_loanTypeName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Interest Percent</label>
+            <input id="fld_LtIntPercent" class="form-control" type="number" />
+            <div id="err_loanTypeIntPercent" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Loan Type</label>
+            <input id="fld_LtType" class="form-control" type="number" />
+            <div id="err_loanTypeType" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Account Code</label>
+            <input id="fld_LtAcCode" class="form-control" type="text" />
+            <div id="err_loanTypeAcCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">SL HEAD</label>
+            <input id="fld_LtSlHead" class="form-control" type="text" />
+            <div id="err_loanTypeSlHead" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Deduction Type</label>
+            <input id="fld_LtDedType" class="form-control" type="number" />
+            <div id="err_loanTypeDedType" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Sequence</label>
+            <input id="fld_LtSequence" class="form-control" type="number" />
+            <div id="err_loanTypeSequence" class="invalid-feedback"></div>
+        </div>
+</div>

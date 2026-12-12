@@ -1,0 +1,46 @@
+@* Create / Edit field inputs for AccountGroup — rendered inside the modal in Index.cshtml *@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Transfer Type Code <span class="text-danger">*</span></label>
+        <input id="fld_TtCode" class="form-control" maxlength="1" type="text" data-pk-field="true" />
+        <small id="err_TtCode" class="text-danger"></small>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Transfer Type Name <span class="text-danger">*</span></label>
+        <input id="fld_TtName" class="form-control" type="text" />
+        <small id="err_TtName" class="text-danger"></small>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Last No Of In</label>
+        <input id="fld_TtLastNoOfIn" class="form-control" type="number" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Last No Of Out Transfer</label>
+        <input id="fld_TtLastNoOfOutTransfer" class="form-control" type="number" />
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Flag <span class="text-danger">*</span></label>
+        <input id="fld_TtFlag" class="sync-clear" />
+        <small id="err_TtFlag" class="text-danger"></small>
+       
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="fld_TtAdjustment" />
+            <span class="form-check-label">Adjustment </span>
+        </label>
+       
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="fld_TtStationery" />
+            <span class="form-check-label">Stationery</span>
+        </label>
+    </div>
+</div>

@@ -1,0 +1,18 @@
+@* Create / Edit field inputs for UOM — rendered inside the modal in Index.cshtml *@
+<div class="row">
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Code <span class="text-danger">*</span></label>
+            <input id="fld_parameterCode" class="form-control" type="number" data-pk-field="true" />
+        <div id="err_parameterCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Name <span class="text-danger">*</span></label>
+        <input id="fld_parameterName" class="form-control" maxlength="50" type="text" required />
+        <div id="err_parameterName" class="invalid-feedback"></div>
+        </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Type</label>
+        <input id="fld_parameterType" class="sync-clear" />
+        
+    </div>
+</div>

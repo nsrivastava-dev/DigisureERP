@@ -1,0 +1,37 @@
+@using DigisureERP.Application.DTOs
+@model MenuItemDto
+
+@*
+    One nested menu node (level 2 and deeper). Renders recursively so the menu
+    supports arbitrary depth: a leaf (has a Url, no children) becomes a link; a
+    container becomes a fly-out submenu whose children render through this same
+    partial. Empty containers show a "No pages yet" placeholder.
+*@
+
+@if (!string.IsNullOrEmpty(Model.Url) && !Model.Children.Any())
+{
+    <a class="dropdown-item" href="@Model.Url">
+        <i class="bi @Model.Icon me-2"></i>@Model.PermissionName
+    </a>
+}
+else
+{
+    <div class="dropdown-submenu">
+        <a class="dropdown-item" href="#" onclick="return false;">
+            <i class="bi @Model.Icon me-2"></i>@Model.PermissionName
+        </a>
+        <div class="dropdown-menu">
+            @if (Model.Children.Any())
+            {
+                foreach (var child in Model.Children)
+                {
+                    <partial name="_NavNode" model="child" />
+                }
+            }
+            else
+            {
+                <span class="dropdown-item disabled text-muted small">No pages yet</span>
+            }
+        </div>
+    </div>
+}

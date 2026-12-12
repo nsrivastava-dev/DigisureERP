@@ -1,0 +1,710 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Valid Release Order/ Allotment Order";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Valid Release Order/ Allotment Order</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_SALES_VALID_RELEASE_ORDER_ALLOTMENT_ORDER" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Valid Release Order/ Allotment Order</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="validRoAoGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="validRoAoModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="validRoAoModalTitle">New Valid Release Order/ Allotment Order</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editValidRoAoId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/sales/master/ValidRoAo/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveValidRoAo()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_SALES_VALID_RELEASE_ORDER_ALLOTMENT_ORDER", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_VALID_RELEASE_ORDER_ALLOTMENT_ORDER", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var gridColumns = [];
+
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Filter,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${roNo}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${roNo}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center',showInColumnChooser: false, template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'roNo', headerText: 'Release Order Number', isPrimaryKey: true, width: 130 },
+                    { field: 'roOrAo', headerText: 'Is Allotment Order', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'roDtFr', headerText: 'Date From', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'roDtTl', headerText: 'Date Till', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'roDate', headerText: 'Release Order DATE', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                    { field: 'roQty', headerText: 'Release Order Quantity', width: 150, textAlign: 'Right' }
+        );
+
+        // Excel export columns (unchanged)
+        var exportColumns = gridColumns.filter(function (col) {
+            return col.field !== 'actions';
+        }).map(function (col) {
+            var exportCol = Object.assign({}, col);
+
+            delete exportCol.width;
+            delete exportCol.template;
+            delete exportCol.clipMode;
+            delete exportCol.textAlign;
+
+            return exportCol;
+        });
+
+        // PDF export columns: FIXED - plain objects only (field + headerText).
+        // Passing full column configs (isPrimaryKey, displayAsCheckBox, type/format) breaks PDF export.
+        var pdfColumns = gridColumns.filter(function (col) {
+            return col.field && col.field !== 'actions';
+        }).map(function (col) {
+            return {
+                field: String(col.field),
+                headerText: String(col.headerText || col.field)
+            };
+        });
+
+        var pdfDateFields = ['roDtFr', 'roDtTl', 'roDate'];
+
+        function formatPdfDate(value) {
+            var d = new Date(value);
+            if (isNaN(d.getTime())) return String(value);
+            var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            return String(d.getDate()).padStart(2, '0') + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+        }
+
+
+        var grid = new ej.grids.Grid({
+
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            showColumnChooser: true,
+            allowExcelExport: true,
+            allowPdfExport: true,
+
+            // Refresh button added
+            toolbar: [
+                'Search',
+                'ExcelExport',
+                'PdfExport',
+                'ColumnChooser',
+                {
+                    text: 'Refresh',
+                    prefixIcon: 'e-refresh',
+                    id: 'Refresh'
+                }
+            ],
+
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            columns: gridColumns,
+
+            toolbarClick: function (args) {
+
+                // Refresh
+                if (args.item.id === 'Refresh') {
+                    loadList();
+                }
+
+                // Excel Export
+                if (args.item.id === 'validRoAoGrid_excelexport') {
+
+                    var excelExportProperties = {
+
+                        fileName: "Valid Ro/Ao Master Report.xlsx",
+
+                        columns: exportColumns,
+
+                        theme: {
+                            header: {
+                                fontName: "Calibri",
+                                fontSize: 12,
+                                bold: true,
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            },
+                            record: {
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            }
+                        },
+
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: "VALID RO/AO MASTER REPORT",
+                                        style: {
+                                            bold: true,
+                                            fontSize: 18,
+                                            hAlign: "Center",
+                                            backColor: "#D9EAD3",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+                                {
+                                    cells: [{
+                                        colSpan: exportColumns.length,
+                                        value: "Generated On : " + new Date().toLocaleString(),
+                                        style: {
+                                            italic: true,
+                                            fontSize: 11,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.excelExport(excelExportProperties);
+                }
+
+                // PDF Export
+                if (args.item.id === 'validRoAoGrid_pdfexport') {
+
+                    var pdfExportProperties = {
+
+                        fileName: "Valid Ro/Ao Master Report.pdf",
+                        pageOrientation: "Landscape",
+                        pageSize: "A4",
+
+                        // FIXED: plain columns, invalid fitColumnsToPage removed
+                        columns: pdfColumns,
+
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+                            contents: [
+                                {
+                                    type: "Text",
+                                    value: "VALID RO/AO MASTER REPORT",
+                                    position: { x: 180, y: 15 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 18
+                                    }
+                                },
+                                {
+                                    type: "Text",
+                                    value: "Generated On : " + new Date().toLocaleString(),
+                                    position: { x: 160, y: 40 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 11
+                                    }
+                                },
+                                {
+                                    type: "Line",
+                                    points: {
+                                        x1: 20,
+                                        y1: 60,
+                                        x2: 800,
+                                        y2: 60
+                                    },
+                                    style: {
+                                        penColor: "#000000",
+                                        penSize: 1
+                                    }
+                                }
+                            ]
+                        }
+                    };
+
+                    try {
+                        var exportResult = grid.pdfExport(pdfExportProperties);
+
+                        if (exportResult && typeof exportResult.then === 'function') {
+                            exportResult.catch(function (error) {
+                                console.error('ValidRoAo PDF Export Error:', error);
+                                AlertBox('PDF export failed. Please check the console.', 'error');
+                            });
+                        }
+                    }
+                    catch (error) {
+                        console.error('ValidRoAo PDF Export Error:', error);
+                        AlertBox('PDF export failed. Please check the console.', 'error');
+                    }
+                }
+            },
+
+            // PDF cell safety: null values, date and checkbox formatting
+            pdfQueryCellInfo: function (args) {
+
+                var field = args.column && args.column.field;
+
+                if (args.value === null || args.value === undefined) {
+                    args.value = '';
+                    return;
+                }
+
+                if (pdfDateFields.indexOf(field) >= 0 && args.value !== '') {
+                    args.value = formatPdfDate(args.value);
+                }
+                else if (field === 'roOrAo') {
+                    args.value = args.value ? 'Yes' : 'No';
+                }
+                else if (typeof args.value !== 'string') {
+                    args.value = String(args.value);
+                }
+            },
+
+            // Excel Header Styling
+            excelHeaderQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.bold = true;
+                args.style.backColor = "#4472C4";
+                args.style.fontColor = "#FFFFFF";
+                args.style.hAlign = "Center";
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            },
+
+            // Excel Data Cell Styling
+            excelQueryCellInfo: function (args) {
+
+                args.style = args.style || {};
+
+                args.style.borders = {
+                    color: "#000000",
+                    lineStyle: "Thin"
+                };
+            }
+
+        });
+
+        grid.appendTo('#validRoAoGrid');
+        setTimeout(function () { loadList(); }, 300);
+
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/sales/master/validroao/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    // dataSource set auto re-renders; extra grid.refresh() removed
+                    grid.dataSource = r.result || [];
+                },
+                error: function (x) {
+                    console.error('ValidRoAo List Load Error:', x);
+                    AlertBox('Unable to load list.', 'error');
+                }
+            });
+        }
+
+
+        function openCreate() {
+            isEdit = false;
+            clearValidation();
+            document.getElementById('editValidRoAoId').value = '';
+            document.getElementById('validRoAoModalTitle').textContent = 'New Valid Release Order/ Allotment Order';
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#validRoAoModal [data-pk-field]').forEach(function (el) {
+                var col = el.closest('.col-md-6');
+                if (col) col.style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('validRoAoModal'));
+            modal.show();
+        }
+
+
+        function openEdit(id) {
+            isEdit = true;
+            clearValidation();
+
+            var row = grid.dataSource.find(function (r) {
+                return String(r.roNo) === String(id);
+            });
+
+            if (!row) return;
+
+            document.getElementById('editValidRoAoId').value = id;
+            document.getElementById('validRoAoModalTitle').textContent = 'Edit ValidRoAo';
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#validRoAoModal [data-pk-field]').forEach(function (el) {
+                var col = el.closest('.col-md-6');
+                if (col) col.style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('validRoAoModal'));
+            modal.show();
+        }
+
+
+        function saveValidRoAo() {
+            var valid = true;
+
+            var roNo = document.getElementById('fld_RoNo').value.trim();
+            var roDate = document.getElementById('fld_RoDate').value;
+            var roDtFr = document.getElementById('fld_RoDtFr').value;
+            var roDtTl = document.getElementById('fld_RoDtTl').value;
+            var roQtyValue = document.getElementById('fld_RoQty').value;
+
+            clearValidation();
+
+            // Required field validation for SQL NOT NULL columns.
+            if (!isEdit && !roNo) {
+                setError('fld_RoNo', 'err_RoNo', 'Release Order Number is required.');
+                valid = false;
+            }
+
+            if (!roDate) {
+                setError('fld_RoDate', 'err_RoDate', 'Release Order Date is required.');
+                valid = false;
+            }
+
+            if (!roDtFr) {
+                setError('fld_RoDtFr', 'err_RoDtFr', 'Date From is required.');
+                valid = false;
+            }
+
+            if (!roDtTl) {
+                setError('fld_RoDtTl', 'err_RoDtTl', 'Date Till is required.');
+                valid = false;
+            }
+
+            if (roQtyValue === '') {
+                setError('fld_RoQty', 'err_RoQty', 'Release Order Quantity is required.');
+                valid = false;
+            }
+
+            if (!valid) return;
+
+            var roQty = Number(roQtyValue);
+
+            if (!Number.isFinite(roQty) || roQty < 0) {
+                setError('fld_RoQty', 'err_RoQty', 'Release Order Quantity must be zero or greater.');
+                return;
+            }
+
+            if (roDtFr > roDtTl) {
+                setError('fld_RoDtTl', 'err_RoDtTl', 'Date Till cannot be earlier than Date From.');
+                return;
+            }
+
+            var dto = {
+                roNo: roNo,
+                roOrAo: document.getElementById('fld_RoOrAo').checked,
+                roDtFr: roDtFr,
+                roDtTl: roDtTl,
+                roDate: roDate,
+                roQty: roQty
+            };
+
+            if (isEdit) {
+                var id = document.getElementById('editValidRoAoId').value;
+                $.ajax({
+                    url: '/sales/master/validroao/Update?id=' + encodeURIComponent(id),
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                            modal.hide();
+                            loadList();
+                        }
+                        else {
+                            AlertBox(response.message, 'error');
+                        }
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Update failed.');
+                    }
+                });
+            } else {
+                $.ajax({
+                    url: '/sales/master/validroao/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                            modal.hide();
+                            loadList();
+                        }
+                        else {
+                            AlertBox(response.message, 'error');
+                        }
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Create failed.');
+                    }
+                });
+            }
+        }
+
+
+        function clearForm() {
+            document.querySelectorAll('#validRoAoModal input.form-control').forEach(function (i) {
+                i.value = '';
+            });
+
+            document.querySelectorAll('#validRoAoModal input.form-check-input[type="checkbox"]').forEach(function (i) {
+                i.checked = false;
+            });
+        }
+
+
+        function fillForm(row) {
+            document.getElementById('fld_RoNo').value = row.roNo ?? '';
+            document.getElementById('fld_RoOrAo').checked = !!row.roOrAo;
+            document.getElementById('fld_RoDtFr').value = row.roDtFr ? row.roDtFr.substring(0, 10) : '';
+            document.getElementById('fld_RoDtTl').value = row.roDtTl ? row.roDtTl.substring(0, 10) : '';
+            document.getElementById('fld_RoDate').value = row.roDate ? row.roDate.substring(0, 10) : '';
+            document.getElementById('fld_RoQty').value = row.roQty ?? '';
+        }
+
+
+
+
+         function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Valid Release Order / Allotment Order? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/sales/master/validroao/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function(response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function(item) {
+
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+
+                                                </table>
+
+                                            </div>
+
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Valid Release Order / Allotment Order',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Valid Release Order / Allotment Order deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+                            first.message || 'Unable to delete Valid Release Order / Allotment Order.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function(x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+        function clearValidation() {
+            $('#validRoAoModal .is-invalid').removeClass('is-invalid');
+
+            $('#err_RoNo').text('');
+            $('#err_RoDate').text('');
+            $('#err_RoDtFr').text('');
+            $('#err_RoDtTl').text('');
+            $('#err_RoQty').text('');
+        }
+
+
+        function setError(fieldId, errorId, message) {
+            $('#' + fieldId).addClass('is-invalid');
+            $('#' + errorId).text(message);
+        }
+
+    </script>
+}
+

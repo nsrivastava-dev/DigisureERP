@@ -1,0 +1,2435 @@
+﻿@* @inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Sugar Loading Slip Entry";
+}
+
+@Html.AntiForgeryToken()
+
+<style>
+    #sugarLoadingSlipModal {
+        --bs-modal-width: 95%;
+    }
+</style>
+
+<div class="view-header">
+    <h4>
+        <i class="bi bi-truck me-2 text-primary"></i>
+        Sugar Loading Slip Entry
+    </h4>
+
+    <button class="btn btn-primary"
+            asp-permission="MANAGE_SALES_SUGAR_LOADING_SLIP"
+            asp-permission-op="Add"
+            onclick="openCreate()">
+        <i class="bi bi-plus-lg me-1"></i>New Loading Slip
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="sugarLoadingSlipGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="sugarLoadingSlipModal" tabindex="-1" aria-hidden="true"
+     data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="sugarLoadingSlipModalTitle">New Loading Slip</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <input type="hidden" id="editInvoiceNumber" />
+                <input type="hidden" id="editProductCode" />
+
+                @await Html.PartialAsync("~/Views/Sales/Activities/SugarLoadingSlipEntry/Form.cshtml")
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="btnSaveSugarLoadingSlip"
+                        class="btn btn-primary" onclick="saveSugarLoadingSlip()">
+                    Save
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // ============================================================
+        // CONFIG
+        // ============================================================
+        var BASE = '/sales/activities/sugar-loading-slip';
+        var PRODUCT_CODE = 1;               // Sugar
+        var CURRENT_DATA_PERIOD = 501;
+
+        // Grade master mein "quantity per bag" ka field (VB6 ReturnQuantityPerBag). Khali/0 ho to Quantity manual
+        var GRADE_BAG_FIELD = 'pgQtyPerBag';
+        // VB6 screen / print par season '2025-2026' format mein hai (IG_SEASON string)
+        var SEASON_OPTIONS = ['2024-2025', '2025-2026', '2026-2027', '2027-2028', '2028-2029'];
+
+        // ============================================================
+        // STATE
+        // ============================================================
+        var isEdit = false;
+        var gridColumns = [];
+
+        var partyData = [];             // GetParties (SP) -> [{ code, name }]
+        var productData = [];
+        var productGradeData = [];
+        var stockCache = {};            // "product~grade" -> stock list (SP)
+        var partyCombos = {};           // fieldName -> Syncfusion DropDownList
+
+        var dutyMaster = [];
+        var adviceGrades = [];
+        var suppressDutyCalc = false;
+        var dutyLoadToken = 0;
+        var rowSeq = 0;
+
+        var canEditPerm = @(Perms.Has("MANAGE_SALES_SUGAR_LOADING_SLIP", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_SUGAR_LOADING_SLIP", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        ej.grids.Grid.Inject(
+            ej.grids.Page, ej.grids.Sort, ej.grids.Filter, ej.grids.Toolbar,
+            ej.grids.ColumnChooser, ej.grids.ExcelExport, ej.grids.PdfExport
+        );
+
+        // Form fields ke groups (id = fld_<Name>, DTO property = camelCase(Name)).
+        // Transport / TCS / flags wali fields Form se hata di gayi hain, wo sirf Edit mein currentRecord se wapas jati hain.
+        var TEXT_FIELDS = ['VehicleNo', 'SaleOrderNo', 'Destination', 'DoNumber'];
+        var NUM_FIELDS = ['PaymentReceiptDataPeriod', 'PaymentReceiptNo'];
+        var DATE_FIELDS = ['DoDate'];
+
+        // Party dropdowns (Syncfusion DropDownList), sab GetParties (SP) se bharte hain
+        var PARTY_FIELDS_LIST = ['PartyCode', 'AgentCode', 'ConsigneePartyCode'];
+
+        // Edit par Form mein na dikhne wale fields (RoNumber, Transporter, Gross/Tare, TCS, IsDutyFree...) wapas bhejne ke liye,
+        // warna Update SP inhe NULL kar dega
+        var currentRecord = {};
+        var isDeliveredFlag = false;      // naye record par advice ke SA_DELIVERED se
+
+        // ============================================================
+        // SMALL HELPERS
+        // ============================================================
+        function $id(id) { return document.getElementById(id); }
+        function getModal() { return bootstrap.Modal.getOrCreateInstance($id('sugarLoadingSlipModal')); }
+        function toDate(v) { if (!v) return null; var d = new Date(v); return isNaN(d.getTime()) ? null : d; }
+        function isBlank(v) { return v === null || v === undefined || String(v).trim() === ''; }
+        function camel(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+        function nullIfEmpty(value) { return isBlank(value) ? null : value; }
+        function roundTo(v, p) { var f = Math.pow(10, p); return Math.round((v + Number.EPSILON) * f) / f; }
+
+        function num(id) {
+            var el = $id(id);
+            var v = el ? parseFloat(el.value) : NaN;
+            return isNaN(v) ? 0 : v;
+        }
+
+        function numOrNull(id) {
+            var el = $id(id);
+            var v = el ? parseFloat(el.value) : NaN;
+            return isNaN(v) ? null : v;
+        }
+
+        function setError(fieldId, errorId, message) {
+            var field = $id(fieldId);
+            var error = $id(errorId);
+            if (field) field.classList.add('is-invalid');
+            if (error) error.textContent = message;
+        }
+
+        function afHeaders() {
+            var t = document.querySelector('input[name="__RequestVerificationToken"]');
+            return t ? { 'RequestVerificationToken': t.value } : {};
+        }
+
+        function formatDateForInput(value) {
+            if (!value) return '';
+            var s = value.toString();
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+            var d = new Date(value);
+            if (isNaN(d.getTime())) return '';
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        function formatDateTimeForInput(value) {
+            if (!value) return '';
+            var s = value.toString();
+            return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) ? s.substring(0, 16) : '';
+        }
+
+        // List endpoints {result:[...]} / plain array dono chalte hain
+        function loadJson(url) {
+            return new Promise(function (resolve) {
+                $.ajax({
+                    url: url + (url.indexOf('?') === -1 ? '?' : '&') + '_=' + new Date().getTime(),
+                    type: 'GET', cache: false, dataType: 'json',
+                    success: function (r) {
+                        var list = [];
+                        if (Array.isArray(r)) list = r;
+                        else if (r && Array.isArray(r.result)) list = r.result;
+                        else if (r && Array.isArray(r.data)) list = r.data;
+                        else if (r && Array.isArray(r.items)) list = r.items;
+                        resolve(list);
+                    },
+                    error: function (x) {
+                        console.error('Lookup load failed:', url, x.status, x.responseText);
+                        resolve([]);
+                    }
+                });
+            });
+        }
+
+        async function getJson(url) {
+            var r = await fetch(url, { method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' } });
+            if (!r.ok) {
+                var err = await r.json().catch(function () { return null; });
+                throw new Error((err && err.error) || 'Request failed.');
+            }
+            return await r.json();
+        }
+
+        // ============================================================
+        // LOOKUPS
+        // ============================================================
+        var lookupsReady = Promise.all([
+            loadJson('/sales/master/product/GetAll').then(function (l) { productData = l; }),
+            loadJson('/sales/master/productgrade/GetAll').then(function (l) { productGradeData = l; }),
+            loadJson(BASE + '/GetParties').then(function (l) { partyData = l; })
+        ]).then(function () {
+            initPartyCombos();
+        });
+
+        function productNameOf(code) {
+            var p = productData.find(function (i) { return String(i.pdCode) === String(code); });
+            return p ? p.pdName : '';
+        }
+
+        function qtyPerBag(gradeCode) {
+            var g = productGradeData.find(function (i) {
+                return String(i.pgCode) === String(PRODUCT_CODE) && String(i.pgGrade) === String(gradeCode);
+            });
+            var v = g ? parseFloat(g[GRADE_BAG_FIELD]) : 0;
+            return isNaN(v) ? 0 : v;
+        }
+
+        // ============================================================
+        // PARTY DROPDOWNS (Party / Agent / Ship To / Organisation / Transporter)
+        // ============================================================
+        function initPartyCombos() {
+            var ds = partyData.map(function (p) {
+                return { code: p.code, text: p.code + ' - ' + p.name };
+            });
+
+            PARTY_FIELDS_LIST.forEach(function (field) {
+                if (partyCombos[field] || !$id('fld_' + field)) return;
+
+                var combo = new ej.dropdowns.DropDownList({
+                    dataSource: ds,
+                    fields: { text: 'text', value: 'code' },
+                    placeholder: 'Select',
+                    allowFiltering: true,
+                    filterType: 'Contains',
+                    showClearButton: true,
+                    popupHeight: '250px',
+                    zIndex: 2000
+                });
+
+                combo.appendTo('#fld_' + field);
+                partyCombos[field] = combo;
+            });
+        }
+
+        function setPartyCombo(field, code) {
+            var c = partyCombos[field];
+            if (!c) return;
+            c.value = isBlank(code) ? null : Number(code);
+        }
+
+        function getPartyValue(field) {
+            var c = partyCombos[field];
+            return (c && c.value !== null && c.value !== undefined) ? c.value : null;
+        }
+
+        // VB6: Pay RECD No se party / agent lock ho jate hain
+        function lockPartyFields(flag) {
+            ['PartyCode', 'AgentCode'].forEach(function (f) {
+                if (partyCombos[f]) partyCombos[f].readonly = !!flag;
+            });
+        }
+
+        // ============================================================
+        // NEXT LOADING SLIP NUMBER
+        // ============================================================
+        async function loadNextNumber() {
+            try {
+                var d = await getJson(BASE + '/GetNextNumber?productCode=' + PRODUCT_CODE);
+                $id('fld_InvoiceNumber').value = d.nextNumber;
+            } catch (e) {
+                console.error(e);
+                AlertBox('Unable to get next Loading Slip No', 'error');
+            }
+        }
+
+        // ============================================================
+        // PAYMENT RECEIPT LOOKUP (Pay RECD No + Dataperiod)
+        // ============================================================
+        async function onPaymentReceiptChange() {
+            var no = $id('fld_PaymentReceiptNo').value;
+
+            if (isBlank(no)) {
+                lockPartyFields(false);
+                adviceGrades = [];
+                return;
+            }
+
+            var dp = $id('fld_PaymentReceiptDataPeriod').value;
+
+            if (isBlank(dp)) {
+                AlertBox('Pay RECD Dataperiod is required.', 'error');
+                return;
+            }
+
+            try {
+                var d = await getJson(
+                    BASE + '/GetPaymentReceiptLookup?productCode=' + PRODUCT_CODE +
+                    '&paymentReceiptNo=' + encodeURIComponent(no) +
+                    '&paymentReceiptDataPeriod=' + encodeURIComponent(dp)
+                );
+
+                if (String(d.productCode) !== String(PRODUCT_CODE)) {
+                    AlertBox("Payment Receipt Generated For Product Code : '" + d.productCode + "'", 'error');
+                    $id('fld_PaymentReceiptNo').value = '';
+                    lockPartyFields(false);
+                    return;
+                }
+
+                setPartyCombo('PartyCode', d.partyCode);
+
+                $id('fld_DoNumber').value = d.doNumber ?? '';
+                $id('fld_SaleOrderNo').value = d.saleOrderNo ?? '';
+                $id('fld_DoDate').value = formatDateForInput(d.doDate);
+
+                if (!isBlank(d.adviceNo)) setPartyCombo('AgentCode', d.agentCode);
+
+                if (isBlank($id('fld_Destination').value) && d.partyCity)
+                    $id('fld_Destination').value = d.partyCity;
+
+                adviceGrades = d.grades || [];
+
+                // VB6: grid sirf naye record par advice ke grades se bharta hai
+                if (!isEdit) {
+                    isDeliveredFlag = !!d.isAdviceDelivered;
+
+                    resetDetails();
+
+                    if (adviceGrades.length) {
+                        adviceGrades.forEach(function (g) {
+                            addDetailRow({
+                                gradeCode: g.gradeCode,
+                                season: g.season,
+                                units: g.balanceQty,
+                                rate: g.rate
+                            }, true);
+                        });
+                    } else {
+                        addDetailRow();
+                    }
+
+                    recalcTotals();
+                }
+
+                lockPartyFields(true);
+            } catch (e) {
+                AlertBox(e.message === 'Request failed.' ? 'Payment Receipt Does Not Exist' : e.message, 'error');
+                $id('fld_PaymentReceiptNo').value = '';
+                lockPartyFields(false);
+            }
+        }
+
+        // ============================================================
+        // DEAL LOOKUP (Pay RECD No blank ho tab)
+        // ============================================================
+        async function onDealChange() {
+            var deal = $id('fld_SaleOrderNo').value;
+
+            if (isBlank(deal) || !isBlank($id('fld_PaymentReceiptNo').value))
+                return;
+
+            try {
+                var d = await getJson(BASE + '/GetDealLookup?dealNo=' + encodeURIComponent(deal));
+
+                setPartyCombo('PartyCode', d.partyCode);
+                setPartyCombo('AgentCode', d.agentCode);
+
+                $id('fld_DoNumber').value = d.doNumber ?? '';
+                $id('fld_DoDate').value = formatDateForInput(d.doDate);
+            } catch (e) {
+                AlertBox(e.message === 'Request failed.' ? 'Wrong Advice No' : e.message, 'error');
+                $id('fld_SaleOrderNo').value = '';
+            }
+        }
+
+        $id('fld_PaymentReceiptNo').addEventListener('change', onPaymentReceiptChange);
+
+        $id('fld_PaymentReceiptDataPeriod').addEventListener('change', function () {
+            if (!isBlank($id('fld_PaymentReceiptNo').value)) onPaymentReceiptChange();
+        });
+
+        $id('fld_SaleOrderNo').addEventListener('change', onDealChange);
+
+        // ============================================================
+        // GRID
+        // ============================================================
+        (function () {
+            var tmpl = '';
+
+            if (canEditPerm) {
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" ' +
+                    'onclick="openEdit(&quot;${productCode}&quot;, &quot;${invoiceNumber}&quot;)">' +
+                    '<i class="bi bi-pencil"></i></button>';
+            }
+
+            // if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteSugarLoadingSlip(&quot;${productCode}&quot;, &quot;${invoiceNumber}&quot;)"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center', template: tmpl });
+            }
+        })();
+
+        gridColumns.push(
+            { field: 'invoiceNumber', headerText: 'Loading Slip No', isPrimaryKey: true, width: 130, textAlign: 'Right' },
+            { field: 'invoiceDate', headerText: 'Date', width: 120, type: 'date', format: 'dd/MM/yyyy' },
+            { field: 'partyName', headerText: 'Party', width: 240 },
+            { field: 'agentName', headerText: 'Agent', width: 220 },
+            { field: 'vehicleNo', headerText: 'Vehicle No', width: 140 },
+            { field: 'doNumber', headerText: 'D.O. No', width: 120 },
+            { field: 'totalQuantity', headerText: 'Total Qty', width: 120, textAlign: 'Right', format: 'N2' },
+            { field: 'totalAmount', headerText: 'Total Amount', width: 140, textAlign: 'Right', format: 'N2' }
+        );
+
+        var exportColumns = gridColumns
+            .filter(function (c) { return c.field !== 'actions'; })
+            .map(function (c) {
+                var e = Object.assign({}, c);
+                delete e.width; delete e.template; delete e.clipMode; delete e.textAlign;
+                return e;
+            });
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            columns: gridColumns,
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            filterSettings: { type: 'Excel' },
+            allowExcelExport: true,
+            allowPdfExport: true,
+            toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser'],
+            pageSettings: { pageSize: 20 },
+
+            toolbarClick: function (args) {
+                var id = args.item.id || '';
+
+                if (id.indexOf('excelexport') !== -1) {
+                    var title = { fontSize: 18, bold: true, hAlign: 'Center', borders: { color: '#000000', lineStyle: 'Thin' } };
+                    var sub = { fontSize: 11, italic: true, hAlign: 'Center', borders: { color: '#000000', lineStyle: 'Thin' } };
+                    grid.excelExport({
+                        fileName: 'SugarLoadingSlip.xlsx',
+                        columns: exportColumns,
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                { cells: [{ colSpan: exportColumns.length, value: 'Sugar Loading Slip Report', style: title }] },
+                                { cells: [{ colSpan: exportColumns.length, value: 'Generated On : ' + new Date().toLocaleString(), style: sub }] }
+                            ]
+                        }
+                    });
+                }
+
+                if (id.indexOf('pdfexport') !== -1) {
+                    grid.pdfExport({
+                        fileName: 'SugarLoadingSlip.pdf',
+                        pageOrientation: 'Landscape',
+                        pageSize: 'A4',
+                        fitColumnsToPage: true,
+                        columns: exportColumns,
+                        header: {
+                            fromTop: 0, height: 70,
+                            contents: [
+                                { type: 'Text', value: 'Sugar Loading Slip Report', position: { x: 180, y: 20 },
+                                  style: { textBrushColor: '#000000', fontSize: 18, hAlign: 'Center', bold: true } },
+                                { type: 'Text', value: 'Generated On : ' + new Date().toLocaleString(), position: { x: 160, y: 45 },
+                                  style: { textBrushColor: '#000000', fontSize: 10, hAlign: 'Center', italic: true } }
+                            ]
+                        }
+                    });
+                }
+            },
+
+            excelHeaderQueryCellInfo: function (args) {
+                args.style = args.style || {};
+                args.style.bold = true;
+                args.style.backColor = '#4472C4';
+                args.style.fontColor = '#FFFFFF';
+                args.style.hAlign = 'Center';
+                args.style.borders = { color: '#000000', lineStyle: 'Thin' };
+            },
+
+            excelQueryCellInfo: function (args) {
+                args.style = args.style || {};
+                args.style.borders = { color: '#000000', lineStyle: 'Thin' };
+            }
+        });
+
+        grid.appendTo('#sugarLoadingSlipGrid');
+
+        // Tab badalne par Syncfusion controls ka layout refresh
+        document.querySelectorAll('#sugarLoadingSlipTabs [data-bs-toggle="tab"]').forEach(function (tab) {
+            tab.addEventListener('shown.bs.tab', function () {
+                window.dispatchEvent(new Event('resize'));
+
+                document.querySelectorAll('#sugarLoadingSlipTabContent .e-control').forEach(function (element) {
+                    var control = element.ej2_instances && element.ej2_instances[0];
+                    if (control && typeof control.refresh === 'function') {
+                        try { control.refresh(); } catch (e) { }
+                    }
+                });
+            });
+        });
+
+        function loadList() {
+            $.ajax({
+                url: BASE + '/GetAll?productCode=' + PRODUCT_CODE + '&pageNumber=1&pageSize=5000&_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = (r.result || []).map(function (x) {
+                        x.invoiceDate = toDate(x.invoiceDate);
+                        return x;
+                    });
+                },
+                error: function (x) {
+                    console.error('Loading Slip List Error:', x);
+                    AlertBox('Unable to load Loading Slips.', 'error');
+                }
+            });
+        }
+
+        loadList();
+
+        // ============================================================
+        // DETAIL ROWS (Invoice_Grade)
+        // ============================================================
+        function destroyRow(row) {
+            ['_gradeCombo', '_stockCombo', '_seasonCombo'].forEach(function (k) {
+                if (row[k]) {
+                    try { row[k].destroy(); } catch (e) { }
+                    row[k] = null;
+                }
+            });
+        }
+
+        function resetDetails() {
+            var body = $id('sugarLoadingSlipDetailBody');
+            body.querySelectorAll('tr').forEach(destroyRow);
+            body.innerHTML = '';
+        }
+
+        function renumberDetails() {
+            $id('sugarLoadingSlipDetailBody').querySelectorAll('tr').forEach(function (row, i) {
+                row.querySelector('[data-field="srNo"]').value = i + 1;
+            });
+        }
+
+        // Har combo ke liye cell mein fresh <input> banata hai aur uska selector deta hai
+        function freshInput(row, cell) {
+            var td = row.querySelector('[data-cell="' + cell + '"]');
+            var id = 'slp_' + cell + '_' + (++rowSeq);
+            td.innerHTML = '<input type="text" id="' + id + '" class="form-control form-control-sm" />';
+            return '#' + id;
+        }
+
+        function buildGradeCombo(row, selectedGrade) {
+            var sel = freshInput(row, 'grade');
+
+            var list = productGradeData.filter(function (g) { return String(g.pgCode) === String(PRODUCT_CODE); });
+
+            row._gradeCombo = createLookupCombo(sel, list, 'Grade', {
+                textField: 'pgName', valueField: 'pgGrade', concatFields: true
+            });
+
+            if (row._gradeCombo && !isBlank(selectedGrade)) row._gradeCombo.value = selectedGrade;
+
+            // change handler value set karne ke BAAD lagao
+            if (row._gradeCombo) {
+                row._gradeCombo.change = function (args) {
+                    if (args && args.isInteracted === false) return;
+                    applyAdviceGrade(row);
+                    buildStockCombo(row, null);        // stock grade ke hisaab se badalta hai
+                    recalcRow(row);
+                };
+            }
+        }
+
+        // Stock Location: Sugar_Loading_Slip_Stock_Lookup (product + grade), VB6 stock help jaisa
+        async function getStocksForGrade(grade) {
+            if (isBlank(grade)) return [];
+            var key = PRODUCT_CODE + '~' + grade;
+            if (!stockCache[key])
+                stockCache[key] = await loadJson(BASE + '/GetStocks?productCode=' + PRODUCT_CODE + '&gradeCode=' + encodeURIComponent(grade));
+            return stockCache[key];
+        }
+
+        async function buildStockCombo(row, selectedStock) {
+            var grade = row._gradeCombo ? row._gradeCombo.value : null;
+            var list = await getStocksForGrade(grade);
+
+            if (!row.isConnected) return;               // row beech mein hat gayi
+
+            if (row._stockCombo) { try { row._stockCombo.destroy(); } catch (e) { } row._stockCombo = null; }
+
+            var sel = freshInput(row, 'stock');
+            row._stockCombo = createLookupCombo(sel, list, 'Stock Location', {
+                textField: 'name', valueField: 'code', concatFields: true
+            });
+
+            if (!row._stockCombo) return;
+
+            if (!isBlank(selectedStock)) row._stockCombo.value = selectedStock;
+            else if (list.length === 1) row._stockCombo.value = list[0].code;     // ek hi stock ho to auto-select
+        }
+
+        function buildSeasonCombo(row, selectedSeason) {
+            var sel = freshInput(row, 'season');
+            var opts = SEASON_OPTIONS.slice();
+
+            if (!isBlank(selectedSeason) && opts.indexOf(String(selectedSeason)) === -1)
+                opts.push(String(selectedSeason));
+
+            row._seasonCombo = createLookupCombo(
+                sel,
+                opts.map(function (v) { return { text: v, code: v }; }),
+                'Season',
+                { textField: 'text', valueField: 'code', concatFields: false }
+            );
+
+            if (row._seasonCombo && !isBlank(selectedSeason)) row._seasonCombo.value = selectedSeason;
+        }
+
+        // Grade badalne par advice (SA_QUOTA) ka season / rate le lo (VB6 UpdateRate / AddRateDifference)
+        function applyAdviceGrade(row) {
+            if (!adviceGrades.length || !row._gradeCombo) return;
+
+            var g = adviceGrades.find(function (a) { return String(a.gradeCode) === String(row._gradeCombo.value); });
+            if (!g) return;
+
+            if (row._seasonCombo && !isBlank(g.season)) row._seasonCombo.value = g.season;
+
+            var rateEl = row.querySelector('[data-field="rate"]');
+            if (isBlank(rateEl.value) || parseFloat(rateEl.value) === 0) rateEl.value = g.rate ?? '';
+        }
+
+        function addDetailRow(detail, skipTotals) {
+            detail = detail || {};
+
+            var body = $id('sugarLoadingSlipDetailBody');
+            if (!body) return;
+
+            var row = document.createElement('tr');
+
+            row.innerHTML =
+                '<td><input type="number" class="form-control form-control-sm" data-field="srNo" readonly /></td>' +
+                '<td data-cell="grade"></td>' +
+                '<td data-cell="stock"></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="units" step="0.01" min="0" /></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="quantity" step="0.01" min="0" /></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="rate" step="0.01" min="0" /></td>' +
+                '<td data-cell="season"></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="amount" readonly tabindex="-1" /></td>' +
+                '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btnRemoveSugarLoadingSlipDetail" title="Remove"><i class="bi bi-trash"></i></button></td>';
+
+            body.appendChild(row);
+
+            row.querySelector('[data-field="units"]').value = detail.units ?? '';
+            row.querySelector('[data-field="rate"]').value = detail.rate ?? '';
+
+            buildGradeCombo(row, detail.gradeCode);
+            buildStockCombo(row, detail.stockCode);
+            buildSeasonCombo(row, detail.season);
+
+            // Quantity: saved ho to wahi, warna Unit x qty-per-bag (VB6 txtUnit_Validate)
+            var qty = detail.quantity;
+
+            if (isBlank(qty) && !isBlank(detail.units)) {
+                var perBag = qtyPerBag(detail.gradeCode);
+                if (perBag > 0) qty = roundTo(parseFloat(detail.units) * perBag, 2);
+            }
+
+            row.querySelector('[data-field="quantity"]').value = qty ?? '';
+
+            renumberDetails();
+            recalcRow(row, skipTotals);
+        }
+
+        // Transporter Amount ab Form mein nahi hai: field ho to wahi, warna saved record ki value
+        function transporterAmt() {
+            return $id('fld_TransporterAmount') ? num('fld_TransporterAmount') : (parseFloat(currentRecord.transporterAmount) || 0);
+        }
+
+        function recalcRow(row, skipTotals) {
+            var qty = parseFloat(row.querySelector('[data-field="quantity"]').value) || 0;
+            var rate = parseFloat(row.querySelector('[data-field="rate"]').value) || 0;
+
+            row.querySelector('[data-field="amount"]').value = roundTo(qty * rate, 2);
+
+            if (!skipTotals) recalcTotals();
+        }
+
+        $id('btnAddSugarLoadingSlipDetail').addEventListener('click', function () { addDetailRow(); });
+
+        $id('sugarLoadingSlipDetailBody').addEventListener('click', function (e) {
+            var btn = e.target.closest('.btnRemoveSugarLoadingSlipDetail');
+            if (!btn) return;
+
+            var row = btn.closest('tr');
+            destroyRow(row);
+            row.remove();
+
+            renumberDetails();
+            recalcTotals();
+        });
+
+        $id('sugarLoadingSlipDetailBody').addEventListener('input', function (e) {
+            var row = e.target.closest('tr');
+            if (!row) return;
+
+            if (e.target.matches('[data-field="units"]')) {
+                // VB6: Quantity = Unit x qty per bag
+                var perBag = qtyPerBag(row._gradeCombo ? row._gradeCombo.value : null);
+
+                if (perBag > 0) {
+                    row.querySelector('[data-field="quantity"]').value =
+                        roundTo((parseFloat(e.target.value) || 0) * perBag, 2);
+                }
+
+                recalcRow(row);
+            } else if (e.target.matches('[data-field="quantity"], [data-field="rate"]')) {
+                recalcRow(row);
+            }
+        });
+
+        // ============================================================
+        // DUTIES (Inv_Duties) -- VB6 LoadDuties / CalculateDuty
+        // ============================================================
+        async function loadDuties(saved) {
+            var token = ++dutyLoadToken;
+
+            var url = BASE + '/GetDuties?productCode=' + PRODUCT_CODE +
+                '&saleType=' + (parseInt($id('fld_SaleType').value) || 0) +
+                '&taxType=' + (parseInt($id('fld_TaxType').value) || 0);
+
+            var list = await loadJson(url);
+
+            if (token !== dutyLoadToken) return;
+
+            dutyMaster = list || [];
+
+            var body = $id('sugarLoadingSlipDutyBody');
+            body.innerHTML = '';
+
+            dutyMaster.forEach(function (d) {
+                var col = document.createElement('div');
+                col.className = 'col-sm-6 mb-2';
+
+                col.innerHTML =
+                    '<label class="form-label mb-1">' + (d.dutyName || d.dutyCode) + '</label>' +
+                    '<input type="number" step="0.01" class="form-control form-control-sm" id="duty_' + d.dutyCode + '" ' +
+                    'data-duty="' + d.dutyCode + '" ' + (d.isEditable ? '' : 'readonly tabindex="-1"') + ' />';
+
+                body.appendChild(col);
+
+                if (d.isEditable) {
+                    col.querySelector('input').addEventListener('input', function () {
+                        this.dataset.manual = '1';
+                        recalcTotals(true);
+                    });
+                }
+            });
+
+            if (saved && saved.length) {
+                saved.forEach(function (s) {
+                    var el = $id('duty_' + s.dutyCode);
+
+                    if (el) {
+                        el.value = s.amount;
+                        if (el.hasAttribute('readonly') === false) el.dataset.manual = '1';
+                    }
+                });
+
+                recalcTotals(true);              // saved duties dobara calculate nahi karte
+            } else {
+                recalcTotals();
+            }
+        }
+
+        function calcDuties() {
+            var amount = num('fld_Amount');
+            var qty = num('fld_TotalQuantity');
+            var freight = transporterAmt();
+            var vals = {};
+
+            dutyMaster.forEach(function (d) {
+                var box = $id('duty_' + d.dutyCode);
+                if (!box) return;
+
+                if (box.dataset.manual === '1') {
+                    vals[d.dutyCode] = parseFloat(box.value) || 0;
+                    return;
+                }
+
+                var base = 0;
+
+                if (d.dependsOn) {
+                    d.dependsOn.split(',').forEach(function (c) {
+                        c = c.trim();
+                        if (!c) return;
+
+                        if (vals[c] !== undefined) base += vals[c];
+                        else {
+                            var b = $id('duty_' + c);
+                            base += b ? (parseFloat(b.value) || 0) : 0;
+                        }
+                    });
+                }
+
+                if (d.includeFreight) base += freight;
+
+                var rate = d.rateOrAmount || 0;
+                var v;
+
+                if (d.onAmount) v = (amount + base) * rate / 100;     // % of product amount (+ dependent duties)
+                else if (base === 0) v = qty * rate;                   // per-quantity duty
+                else v = base * rate / 100;
+
+                v = roundTo(v, d.precision || 0);
+
+                box.value = v;
+                vals[d.dutyCode] = v;
+            });
+        }
+
+        // ============================================================
+        // TOTALS -- VB6 SetAmount
+        // Total = Product Amount + Tot. Duty + Transporter Amount (Round Off VB6 mein comment, isliye 0)
+        // ============================================================
+        function recalcTotals(skipDutyCalc) {
+            var qty = 0, amount = 0;
+
+            $id('sugarLoadingSlipDetailBody').querySelectorAll('tr').forEach(function (row) {
+                qty += parseFloat(row.querySelector('[data-field="quantity"]').value) || 0;
+                amount += parseFloat(row.querySelector('[data-field="amount"]').value) || 0;
+            });
+
+            $id('fld_TotalQuantity').value = roundTo(qty, 2);
+            $id('fld_Amount').value = roundTo(amount, 2);
+
+            if (!skipDutyCalc && !suppressDutyCalc) calcDuties();
+
+            var duty = 0;
+
+            document.querySelectorAll('#sugarLoadingSlipDutyBody [data-duty]').forEach(function (el) {
+                duty += parseFloat(el.value) || 0;
+            });
+
+            $id('fld_TotalDuty').value = roundTo(duty, 2);
+            $id('fld_RoundOff').value = 0;
+            $id('fld_TotalAmount').value = roundTo(amount + duty + transporterAmt(), 2);
+        }
+
+        $id('fld_SaleType').addEventListener('change', function () { loadDuties(null); });
+        $id('fld_TaxType').addEventListener('change', function () { loadDuties(null); });
+
+        // ============================================================
+        // FORM
+        // ============================================================
+        function setPkReadOnly(flag) {
+            document.querySelectorAll('#sugarLoadingSlipModal [data-pk-field]').forEach(function (el) { el.readOnly = flag; });
+        }
+
+        function setDefaults() {
+            $id('fld_ProductCode').value = PRODUCT_CODE;
+            $id('fld_ProductName').value = productNameOf(PRODUCT_CODE);
+            $id('fld_ProductCode').readOnly = true;
+
+            $id('fld_InvoiceDate').value = formatDateForInput(new Date());
+            $id('fld_PaymentReceiptDataPeriod').value = CURRENT_DATA_PERIOD;
+            $id('fld_SaleType').value = '0';
+            $id('fld_TaxType').value = '0';
+
+            $id('fld_TotalQuantity').value = 0;
+            $id('fld_Amount').value = 0;
+            $id('fld_TotalDuty').value = 0;
+            $id('fld_RoundOff').value = 0;
+            $id('fld_TotalAmount').value = 0;
+        }
+
+        function clearAllFields() {
+            document.querySelectorAll('#sugarLoadingSlipForm input').forEach(function (el) {
+                if (el.closest('.e-control-wrapper')) return;          // Syncfusion dropdowns neeche alag clear hote hain
+                if (el.type === 'checkbox') el.checked = false; else el.value = '';
+            });
+
+            PARTY_FIELDS_LIST.forEach(function (f) { setPartyCombo(f, null); });
+
+            adviceGrades = [];
+            dutyMaster = [];
+            currentRecord = {};
+            isDeliveredFlag = false;
+
+            $id('sugarLoadingSlipDutyBody').innerHTML = '';
+        }
+
+        function fillForm(s) {
+            $id('fld_ProductCode').value = s.productCode ?? '';
+            $id('fld_ProductName').value = productNameOf(s.productCode);
+            $id('fld_InvoiceNumber').value = s.invoiceNumber ?? '';
+            $id('fld_InvoiceDate').value = formatDateForInput(s.invoiceDate);
+
+            TEXT_FIELDS.forEach(function (n) { $id('fld_' + n).value = s[camel(n)] ?? ''; });
+            NUM_FIELDS.forEach(function (n) { $id('fld_' + n).value = s[camel(n)] ?? ''; });
+            DATE_FIELDS.forEach(function (n) { $id('fld_' + n).value = formatDateForInput(s[camel(n)]); });
+
+            PARTY_FIELDS_LIST.forEach(function (f) { setPartyCombo(f, s[camel(f)]); });
+
+            $id('fld_SaleType').value = String(s.saleType ?? 0);
+            $id('fld_TaxType').value = String(s.taxType ?? 0);
+        }
+
+        function clearValidation() {
+            document.querySelectorAll('#sugarLoadingSlipModal .is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+            document.querySelectorAll('#sugarLoadingSlipDetailBody tr.table-danger').forEach(function (el) { el.classList.remove('table-danger'); });
+            document.querySelectorAll('#sugarLoadingSlipModal .invalid-feedback').forEach(function (el) { el.textContent = ''; });
+        }
+
+        function setSaving(flag) {
+            var b = $id('btnSaveSugarLoadingSlip');
+            b.disabled = flag;
+            b.textContent = flag ? 'Saving...' : 'Save';
+        }
+
+        // ============================================================
+        // OPEN CREATE / EDIT
+        // ============================================================
+        async function openCreate() {
+            isEdit = false;
+
+            clearValidation();
+
+            await lookupsReady;
+
+            clearAllFields();
+
+            $id('editInvoiceNumber').value = '';
+            $id('editProductCode').value = '';
+            $id('sugarLoadingSlipModalTitle').textContent = 'New Loading Slip';
+
+            suppressDutyCalc = false;
+
+            setDefaults();
+            resetDetails();
+            addDetailRow(null, true);
+            lockPartyFields(false);
+
+            await loadNextNumber();                // auto number, user change nahi kar sakta
+
+            setPkReadOnly(true);
+
+            await loadDuties(null);
+            getModal().show();
+        }
+
+        async function openEdit(productCode, id) {
+            clearValidation();
+            isEdit = true;
+
+            try {
+                var slip = await getJson(
+                    BASE + '/GetById?productCode=' + encodeURIComponent(productCode) + '&id=' + encodeURIComponent(id)
+                );
+
+                await lookupsReady;
+
+                $id('sugarLoadingSlipModalTitle').textContent = 'Edit Loading Slip';
+                $id('editInvoiceNumber').value = id;
+                $id('editProductCode').value = productCode;
+
+                clearAllFields();
+                currentRecord = slip;
+                fillForm(slip);
+
+                // Saved record: duties / amounts dobara calculate nahi karte
+                suppressDutyCalc = true;
+
+                resetDetails();
+
+                if (slip.grades && slip.grades.length) {
+                    slip.grades.forEach(function (g) { addDetailRow(g, true); });
+                } else {
+                    addDetailRow(null, true);
+                }
+
+                await loadDuties(slip.duties || []);
+
+                $id('fld_TotalAmount').value = slip.totalAmount ?? $id('fld_TotalAmount').value;
+
+                suppressDutyCalc = false;
+
+                lockPartyFields(!isBlank(slip.paymentReceiptNo));
+                setPkReadOnly(true);
+                $id('fld_ProductCode').readOnly = true;
+
+                getModal().show();
+            } catch (error) {
+                console.error('Error loading Loading Slip:', error);
+                AlertBox(error.message || 'Unable to load Loading Slip details.', 'error');
+            }
+        }
+
+        // ============================================================
+        // COLLECT + SAVE (Create + Update)
+        // ============================================================
+        function collectGrades() {
+            var list = [], error = null, seenKeys = {};
+
+            $id('sugarLoadingSlipDetailBody').querySelectorAll('tr').forEach(function (row, i) {
+                var grade = row._gradeCombo ? row._gradeCombo.value : null;
+                var stock = row._stockCombo ? row._stockCombo.value : null;
+                var season = row._seasonCombo ? row._seasonCombo.value : null;
+
+                var units = parseFloat(row.querySelector('[data-field="units"]').value);
+                var qty = parseFloat(row.querySelector('[data-field="quantity"]').value);
+
+                var rateV = row.querySelector('[data-field="rate"]').value;
+                var rate = rateV !== '' ? parseFloat(rateV) : 0;
+
+                if (!error) {
+                    var msg = null;
+
+                    if (isBlank(grade)) msg = 'Grade is required.';
+                    else if (isNaN(qty) || qty <= 0) msg = 'Quantity must be greater than 0.';
+                    else if (isNaN(rate) || rate < 0) msg = 'Rate cannot be negative.';
+                    else {
+                        var key = grade + '~' + (isBlank(season) ? '' : season);
+                        if (seenKeys[key]) msg = 'Duplicate Grade / Season combination.';
+                        seenKeys[key] = true;
+                    }
+
+                    if (msg) {
+                        error = 'Detail row ' + (i + 1) + ': ' + msg;
+                        row.classList.add('table-danger');
+                    }
+                }
+
+                list.push({
+                    srNo: i + 1,
+                    gradeCode: parseInt(grade) || 0,
+                    stockCode: parseInt(stock) || 0,
+                    units: isNaN(units) ? 0 : units,
+                    quantity: isNaN(qty) ? 0 : qty,
+                    rate: rate,
+                    season: isBlank(season) ? null : String(season)
+                });
+            });
+
+            return { list: list, error: error };
+        }
+
+        function collectDuties() {
+            var list = [];
+
+            document.querySelectorAll('#sugarLoadingSlipDutyBody [data-duty]').forEach(function (el) {
+                list.push({ dutyCode: el.dataset.duty, amount: parseFloat(el.value) || 0 });
+            });
+
+            return list;
+        }
+
+        function saveSugarLoadingSlip() {
+            clearValidation();
+
+            var valid = true;
+            var number = $id('fld_InvoiceNumber').value;
+            var date = $id('fld_InvoiceDate').value;
+            var party = getPartyValue('PartyCode');
+
+            if (!isEdit && !number) {
+                setError('fld_InvoiceNumber', 'err_InvoiceNumber', 'Loading Slip No is required.');
+                valid = false;
+            }
+
+            if (!date) {
+                setError('fld_InvoiceDate', 'err_InvoiceDate', 'Date is required.');
+                valid = false;
+            }
+
+            if (isBlank(party)) {
+                setError('fld_PartyCode', 'err_PartyCode', 'Party is required.');
+                valid = false;
+            }
+
+            var grades = collectGrades();
+
+            if (!grades.list.length) {
+                AlertBox('At least one Rate Detail row is required.', 'error');
+                valid = false;
+            } else if (grades.error) {
+                AlertBox(grades.error, 'error');
+                valid = false;
+            }
+
+            if (!valid) {
+                // Field error kisi aur tab / dropdown ke neeche chhup sakta hai, isliye alert + Basic tab par wapas
+                var firstErr = document.querySelector('#sugarLoadingSlipModal .invalid-feedback:not(:empty)');
+
+                if (firstErr) {
+                    AlertBox(firstErr.textContent, 'error');
+                    var basicTab = $id('basic-tab');
+                    if (basicTab) bootstrap.Tab.getOrCreateInstance(basicTab).show();
+                }
+
+                return;
+            }
+
+            var dto = {
+                productCode: PRODUCT_CODE,
+                invoiceNumber: parseInt(number) || 0,
+                dataPeriod: CURRENT_DATA_PERIOD,
+                invoiceDate: date,
+                saleType: parseInt($id('fld_SaleType').value) || 0,
+                taxType: parseInt($id('fld_TaxType').value) || 0,
+
+                // server dobara calculate karta hai
+                amount: num('fld_Amount'),
+                totalAmount: num('fld_TotalAmount'),
+
+                grades: grades.list,
+                duties: collectDuties()
+            };
+
+            TEXT_FIELDS.forEach(function (n) { dto[camel(n)] = nullIfEmpty($id('fld_' + n).value); });
+            NUM_FIELDS.forEach(function (n) { dto[camel(n)] = numOrNull('fld_' + n); });
+            DATE_FIELDS.forEach(function (n) { dto[camel(n)] = nullIfEmpty($id('fld_' + n).value); });
+
+            // Dropdown se selected code (visible text nahi)
+            PARTY_FIELDS_LIST.forEach(function (f) { dto[camel(f)] = getPartyValue(f); });
+            dto.partyCode = parseInt(party) || 0;
+
+            if (isEdit) {
+                // Form mein na dikhne wale fields (Transporter, Gross/Tare, TCS, flags...) saved value ke saath wapas
+                dto = Object.assign({}, currentRecord, dto);
+            } else {
+                dto.isDelivered = isDeliveredFlag;       // VB6: naye record par advice ke SA_DELIVERED se
+            }
+
+            var url = isEdit
+                ? BASE + '/Update?productCode=' + encodeURIComponent($id('editProductCode').value) +
+                  '&id=' + encodeURIComponent($id('editInvoiceNumber').value)
+                : BASE + '/Create';
+
+            setSaving(true);
+
+            $.ajax({
+                url: url,
+                method: 'POST',
+                contentType: 'application/json',
+                headers: afHeaders(),
+                data: JSON.stringify(dto)
+            })
+                .done(function (r) {
+                    AlertBox(r.message, r.success ? 'success' : 'error');
+
+                    if (r.success) {
+                        getModal().hide();
+                        loadList();                // fail par modal open rahega, data safe
+                    }
+                })
+                .fail(function (x) {
+                    AlertBox((x.responseJSON && x.responseJSON.error) || (isEdit ? 'Update failed.' : 'Create failed.'), 'error');
+                })
+                .always(function () { setSaving(false); });
+        }
+
+        // ============================================================
+        // DELETE
+        // ============================================================
+        function deleteSugarLoadingSlip(productCode, id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Loading Slip? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    url: BASE + '/Delete?productCode=' + encodeURIComponent(productCode) + '&id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    headers: afHeaders(),
+                    success: function (r) {
+                        AlertBox(r.message, r.success ? 'success' : 'error');
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({ title: 'Error!', text: (x.responseJSON && x.responseJSON.error) || 'Delete failed.', icon: 'error' });
+                    }
+                });
+            });
+        }
+    </script>
+}
+ *@
+
+
+
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Sugar Loading Slip Entry";
+}
+
+@Html.AntiForgeryToken()
+
+<style>
+    #sugarLoadingSlipModal {
+        --bs-modal-width: 95%;
+    }
+</style>
+
+<div class="view-header">
+    <h4>
+        <i class="bi bi-truck me-2 text-primary"></i>
+        Sugar Loading Slip Entry
+    </h4>
+
+    <button class="btn btn-primary"
+            asp-permission="MANAGE_SALES_SUGAR_LOADING_SLIP"
+            asp-permission-op="Add"
+            onclick="openCreate()">
+        <i class="bi bi-plus-lg me-1"></i>New Loading Slip
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="sugarLoadingSlipGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="sugarLoadingSlipModal" tabindex="-1" aria-hidden="true"
+     data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="sugarLoadingSlipModalTitle">New Loading Slip</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <input type="hidden" id="editInvoiceNumber" />
+                <input type="hidden" id="editProductCode" />
+
+                @await Html.PartialAsync("~/Views/Sales/Activities/SugarLoadingSlipEntry/Form.cshtml")
+            </div>
+
+            <div class="modal-footer">
+                <!-- PRINT: sirf saved (Edit) slip par dikhta hai -->
+                <button type="button" id="btnPrintSugarLoadingSlip"
+                        class="btn btn-outline-secondary me-auto"
+                        style="display:none;" onclick="printSugarLoadingSlip()">
+                    <i class="bi bi-printer me-1"></i>Print
+                </button>
+
+                <button type="button" id="btnSaveSugarLoadingSlip"
+                        class="btn btn-primary" onclick="saveSugarLoadingSlip()">
+                    Save
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // ============================================================
+        // CONFIG
+        // ============================================================
+        var BASE = '/sales/activities/sugar-loading-slip';
+        var PRODUCT_CODE = 1;               // Sugar
+        var CURRENT_DATA_PERIOD = 501;
+
+        // Grade master mein "quantity per bag" ka field (VB6 ReturnQuantityPerBag). Khali/0 ho to Quantity manual
+        var GRADE_BAG_FIELD = 'pgQtyPerBag';
+        // VB6 screen / print par season '2025-2026' format mein hai (IG_SEASON string)
+        var SEASON_OPTIONS = ['2024-2025', '2025-2026', '2026-2027', '2027-2028', '2028-2029'];
+
+        // ============================================================
+        // STATE
+        // ============================================================
+        var isEdit = false;
+        var gridColumns = [];
+
+        var partyData = [];             // GetParties (SP) -> [{ code, name }]
+        var productData = [];
+        var productGradeData = [];
+        var stockCache = {};            // "product~grade" -> stock list (SP)
+        var partyCombos = {};           // fieldName -> Syncfusion DropDownList
+
+        var dutyMaster = [];
+        var adviceGrades = [];
+        var suppressDutyCalc = false;
+        var dutyLoadToken = 0;
+        var rowSeq = 0;
+
+        var canEditPerm = @(Perms.Has("MANAGE_SALES_SUGAR_LOADING_SLIP", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_SUGAR_LOADING_SLIP", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        ej.grids.Grid.Inject(
+            ej.grids.Page, ej.grids.Sort, ej.grids.Filter, ej.grids.Toolbar,
+            ej.grids.ColumnChooser, ej.grids.ExcelExport, ej.grids.PdfExport
+        );
+
+        // Form fields ke groups (id = fld_<Name>, DTO property = camelCase(Name)).
+        // Transport / TCS / flags wali fields Form se hata di gayi hain, wo sirf Edit mein currentRecord se wapas jati hain.
+        var TEXT_FIELDS = ['VehicleNo', 'SaleOrderNo', 'Destination', 'DoNumber'];
+        var NUM_FIELDS = ['PaymentReceiptDataPeriod', 'PaymentReceiptNo'];
+        var DATE_FIELDS = ['DoDate'];
+
+        // Party dropdowns (Syncfusion DropDownList), sab GetParties (SP) se bharte hain
+        var PARTY_FIELDS_LIST = ['PartyCode', 'AgentCode', 'ConsigneePartyCode'];
+
+        // Edit par Form mein na dikhne wale fields (RoNumber, Transporter, Gross/Tare, TCS, IsDutyFree...) wapas bhejne ke liye,
+        // warna Update SP inhe NULL kar dega
+        var currentRecord = {};
+        var isDeliveredFlag = false;      // naye record par advice ke SA_DELIVERED se
+
+        // ============================================================
+        // SMALL HELPERS
+        // ============================================================
+        function $id(id) { return document.getElementById(id); }
+        function getModal() { return bootstrap.Modal.getOrCreateInstance($id('sugarLoadingSlipModal')); }
+        function toDate(v) { if (!v) return null; var d = new Date(v); return isNaN(d.getTime()) ? null : d; }
+        function isBlank(v) { return v === null || v === undefined || String(v).trim() === ''; }
+        function camel(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+        function nullIfEmpty(value) { return isBlank(value) ? null : value; }
+        function roundTo(v, p) { var f = Math.pow(10, p); return Math.round((v + Number.EPSILON) * f) / f; }
+
+        function num(id) {
+            var el = $id(id);
+            var v = el ? parseFloat(el.value) : NaN;
+            return isNaN(v) ? 0 : v;
+        }
+
+        function numOrNull(id) {
+            var el = $id(id);
+            var v = el ? parseFloat(el.value) : NaN;
+            return isNaN(v) ? null : v;
+        }
+
+        function setError(fieldId, errorId, message) {
+            var field = $id(fieldId);
+            var error = $id(errorId);
+            if (field) field.classList.add('is-invalid');
+            if (error) error.textContent = message;
+        }
+
+        function afHeaders() {
+            var t = document.querySelector('input[name="__RequestVerificationToken"]');
+            return t ? { 'RequestVerificationToken': t.value } : {};
+        }
+
+        function formatDateForInput(value) {
+            if (!value) return '';
+            var s = value.toString();
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+            var d = new Date(value);
+            if (isNaN(d.getTime())) return '';
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        function formatDateTimeForInput(value) {
+            if (!value) return '';
+            var s = value.toString();
+            return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) ? s.substring(0, 16) : '';
+        }
+
+        // List endpoints {result:[...]} / plain array dono chalte hain
+        function loadJson(url) {
+            return new Promise(function (resolve) {
+                $.ajax({
+                    url: url + (url.indexOf('?') === -1 ? '?' : '&') + '_=' + new Date().getTime(),
+                    type: 'GET', cache: false, dataType: 'json',
+                    success: function (r) {
+                        var list = [];
+                        if (Array.isArray(r)) list = r;
+                        else if (r && Array.isArray(r.result)) list = r.result;
+                        else if (r && Array.isArray(r.data)) list = r.data;
+                        else if (r && Array.isArray(r.items)) list = r.items;
+                        resolve(list);
+                    },
+                    error: function (x) {
+                        console.error('Lookup load failed:', url, x.status, x.responseText);
+                        resolve([]);
+                    }
+                });
+            });
+        }
+
+        async function getJson(url) {
+            var r = await fetch(url, { method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' } });
+            if (!r.ok) {
+                var err = await r.json().catch(function () { return null; });
+                throw new Error((err && err.error) || 'Request failed.');
+            }
+            return await r.json();
+        }
+
+        // ============================================================
+        // LOOKUPS
+        // ============================================================
+        var lookupsReady = Promise.all([
+            loadJson('/sales/master/product/GetAll').then(function (l) { productData = l; }),
+            loadJson('/sales/master/productgrade/GetAll').then(function (l) { productGradeData = l; }),
+            loadJson(BASE + '/GetParties').then(function (l) { partyData = l; })
+        ]).then(function () {
+            initPartyCombos();
+        });
+
+        function productNameOf(code) {
+            var p = productData.find(function (i) { return String(i.pdCode) === String(code); });
+            return p ? p.pdName : '';
+        }
+
+        function qtyPerBag(gradeCode) {
+            var g = productGradeData.find(function (i) {
+                return String(i.pgCode) === String(PRODUCT_CODE) && String(i.pgGrade) === String(gradeCode);
+            });
+            var v = g ? parseFloat(g[GRADE_BAG_FIELD]) : 0;
+            return isNaN(v) ? 0 : v;
+        }
+
+        // ============================================================
+        // PARTY DROPDOWNS (Party / Agent / Ship To / Organisation / Transporter)
+        // ============================================================
+        function initPartyCombos() {
+            var ds = partyData.map(function (p) {
+                return { code: p.code, text: p.code + ' - ' + p.name };
+            });
+
+            PARTY_FIELDS_LIST.forEach(function (field) {
+                if (partyCombos[field] || !$id('fld_' + field)) return;
+
+                var combo = new ej.dropdowns.DropDownList({
+                    dataSource: ds,
+                    fields: { text: 'text', value: 'code' },
+                    placeholder: 'Select',
+                    allowFiltering: true,
+                    filterType: 'Contains',
+                    showClearButton: true,
+                    popupHeight: '250px',
+                    zIndex: 2000
+                });
+
+                combo.appendTo('#fld_' + field);
+                partyCombos[field] = combo;
+            });
+        }
+
+        function setPartyCombo(field, code) {
+            var c = partyCombos[field];
+            if (!c) return;
+            c.value = isBlank(code) ? null : Number(code);
+        }
+
+        function getPartyValue(field) {
+            var c = partyCombos[field];
+            return (c && c.value !== null && c.value !== undefined) ? c.value : null;
+        }
+
+        // VB6: Pay RECD No se party / agent lock ho jate hain
+        function lockPartyFields(flag) {
+            ['PartyCode', 'AgentCode'].forEach(function (f) {
+                if (partyCombos[f]) partyCombos[f].readonly = !!flag;
+            });
+        }
+
+        // ============================================================
+        // NEXT LOADING SLIP NUMBER
+        // ============================================================
+        async function loadNextNumber() {
+            try {
+                var d = await getJson(BASE + '/GetNextNumber?productCode=' + PRODUCT_CODE);
+                $id('fld_InvoiceNumber').value = d.nextNumber;
+            } catch (e) {
+                console.error(e);
+                AlertBox('Unable to get next Loading Slip No', 'error');
+            }
+        }
+
+        // ============================================================
+        // PAYMENT RECEIPT LOOKUP (Pay RECD No + Dataperiod)
+        // ============================================================
+        async function onPaymentReceiptChange() {
+            var no = $id('fld_PaymentReceiptNo').value;
+
+            if (isBlank(no)) {
+                lockPartyFields(false);
+                adviceGrades = [];
+                return;
+            }
+
+            var dp = $id('fld_PaymentReceiptDataPeriod').value;
+
+            if (isBlank(dp)) {
+                AlertBox('Pay RECD Dataperiod is required.', 'error');
+                return;
+            }
+
+            try {
+                var d = await getJson(
+                    BASE + '/GetPaymentReceiptLookup?productCode=' + PRODUCT_CODE +
+                    '&paymentReceiptNo=' + encodeURIComponent(no) +
+                    '&paymentReceiptDataPeriod=' + encodeURIComponent(dp)
+                );
+
+                if (String(d.productCode) !== String(PRODUCT_CODE)) {
+                    AlertBox("Payment Receipt Generated For Product Code : '" + d.productCode + "'", 'error');
+                    $id('fld_PaymentReceiptNo').value = '';
+                    lockPartyFields(false);
+                    return;
+                }
+
+                setPartyCombo('PartyCode', d.partyCode);
+
+                $id('fld_DoNumber').value = d.doNumber ?? '';
+                $id('fld_SaleOrderNo').value = d.saleOrderNo ?? '';
+                $id('fld_DoDate').value = formatDateForInput(d.doDate);
+
+                if (!isBlank(d.adviceNo)) setPartyCombo('AgentCode', d.agentCode);
+
+                if (isBlank($id('fld_Destination').value) && d.partyCity)
+                    $id('fld_Destination').value = d.partyCity;
+
+                adviceGrades = d.grades || [];
+
+                // VB6: grid sirf naye record par advice ke grades se bharta hai
+                if (!isEdit) {
+                    isDeliveredFlag = !!d.isAdviceDelivered;
+
+                    resetDetails();
+
+                    if (adviceGrades.length) {
+                        adviceGrades.forEach(function (g) {
+                            addDetailRow({
+                                gradeCode: g.gradeCode,
+                                season: g.season,
+                                units: g.balanceQty,
+                                rate: g.rate
+                            }, true);
+                        });
+                    } else {
+                        addDetailRow();
+                    }
+
+                    recalcTotals();
+                }
+
+                lockPartyFields(true);
+            } catch (e) {
+                AlertBox(e.message === 'Request failed.' ? 'Payment Receipt Does Not Exist' : e.message, 'error');
+                $id('fld_PaymentReceiptNo').value = '';
+                lockPartyFields(false);
+            }
+        }
+
+        // ============================================================
+        // DEAL LOOKUP (Pay RECD No blank ho tab)
+        // ============================================================
+        async function onDealChange() {
+            var deal = $id('fld_SaleOrderNo').value;
+
+            if (isBlank(deal) || !isBlank($id('fld_PaymentReceiptNo').value))
+                return;
+
+            try {
+                var d = await getJson(BASE + '/GetDealLookup?dealNo=' + encodeURIComponent(deal));
+
+                setPartyCombo('PartyCode', d.partyCode);
+                setPartyCombo('AgentCode', d.agentCode);
+
+                $id('fld_DoNumber').value = d.doNumber ?? '';
+                $id('fld_DoDate').value = formatDateForInput(d.doDate);
+            } catch (e) {
+                AlertBox(e.message === 'Request failed.' ? 'Wrong Advice No' : e.message, 'error');
+                $id('fld_SaleOrderNo').value = '';
+            }
+        }
+
+        $id('fld_PaymentReceiptNo').addEventListener('change', onPaymentReceiptChange);
+
+        $id('fld_PaymentReceiptDataPeriod').addEventListener('change', function () {
+            if (!isBlank($id('fld_PaymentReceiptNo').value)) onPaymentReceiptChange();
+        });
+
+        $id('fld_SaleOrderNo').addEventListener('change', onDealChange);
+
+        // ============================================================
+        // GRID
+        // ============================================================
+        (function () {
+            var tmpl = '';
+
+            if (canEditPerm) {
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" ' +
+                    'onclick="openEdit(&quot;${productCode}&quot;, &quot;${invoiceNumber}&quot;)">' +
+                    '<i class="bi bi-pencil"></i></button>';
+            }
+
+            // if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteSugarLoadingSlip(&quot;${productCode}&quot;, &quot;${invoiceNumber}&quot;)"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center', template: tmpl });
+            }
+        })();
+
+        gridColumns.push(
+            { field: 'invoiceNumber', headerText: 'Loading Slip No', isPrimaryKey: true, width: 130, textAlign: 'Right' },
+            { field: 'invoiceDate', headerText: 'Date', width: 120, type: 'date', format: 'dd/MM/yyyy' },
+            { field: 'partyName', headerText: 'Party', width: 240 },
+            { field: 'agentName', headerText: 'Agent', width: 220 },
+            { field: 'vehicleNo', headerText: 'Vehicle No', width: 140 },
+            { field: 'doNumber', headerText: 'D.O. No', width: 120 },
+            { field: 'totalQuantity', headerText: 'Total Qty', width: 120, textAlign: 'Right', format: 'N2' },
+            { field: 'totalAmount', headerText: 'Total Amount', width: 140, textAlign: 'Right', format: 'N2' }
+        );
+
+        var exportColumns = gridColumns
+            .filter(function (c) { return c.field !== 'actions'; })
+            .map(function (c) {
+                var e = Object.assign({}, c);
+                delete e.width; delete e.template; delete e.clipMode; delete e.textAlign;
+                return e;
+            });
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            columns: gridColumns,
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            filterSettings: { type: 'Excel' },
+            allowExcelExport: true,
+            allowPdfExport: true,
+            toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser'],
+            pageSettings: { pageSize: 20 },
+
+            toolbarClick: function (args) {
+                var id = args.item.id || '';
+
+                if (id.indexOf('excelexport') !== -1) {
+                    var title = { fontSize: 18, bold: true, hAlign: 'Center', borders: { color: '#000000', lineStyle: 'Thin' } };
+                    var sub = { fontSize: 11, italic: true, hAlign: 'Center', borders: { color: '#000000', lineStyle: 'Thin' } };
+                    grid.excelExport({
+                        fileName: 'SugarLoadingSlip.xlsx',
+                        columns: exportColumns,
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                { cells: [{ colSpan: exportColumns.length, value: 'Sugar Loading Slip Report', style: title }] },
+                                { cells: [{ colSpan: exportColumns.length, value: 'Generated On : ' + new Date().toLocaleString(), style: sub }] }
+                            ]
+                        }
+                    });
+                }
+
+                if (id.indexOf('pdfexport') !== -1) {
+                    grid.pdfExport({
+                        fileName: 'SugarLoadingSlip.pdf',
+                        pageOrientation: 'Landscape',
+                        pageSize: 'A4',
+                        fitColumnsToPage: true,
+                        columns: exportColumns,
+                        header: {
+                            fromTop: 0, height: 70,
+                            contents: [
+                                { type: 'Text', value: 'Sugar Loading Slip Report', position: { x: 180, y: 20 },
+                                  style: { textBrushColor: '#000000', fontSize: 18, hAlign: 'Center', bold: true } },
+                                { type: 'Text', value: 'Generated On : ' + new Date().toLocaleString(), position: { x: 160, y: 45 },
+                                  style: { textBrushColor: '#000000', fontSize: 10, hAlign: 'Center', italic: true } }
+                            ]
+                        }
+                    });
+                }
+            },
+
+            excelHeaderQueryCellInfo: function (args) {
+                args.style = args.style || {};
+                args.style.bold = true;
+                args.style.backColor = '#4472C4';
+                args.style.fontColor = '#FFFFFF';
+                args.style.hAlign = 'Center';
+                args.style.borders = { color: '#000000', lineStyle: 'Thin' };
+            },
+
+            excelQueryCellInfo: function (args) {
+                args.style = args.style || {};
+                args.style.borders = { color: '#000000', lineStyle: 'Thin' };
+            }
+        });
+
+        grid.appendTo('#sugarLoadingSlipGrid');
+
+        // Tab badalne par Syncfusion controls ka layout refresh
+        document.querySelectorAll('#sugarLoadingSlipTabs [data-bs-toggle="tab"]').forEach(function (tab) {
+            tab.addEventListener('shown.bs.tab', function () {
+                window.dispatchEvent(new Event('resize'));
+
+                document.querySelectorAll('#sugarLoadingSlipTabContent .e-control').forEach(function (element) {
+                    var control = element.ej2_instances && element.ej2_instances[0];
+                    if (control && typeof control.refresh === 'function') {
+                        try { control.refresh(); } catch (e) { }
+                    }
+                });
+            });
+        });
+
+        function loadList() {
+            $.ajax({
+                url: BASE + '/GetAll?productCode=' + PRODUCT_CODE + '&pageNumber=1&pageSize=5000&_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = (r.result || []).map(function (x) {
+                        x.invoiceDate = toDate(x.invoiceDate);
+                        return x;
+                    });
+                },
+                error: function (x) {
+                    console.error('Loading Slip List Error:', x);
+                    AlertBox('Unable to load Loading Slips.', 'error');
+                }
+            });
+        }
+
+        loadList();
+
+        // ============================================================
+        // DETAIL ROWS (Invoice_Grade)
+        // ============================================================
+        function destroyRow(row) {
+            ['_gradeCombo', '_stockCombo', '_seasonCombo'].forEach(function (k) {
+                if (row[k]) {
+                    try { row[k].destroy(); } catch (e) { }
+                    row[k] = null;
+                }
+            });
+        }
+
+        function resetDetails() {
+            var body = $id('sugarLoadingSlipDetailBody');
+            body.querySelectorAll('tr').forEach(destroyRow);
+            body.innerHTML = '';
+        }
+
+        function renumberDetails() {
+            $id('sugarLoadingSlipDetailBody').querySelectorAll('tr').forEach(function (row, i) {
+                row.querySelector('[data-field="srNo"]').value = i + 1;
+            });
+        }
+
+        // Har combo ke liye cell mein fresh <input> banata hai aur uska selector deta hai
+        function freshInput(row, cell) {
+            var td = row.querySelector('[data-cell="' + cell + '"]');
+            var id = 'slp_' + cell + '_' + (++rowSeq);
+            td.innerHTML = '<input type="text" id="' + id + '" class="form-control form-control-sm" />';
+            return '#' + id;
+        }
+
+        function buildGradeCombo(row, selectedGrade) {
+            var sel = freshInput(row, 'grade');
+
+            var list = productGradeData.filter(function (g) { return String(g.pgCode) === String(PRODUCT_CODE); });
+
+            row._gradeCombo = createLookupCombo(sel, list, 'Grade', {
+                textField: 'pgName', valueField: 'pgGrade', concatFields: true
+            });
+
+            if (row._gradeCombo && !isBlank(selectedGrade)) row._gradeCombo.value = selectedGrade;
+
+            // change handler value set karne ke BAAD lagao
+            if (row._gradeCombo) {
+                row._gradeCombo.change = function (args) {
+                    if (args && args.isInteracted === false) return;
+                    applyAdviceGrade(row);
+                    buildStockCombo(row, null);        // stock grade ke hisaab se badalta hai
+                    recalcRow(row);
+                };
+            }
+        }
+
+        // Stock Location: Sugar_Loading_Slip_Stock_Lookup (product + grade), VB6 stock help jaisa
+        async function getStocksForGrade(grade) {
+            if (isBlank(grade)) return [];
+            var key = PRODUCT_CODE + '~' + grade;
+            if (!stockCache[key])
+                stockCache[key] = await loadJson(BASE + '/GetStocks?productCode=' + PRODUCT_CODE + '&gradeCode=' + encodeURIComponent(grade));
+            return stockCache[key];
+        }
+
+        async function buildStockCombo(row, selectedStock) {
+            var grade = row._gradeCombo ? row._gradeCombo.value : null;
+            var list = await getStocksForGrade(grade);
+
+            if (!row.isConnected) return;               // row beech mein hat gayi
+
+            if (row._stockCombo) { try { row._stockCombo.destroy(); } catch (e) { } row._stockCombo = null; }
+
+            var sel = freshInput(row, 'stock');
+            row._stockCombo = createLookupCombo(sel, list, 'Stock Location', {
+                textField: 'name', valueField: 'code', concatFields: true
+            });
+
+            if (!row._stockCombo) return;
+
+            if (!isBlank(selectedStock)) row._stockCombo.value = selectedStock;
+            else if (list.length === 1) row._stockCombo.value = list[0].code;     // ek hi stock ho to auto-select
+        }
+
+        function buildSeasonCombo(row, selectedSeason) {
+            var sel = freshInput(row, 'season');
+            var opts = SEASON_OPTIONS.slice();
+
+            if (!isBlank(selectedSeason) && opts.indexOf(String(selectedSeason)) === -1)
+                opts.push(String(selectedSeason));
+
+            row._seasonCombo = createLookupCombo(
+                sel,
+                opts.map(function (v) { return { text: v, code: v }; }),
+                'Season',
+                { textField: 'text', valueField: 'code', concatFields: false }
+            );
+
+            if (row._seasonCombo && !isBlank(selectedSeason)) row._seasonCombo.value = selectedSeason;
+        }
+
+        // Grade badalne par advice (SA_QUOTA) ka season / rate le lo (VB6 UpdateRate / AddRateDifference)
+        function applyAdviceGrade(row) {
+            if (!adviceGrades.length || !row._gradeCombo) return;
+
+            var g = adviceGrades.find(function (a) { return String(a.gradeCode) === String(row._gradeCombo.value); });
+            if (!g) return;
+
+            if (row._seasonCombo && !isBlank(g.season)) row._seasonCombo.value = g.season;
+
+            var rateEl = row.querySelector('[data-field="rate"]');
+            if (isBlank(rateEl.value) || parseFloat(rateEl.value) === 0) rateEl.value = g.rate ?? '';
+        }
+
+        function addDetailRow(detail, skipTotals) {
+            detail = detail || {};
+
+            var body = $id('sugarLoadingSlipDetailBody');
+            if (!body) return;
+
+            var row = document.createElement('tr');
+
+            row.innerHTML =
+                '<td><input type="number" class="form-control form-control-sm" data-field="srNo" readonly /></td>' +
+                '<td data-cell="grade"></td>' +
+                '<td data-cell="stock"></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="units" step="0.01" min="0" /></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="quantity" step="0.01" min="0" /></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="rate" step="0.01" min="0" /></td>' +
+                '<td data-cell="season"></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="amount" readonly tabindex="-1" /></td>' +
+                '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btnRemoveSugarLoadingSlipDetail" title="Remove"><i class="bi bi-trash"></i></button></td>';
+
+            body.appendChild(row);
+
+            row.querySelector('[data-field="units"]').value = detail.units ?? '';
+            row.querySelector('[data-field="rate"]').value = detail.rate ?? '';
+
+            buildGradeCombo(row, detail.gradeCode);
+            buildStockCombo(row, detail.stockCode);
+            buildSeasonCombo(row, detail.season);
+
+            // Quantity: saved ho to wahi, warna Unit x qty-per-bag (VB6 txtUnit_Validate)
+            var qty = detail.quantity;
+
+            if (isBlank(qty) && !isBlank(detail.units)) {
+                var perBag = qtyPerBag(detail.gradeCode);
+                if (perBag > 0) qty = roundTo(parseFloat(detail.units) * perBag, 2);
+            }
+
+            row.querySelector('[data-field="quantity"]').value = qty ?? '';
+
+            renumberDetails();
+            recalcRow(row, skipTotals);
+        }
+
+        // Transporter Amount ab Form mein nahi hai: field ho to wahi, warna saved record ki value
+        function transporterAmt() {
+            return $id('fld_TransporterAmount') ? num('fld_TransporterAmount') : (parseFloat(currentRecord.transporterAmount) || 0);
+        }
+
+        function recalcRow(row, skipTotals) {
+            var qty = parseFloat(row.querySelector('[data-field="quantity"]').value) || 0;
+            var rate = parseFloat(row.querySelector('[data-field="rate"]').value) || 0;
+
+            row.querySelector('[data-field="amount"]').value = roundTo(qty * rate, 2);
+
+            if (!skipTotals) recalcTotals();
+        }
+
+        $id('btnAddSugarLoadingSlipDetail').addEventListener('click', function () { addDetailRow(); });
+
+        $id('sugarLoadingSlipDetailBody').addEventListener('click', function (e) {
+            var btn = e.target.closest('.btnRemoveSugarLoadingSlipDetail');
+            if (!btn) return;
+
+            var row = btn.closest('tr');
+            destroyRow(row);
+            row.remove();
+
+            renumberDetails();
+            recalcTotals();
+        });
+
+        $id('sugarLoadingSlipDetailBody').addEventListener('input', function (e) {
+            var row = e.target.closest('tr');
+            if (!row) return;
+
+            if (e.target.matches('[data-field="units"]')) {
+                // VB6: Quantity = Unit x qty per bag
+                var perBag = qtyPerBag(row._gradeCombo ? row._gradeCombo.value : null);
+
+                if (perBag > 0) {
+                    row.querySelector('[data-field="quantity"]').value =
+                        roundTo((parseFloat(e.target.value) || 0) * perBag, 2);
+                }
+
+                recalcRow(row);
+            } else if (e.target.matches('[data-field="quantity"], [data-field="rate"]')) {
+                recalcRow(row);
+            }
+        });
+
+        // ============================================================
+        // DUTIES (Inv_Duties) -- VB6 LoadDuties / CalculateDuty
+        // ============================================================
+        async function loadDuties(saved) {
+            var token = ++dutyLoadToken;
+
+            var url = BASE + '/GetDuties?productCode=' + PRODUCT_CODE +
+                '&saleType=' + (parseInt($id('fld_SaleType').value) || 0) +
+                '&taxType=' + (parseInt($id('fld_TaxType').value) || 0);
+
+            var list = await loadJson(url);
+
+            if (token !== dutyLoadToken) return;
+
+            dutyMaster = list || [];
+
+            var body = $id('sugarLoadingSlipDutyBody');
+            body.innerHTML = '';
+
+            dutyMaster.forEach(function (d) {
+                var col = document.createElement('div');
+                col.className = 'col-sm-6 mb-2';
+
+                col.innerHTML =
+                    '<label class="form-label mb-1">' + (d.dutyName || d.dutyCode) + '</label>' +
+                    '<input type="number" step="0.01" class="form-control form-control-sm" id="duty_' + d.dutyCode + '" ' +
+                    'data-duty="' + d.dutyCode + '" ' + (d.isEditable ? '' : 'readonly tabindex="-1"') + ' />';
+
+                body.appendChild(col);
+
+                if (d.isEditable) {
+                    col.querySelector('input').addEventListener('input', function () {
+                        this.dataset.manual = '1';
+                        recalcTotals(true);
+                    });
+                }
+            });
+
+            if (saved && saved.length) {
+                saved.forEach(function (s) {
+                    var el = $id('duty_' + s.dutyCode);
+
+                    if (el) {
+                        el.value = s.amount;
+                        if (el.hasAttribute('readonly') === false) el.dataset.manual = '1';
+                    }
+                });
+
+                recalcTotals(true);              // saved duties dobara calculate nahi karte
+            } else {
+                recalcTotals();
+            }
+        }
+
+        function calcDuties() {
+            var amount = num('fld_Amount');
+            var qty = num('fld_TotalQuantity');
+            var freight = transporterAmt();
+            var vals = {};
+
+            dutyMaster.forEach(function (d) {
+                var box = $id('duty_' + d.dutyCode);
+                if (!box) return;
+
+                if (box.dataset.manual === '1') {
+                    vals[d.dutyCode] = parseFloat(box.value) || 0;
+                    return;
+                }
+
+                var base = 0;
+
+                if (d.dependsOn) {
+                    d.dependsOn.split(',').forEach(function (c) {
+                        c = c.trim();
+                        if (!c) return;
+
+                        if (vals[c] !== undefined) base += vals[c];
+                        else {
+                            var b = $id('duty_' + c);
+                            base += b ? (parseFloat(b.value) || 0) : 0;
+                        }
+                    });
+                }
+
+                if (d.includeFreight) base += freight;
+
+                var rate = d.rateOrAmount || 0;
+                var v;
+
+                if (d.onAmount) v = (amount + base) * rate / 100;     // % of product amount (+ dependent duties)
+                else if (base === 0) v = qty * rate;                   // per-quantity duty
+                else v = base * rate / 100;
+
+                v = roundTo(v, d.precision || 0);
+
+                box.value = v;
+                vals[d.dutyCode] = v;
+            });
+        }
+
+        // ============================================================
+        // TOTALS -- VB6 SetAmount
+        // Total = Product Amount + Tot. Duty + Transporter Amount (Round Off VB6 mein comment, isliye 0)
+        // ============================================================
+        function recalcTotals(skipDutyCalc) {
+            var qty = 0, amount = 0;
+
+            $id('sugarLoadingSlipDetailBody').querySelectorAll('tr').forEach(function (row) {
+                qty += parseFloat(row.querySelector('[data-field="quantity"]').value) || 0;
+                amount += parseFloat(row.querySelector('[data-field="amount"]').value) || 0;
+            });
+
+            $id('fld_TotalQuantity').value = roundTo(qty, 2);
+            $id('fld_Amount').value = roundTo(amount, 2);
+
+            if (!skipDutyCalc && !suppressDutyCalc) calcDuties();
+
+            var duty = 0;
+
+            document.querySelectorAll('#sugarLoadingSlipDutyBody [data-duty]').forEach(function (el) {
+                duty += parseFloat(el.value) || 0;
+            });
+
+            $id('fld_TotalDuty').value = roundTo(duty, 2);
+            $id('fld_RoundOff').value = 0;
+            $id('fld_TotalAmount').value = roundTo(amount + duty + transporterAmt(), 2);
+        }
+
+        $id('fld_SaleType').addEventListener('change', function () { loadDuties(null); });
+        $id('fld_TaxType').addEventListener('change', function () { loadDuties(null); });
+
+        // ============================================================
+        // FORM
+        // ============================================================
+        function setPkReadOnly(flag) {
+            document.querySelectorAll('#sugarLoadingSlipModal [data-pk-field]').forEach(function (el) { el.readOnly = flag; });
+        }
+
+        function setDefaults() {
+            $id('fld_ProductCode').value = PRODUCT_CODE;
+            $id('fld_ProductName').value = productNameOf(PRODUCT_CODE);
+            $id('fld_ProductCode').readOnly = true;
+
+            $id('fld_InvoiceDate').value = formatDateForInput(new Date());
+            $id('fld_PaymentReceiptDataPeriod').value = CURRENT_DATA_PERIOD;
+            $id('fld_SaleType').value = '0';
+            $id('fld_TaxType').value = '0';
+
+            $id('fld_TotalQuantity').value = 0;
+            $id('fld_Amount').value = 0;
+            $id('fld_TotalDuty').value = 0;
+            $id('fld_RoundOff').value = 0;
+            $id('fld_TotalAmount').value = 0;
+        }
+
+        function clearAllFields() {
+            document.querySelectorAll('#sugarLoadingSlipForm input').forEach(function (el) {
+                if (el.closest('.e-control-wrapper')) return;          // Syncfusion dropdowns neeche alag clear hote hain
+                if (el.type === 'checkbox') el.checked = false; else el.value = '';
+            });
+
+            PARTY_FIELDS_LIST.forEach(function (f) { setPartyCombo(f, null); });
+
+            adviceGrades = [];
+            dutyMaster = [];
+            currentRecord = {};
+            isDeliveredFlag = false;
+
+            $id('sugarLoadingSlipDutyBody').innerHTML = '';
+        }
+
+        function fillForm(s) {
+            $id('fld_ProductCode').value = s.productCode ?? '';
+            $id('fld_ProductName').value = productNameOf(s.productCode);
+            $id('fld_InvoiceNumber').value = s.invoiceNumber ?? '';
+            $id('fld_InvoiceDate').value = formatDateForInput(s.invoiceDate);
+
+            TEXT_FIELDS.forEach(function (n) { $id('fld_' + n).value = s[camel(n)] ?? ''; });
+            NUM_FIELDS.forEach(function (n) { $id('fld_' + n).value = s[camel(n)] ?? ''; });
+            DATE_FIELDS.forEach(function (n) { $id('fld_' + n).value = formatDateForInput(s[camel(n)]); });
+
+            PARTY_FIELDS_LIST.forEach(function (f) { setPartyCombo(f, s[camel(f)]); });
+
+            $id('fld_SaleType').value = String(s.saleType ?? 0);
+            $id('fld_TaxType').value = String(s.taxType ?? 0);
+        }
+
+        function clearValidation() {
+            document.querySelectorAll('#sugarLoadingSlipModal .is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+            document.querySelectorAll('#sugarLoadingSlipDetailBody tr.table-danger').forEach(function (el) { el.classList.remove('table-danger'); });
+            document.querySelectorAll('#sugarLoadingSlipModal .invalid-feedback').forEach(function (el) { el.textContent = ''; });
+        }
+
+        function setSaving(flag) {
+            var b = $id('btnSaveSugarLoadingSlip');
+            b.disabled = flag;
+            b.textContent = flag ? 'Saving...' : 'Save';
+        }
+
+        // ============================================================
+        // OPEN CREATE / EDIT
+        // ============================================================
+        async function openCreate() {
+            isEdit = false;
+
+            clearValidation();
+
+            await lookupsReady;
+
+            clearAllFields();
+
+            $id('editInvoiceNumber').value = '';
+            $id('editProductCode').value = '';
+            $id('sugarLoadingSlipModalTitle').textContent = 'New Loading Slip';
+
+            suppressDutyCalc = false;
+
+            setDefaults();
+            resetDetails();
+            addDetailRow(null, true);
+            lockPartyFields(false);
+
+            await loadNextNumber();                // auto number, user change nahi kar sakta
+
+            setPkReadOnly(true);
+
+            await loadDuties(null);
+
+            // PRINT: naye slip par print nahi (pehle save hona chahiye)
+            $id('btnPrintSugarLoadingSlip').style.display = 'none';
+
+            getModal().show();
+        }
+
+        async function openEdit(productCode, id) {
+            clearValidation();
+            isEdit = true;
+
+            try {
+                var slip = await getJson(
+                    BASE + '/GetById?productCode=' + encodeURIComponent(productCode) + '&id=' + encodeURIComponent(id)
+                );
+
+                await lookupsReady;
+
+                $id('sugarLoadingSlipModalTitle').textContent = 'Edit Loading Slip';
+                $id('editInvoiceNumber').value = id;
+                $id('editProductCode').value = productCode;
+
+                clearAllFields();
+                currentRecord = slip;
+                fillForm(slip);
+
+                // Saved record: duties / amounts dobara calculate nahi karte
+                suppressDutyCalc = true;
+
+                resetDetails();
+
+                if (slip.grades && slip.grades.length) {
+                    slip.grades.forEach(function (g) { addDetailRow(g, true); });
+                } else {
+                    addDetailRow(null, true);
+                }
+
+                await loadDuties(slip.duties || []);
+
+                $id('fld_TotalAmount').value = slip.totalAmount ?? $id('fld_TotalAmount').value;
+
+                suppressDutyCalc = false;
+
+                lockPartyFields(!isBlank(slip.paymentReceiptNo));
+                setPkReadOnly(true);
+                $id('fld_ProductCode').readOnly = true;
+
+                // PRINT: saved slip par print button dikhao
+                $id('btnPrintSugarLoadingSlip').style.display = '';
+
+                getModal().show();
+            } catch (error) {
+                console.error('Error loading Loading Slip:', error);
+                AlertBox(error.message || 'Unable to load Loading Slip details.', 'error');
+            }
+        }
+
+        // ============================================================
+        // PRINT (wkhtmltopdf PDF, naye tab mein)
+        // ============================================================
+        function printSugarLoadingSlip() {
+            var pc = $id('editProductCode').value;
+            var id = $id('editInvoiceNumber').value;
+
+            if (!pc || !id) return;
+
+            window.open(BASE + '/Print?productCode=' + encodeURIComponent(pc) +
+                        '&id=' + encodeURIComponent(id), '_blank');
+        }
+
+        // ============================================================
+        // COLLECT + SAVE (Create + Update)
+        // ============================================================
+        function collectGrades() {
+            var list = [], error = null, seenKeys = {};
+
+            $id('sugarLoadingSlipDetailBody').querySelectorAll('tr').forEach(function (row, i) {
+                var grade = row._gradeCombo ? row._gradeCombo.value : null;
+                var stock = row._stockCombo ? row._stockCombo.value : null;
+                var season = row._seasonCombo ? row._seasonCombo.value : null;
+
+                var units = parseFloat(row.querySelector('[data-field="units"]').value);
+                var qty = parseFloat(row.querySelector('[data-field="quantity"]').value);
+
+                var rateV = row.querySelector('[data-field="rate"]').value;
+                var rate = rateV !== '' ? parseFloat(rateV) : 0;
+
+                if (!error) {
+                    var msg = null;
+
+                    if (isBlank(grade)) msg = 'Grade is required.';
+                    else if (isNaN(qty) || qty <= 0) msg = 'Quantity must be greater than 0.';
+                    else if (isNaN(rate) || rate < 0) msg = 'Rate cannot be negative.';
+                    else {
+                        var key = grade + '~' + (isBlank(season) ? '' : season);
+                        if (seenKeys[key]) msg = 'Duplicate Grade / Season combination.';
+                        seenKeys[key] = true;
+                    }
+
+                    if (msg) {
+                        error = 'Detail row ' + (i + 1) + ': ' + msg;
+                        row.classList.add('table-danger');
+                    }
+                }
+
+                list.push({
+                    srNo: i + 1,
+                    gradeCode: parseInt(grade) || 0,
+                    stockCode: parseInt(stock) || 0,
+                    units: isNaN(units) ? 0 : units,
+                    quantity: isNaN(qty) ? 0 : qty,
+                    rate: rate,
+                    season: isBlank(season) ? null : String(season)
+                });
+            });
+
+            return { list: list, error: error };
+        }
+
+        function collectDuties() {
+            var list = [];
+
+            document.querySelectorAll('#sugarLoadingSlipDutyBody [data-duty]').forEach(function (el) {
+                list.push({ dutyCode: el.dataset.duty, amount: parseFloat(el.value) || 0 });
+            });
+
+            return list;
+        }
+
+        function saveSugarLoadingSlip() {
+            clearValidation();
+
+            var valid = true;
+            var number = $id('fld_InvoiceNumber').value;
+            var date = $id('fld_InvoiceDate').value;
+            var party = getPartyValue('PartyCode');
+
+            if (!isEdit && !number) {
+                setError('fld_InvoiceNumber', 'err_InvoiceNumber', 'Loading Slip No is required.');
+                valid = false;
+            }
+
+            if (!date) {
+                setError('fld_InvoiceDate', 'err_InvoiceDate', 'Date is required.');
+                valid = false;
+            }
+
+            if (isBlank(party)) {
+                setError('fld_PartyCode', 'err_PartyCode', 'Party is required.');
+                valid = false;
+            }
+
+            var grades = collectGrades();
+
+            if (!grades.list.length) {
+                AlertBox('At least one Rate Detail row is required.', 'error');
+                valid = false;
+            } else if (grades.error) {
+                AlertBox(grades.error, 'error');
+                valid = false;
+            }
+
+            if (!valid) {
+                // Field error kisi aur tab / dropdown ke neeche chhup sakta hai, isliye alert + Basic tab par wapas
+                var firstErr = document.querySelector('#sugarLoadingSlipModal .invalid-feedback:not(:empty)');
+
+                if (firstErr) {
+                    AlertBox(firstErr.textContent, 'error');
+                    var basicTab = $id('basic-tab');
+                    if (basicTab) bootstrap.Tab.getOrCreateInstance(basicTab).show();
+                }
+
+                return;
+            }
+
+            var dto = {
+                productCode: PRODUCT_CODE,
+                invoiceNumber: parseInt(number) || 0,
+                dataPeriod: CURRENT_DATA_PERIOD,
+                invoiceDate: date,
+                saleType: parseInt($id('fld_SaleType').value) || 0,
+                taxType: parseInt($id('fld_TaxType').value) || 0,
+
+                // server dobara calculate karta hai
+                amount: num('fld_Amount'),
+                totalAmount: num('fld_TotalAmount'),
+
+                grades: grades.list,
+                duties: collectDuties()
+            };
+
+            TEXT_FIELDS.forEach(function (n) { dto[camel(n)] = nullIfEmpty($id('fld_' + n).value); });
+            NUM_FIELDS.forEach(function (n) { dto[camel(n)] = numOrNull('fld_' + n); });
+            DATE_FIELDS.forEach(function (n) { dto[camel(n)] = nullIfEmpty($id('fld_' + n).value); });
+
+            // Dropdown se selected code (visible text nahi)
+            PARTY_FIELDS_LIST.forEach(function (f) { dto[camel(f)] = getPartyValue(f); });
+            dto.partyCode = parseInt(party) || 0;
+
+            if (isEdit) {
+                // Form mein na dikhne wale fields (Transporter, Gross/Tare, TCS, flags...) saved value ke saath wapas
+                dto = Object.assign({}, currentRecord, dto);
+            } else {
+                dto.isDelivered = isDeliveredFlag;       // VB6: naye record par advice ke SA_DELIVERED se
+            }
+
+            var url = isEdit
+                ? BASE + '/Update?productCode=' + encodeURIComponent($id('editProductCode').value) +
+                  '&id=' + encodeURIComponent($id('editInvoiceNumber').value)
+                : BASE + '/Create';
+
+            setSaving(true);
+
+            $.ajax({
+                url: url,
+                method: 'POST',
+                contentType: 'application/json',
+                headers: afHeaders(),
+                data: JSON.stringify(dto)
+            })
+                .done(function (r) {
+                    AlertBox(r.message, r.success ? 'success' : 'error');
+
+                    if (r.success) {
+                        getModal().hide();
+                        loadList();                // fail par modal open rahega, data safe
+                    }
+                })
+                .fail(function (x) {
+                    AlertBox((x.responseJSON && x.responseJSON.error) || (isEdit ? 'Update failed.' : 'Create failed.'), 'error');
+                })
+                .always(function () { setSaving(false); });
+        }
+
+        // ============================================================
+        // DELETE
+        // ============================================================
+        function deleteSugarLoadingSlip(productCode, id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Loading Slip? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    url: BASE + '/Delete?productCode=' + encodeURIComponent(productCode) + '&id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    headers: afHeaders(),
+                    success: function (r) {
+                        AlertBox(r.message, r.success ? 'success' : 'error');
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({ title: 'Error!', text: (x.responseJSON && x.responseJSON.error) || 'Delete failed.', icon: 'error' });
+                    }
+                });
+            });
+        }
+    </script>
+}

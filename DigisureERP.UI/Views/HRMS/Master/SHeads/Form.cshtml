@@ -1,0 +1,142 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for SHeads — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Salary Head Code<span class="text-danger">*</span></label>
+            <input id="fld_ShCode" class="form-control" type="text" data-pk-field="true" />
+            <div id="err_sheadsCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Salary Head Name<span class="text-danger">*</span></label>
+            <input id="fld_ShName" class="form-control" type="text" />
+            <div id="err_sheadsName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Salary Head Nature<span class="text-danger">*</span></label>
+            <input id="fld_ShNature" class="form-control" type="number" />
+            <div id="err_sheadsNature" class="invalid-feedback"></div>
+
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+            <input id="fld_ShType" class="form-check-input" type="checkbox" />
+            <label class="form-check-label" for="fld_ShType">Salary Head Type<span class="text-danger">*</span></label>
+
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShWorkingDays" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShWorkingDays">Working Days</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShDaysEntry" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShDaysEntry">Days Entry</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Account Code</label>
+            <select id="fld_ShAcCode" class="form-control">
+                  <option value="">-- Select AC Code --</option>
+            </select>
+        <div id="err_sheadsAcCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Detail Cost Head Code</label>
+            <select id="fld_ShDcCode" class="form-control">
+                 <option value="">-- Select DC Code --</option>
+            </select>
+            <div id="err_sheadsDcCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Cost Centre Code</label>
+            <select id="fld_ShCcCode" class="form-control">
+                 <option value="">-- Select CC Code --</option>
+            </select>
+            <div id="err_sheadsCcCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShEmpWise" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShEmpWise">Employee Wise</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Short Name<span class="text-danger">*</span></label>
+            <input id="fld_ShShortName" class="form-control" type="text" />
+            <div id="err_sheadsShortName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Multi Factor</label>
+            <input id="fld_ShMultiFactor" class="form-control" type="number" />
+            <div id="err_sheadsMultiFactor" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShConsiderForIncometax" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShConsiderForIncometax">Is Consider For Income Tax</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShConsiderForIncomtax" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShConsiderForIncomtax">Consider For Income Tax</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShDeductionFromEarning" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShDeductionFromEarning">Deduction From Earning</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShExcludeLeave" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShExcludeLeave">Exclude Leave</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Applicable Department</label>
+            <input id="fld_ShApplicableDept" class="form-control" type="text" />
+            <div id="err_sheadsApplicableDept" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShConsiderForOverTime" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShConsiderForOverTime">Is Consider For Over Time</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Head Type</label>
+            <input id="fld_ShHeadType" class="form-control" type="number" />
+            <div id="err_sheadsHeadType" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Print Order</label>
+            <input id="fld_ShPrintOrder" class="form-control" type="number" />
+            <div id="err_sheadsPrintOrder" class="invalid-feedback"></div> 
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_ShBasedOn" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_ShBasedOn">Based ON</label>
+            </div>
+        </div>
+</div>

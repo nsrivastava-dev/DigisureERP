@@ -1,0 +1,775 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Narrations";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Narrations</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_NARRATIONS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Narration</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="narrationsGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="narrationsModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="narrationsModalTitle">New Narration</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editNarrationsId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/finance/master/Narrations/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveNarrations()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_NARRATIONS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_NARRATIONS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        var gridColumns = [];
+        var accountsLookup = [];
+        var accountsCombo = createLookupCombo("#fld_NAcCode", "/finance/master/accounts/GetLookup", "A/c Code",
+            {
+                textField: "name",
+                valueField: "id",
+                concatFields: true,
+                enableVirtualization: false,
+                placeholder: "Select A/c Code",
+                callback: function (list) {
+                    accountsLookup.push.apply(accountsLookup, list);
+                    grid.refresh();
+                }
+            }
+        );
+        function accountDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = accountsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function detailHeadDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = detailCostHeadsLookup.find(function (r) { return String(r.detailCostHeadCode) === String(code); });
+            return row ? (code + ' — ' + (row.detailCostHeadName || '')) : String(code);
+        }
+
+        function costCentreCodeDisplay(cCode, cDetail) {
+            if (cCode === null || cCode === undefined || cCode === '') return '';
+            var row = costCentresLookup.find(function (r) { return String(r.costCentreCode) === String(cCode) && String(r.costCentreDetailHead) === String(cDetail); });
+            return row ? (cCode + ' — ' + (row.costCentreName || '')) : String(cCode);
+        }
+        function exactId(list, field, code) {
+            if (code === null || code === undefined || code === '') return null;
+            var item = list.find(function (r) { return String(r[field]).trim() === String(code).trim(); });
+            return item ? item[field] : code;
+        }
+
+        // ======== Cost Centre (Detail Head -> Code, linked) ============= Start
+
+        var detailCostHeadsLookup = [];
+        var costCentresLookup = [];
+        var suppressCascade = false;
+        var detailHeadCombo = createLookupCombo("#fld_NCDetail", [], "Detail Head",
+            {
+                textField: "displayText",
+                valueField: "detailCostHeadCode",
+                enableVirtualization: false,
+                placeholder: "Select Detail Head",
+                change: function (args) {
+                    if (suppressCascade) return;
+                    if (args && args.isInteracted === false) return;
+                    populateCostCentreDropdown(detailHeadCombo.value);
+                }
+            }
+        );
+        function loadDetailCostHeadsLookup(callback) {
+            $.get('/Finance/Master/DetailCostHead/GetAll', function (r) {
+                var list = (r && r.result) || r || [];
+                detailCostHeadsLookup.push.apply(detailCostHeadsLookup, list);
+                detailHeadCombo.dataSource = list.map(function (item) {
+                    return {
+                        detailCostHeadCode: item.detailCostHeadCode,
+                        detailCostHeadName: item.detailCostHeadName,
+                        displayText: item.detailCostHeadCode + ' — ' + (item.detailCostHeadName || '')
+                    };
+                });
+                detailHeadCombo.dataBind();
+                grid.refresh();
+                if (callback) callback();
+            });
+        }
+
+        function loadCostCentresLookup(callback) {
+            $.get('/Finance/Master/CostCentre/GetAll', function (r) {
+                costCentresLookup = (r && r.result) || r || [];
+                grid.refresh();
+                if (callback) callback();
+            });
+        }
+
+        var costCentreCombo = createLookupCombo("#fld_NCCode", [], "Code",
+            {
+                textField: "displayText",
+                valueField: "costCentreCode",
+                enableVirtualization: false,
+                placeholder: "Select Code"
+            }
+        );
+        function populateCostCentreDropdown(detailHeadCode, keepValue) {
+            var matches = costCentresLookup
+                .filter(function (r) { return String(r.costCentreDetailHead).trim() === String(detailHeadCode).trim(); })
+                .map(function (r) { return { costCentreCode: r.costCentreCode, costCentreName: r.costCentreName, displayText: r.costCentreCode + ' — ' + (r.costCentreName || '') }; });
+            if (detailHeadCode === null || detailHeadCode === undefined || detailHeadCode === '') matches = [];
+
+            costCentreCombo.dataSource = matches;
+            costCentreCombo.dataBind();
+            costCentreCombo.enabled = !!detailHeadCode;
+
+            var hasKeep = keepValue !== undefined && keepValue !== null && keepValue !== '';
+            var item = hasKeep ? matches.find(function (r) { return String(r.costCentreCode) === String(keepValue); }) : null;
+            costCentreCombo.value = item ? item.costCentreCode : (hasKeep ? keepValue : null);
+        }
+        // ======== Cost Centre (Detail Head -> Code, linked) ============= End
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${nCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${nCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'nCode', headerText: 'Narration Code', isPrimaryKey: true, width: 130 },
+                    { field: 'nAcCode', headerText: 'Account Code', width: 220, valueAccessor: function (field, data) { return accountDisplay(data[field]); } },
+                    { field: 'ncDetail', headerText: 'Cost Detail', width: 200, valueAccessor: function (field, data) { return detailHeadDisplay(data[field]); } },
+                    { field: 'ncCode', headerText: 'Centre Code', width: 200, valueAccessor: function (field, data) { return costCentreCodeDisplay(data[field], data['ncDetail']); } },
+                    { field: 'nText1', headerText: 'Narrations', width: 300, valueAccessor: function (field, data) {
+                        return [data.nText1, data.nText2, data.nText3].filter(function (t) { return t !== null && t !== undefined && t !== ''; }).join(' ');
+                    } },
+                    { field: 'nDbCr', headerText: 'Is Debit', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'nOpBal', headerText: 'Opening Balance', width: 150, textAlign: 'Right' },
+                    { field: 'nOpQty', headerText: 'Opening Quantity', width: 150, textAlign: 'Right' },
+                    { field: 'nEstimate', headerText: 'Estimate', width: 150, textAlign: 'Right' },
+        );
+
+        var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: true,
+                allowSorting: true,
+                allowResizing: true,
+                allowFiltering: true,
+                filterSettings: {
+                    type: 'Excel'
+                },
+                allowExcelExport: true,
+                allowPdfExport: true,
+                 toolbar: ['Search','ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                toolbarClick: function (args) {
+                    if (args.item.id === 'Refresh') { loadList(); return; }
+
+                    if (args.item.id === 'narrationsGrid_excelexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var excelExportProperties = {
+                            fileName: "Narrations Master Report.xlsx",
+                            theme: {
+                                header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                            },
+                            header: {
+                                headerRows: 2,
+                                rows: [
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "NARRATIONS MASTER REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                ]
+                            }
+                        };
+
+                        grid.excelExport(excelExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('Excel export failed:', err);
+                            AlertBox('Excel export failed. See browser console for details.', 'error');
+                        });
+                    }
+
+                    if (args.item.id === 'narrationsGrid_pdfexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var pdfExportProperties = {
+                            fileName: "Narrations Master Report.pdf",
+                            header: {
+                                fromTop: 0, height: 70,
+                                contents: [
+                                    { type: "Text", value: "NARRATIONS MASTER REPORT", position: { x: 180, y: 15 }, style: { textBrushColor: "#000000", fontSize: 18 } },
+                                    { type: "Text", value: "Generated On : " + new Date().toLocaleDateString(), position: { x: 180, y: 40 }, style: { textBrushColor: "#000000", fontSize: 11 } },
+                                    { type: "Line", points: { x1: 20, y1: 60, x2: 570, y2: 60 }, style: { penColor: "#000000", penSize: 1 } }
+                                ]
+                            }
+                        };
+
+                        grid.pdfExport(pdfExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('PDF export failed:', err);
+                            AlertBox('PDF export failed. See browser console for details.', 'error');
+                        });
+                    }
+                },
+            }
+        );
+        grid.appendTo('#narrationsGrid');
+
+        function pdfSafe(v) { return (typeof v === 'string') ? v.replace(/[^\x00-\xFF]/g, '-') : v; }
+        grid.pdfQueryCellInfo = function (args) { args.value = pdfSafe(args.value); };
+
+        grid.actionFailure = function (args) { console.error('Grid action failure:', args); };
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+        loadDetailCostHeadsLookup();
+        loadCostCentresLookup();
+
+        // ================= VALIDATION =================
+
+        var fieldRules = {
+            fld_NCode:       { max: 9,   filter: 'digits', noZero: true },
+            fld_NEstimate:   { max: 16,  filter: 'money', int: 13, dec: 2, neg: false },
+            fld_NOpBal:      { max: 17,  filter: 'money', int: 13, dec: 2, neg: true },
+            fld_NOpQty:      { max: 17,  filter: 'money', int: 13, dec: 2, neg: true },
+            fld_NNarration:  { max: 152, filter: 'narration' }
+        };
+
+        function cleanValue(v, rule) {
+            switch (rule.filter) {
+                case 'digits':
+                    v = v.replace(/\D/g, '');
+                    return rule.noZero ? v.replace(/^0+/, '') : v;
+                case 'narration': {
+                    v = v.replace(/[^A-Za-z0-9 \n.,;:&'"()\/\-_+%#!?*=\[\]\x40]/g, '');   // \x40 = at-sign
+                    return v.split('\n').slice(0, 3).map(function (line) {
+                        return line.replace(/^\s+/, '').replace(/ {2,}/g, ' ').substring(0, 50);
+                    }).join('\n');
+                }
+                case 'money': {
+                    v = v.replace(/[^0-9.\-]/g, '');
+                    var neg = rule.neg && v.charAt(0) === '-';
+                    v = v.replace(/-/g, '');
+                    var dot = v.indexOf('.');
+                    var ip = dot === -1 ? v : v.substring(0, dot);
+                    var dp = dot === -1 ? '' : v.substring(dot + 1).replace(/\./g, '').substring(0, rule.dec);
+                    ip = ip.replace(/^0+(?=\d)/, '').substring(0, rule.int);
+                    if (ip === '' && dot !== -1) ip = '0';
+                    return (neg ? '-' : '') + ip + (dot !== -1 ? '.' + dp : '');
+                }
+            }
+            return v;
+        }
+
+        function moneyRegex(rule) {
+            return new RegExp('^' + (rule.neg ? '-?' : '') + '\\d{1,' + rule.int + '}(\\.\\d{0,' + rule.dec + '})?$');
+        }
+
+        function applyInputRules() {
+            Object.keys(fieldRules).forEach(function (id) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                var rule = fieldRules[id];
+
+                if (el.type === 'number') el.type = 'text';   
+                el.maxLength = rule.max;
+
+                el.addEventListener('input', function () {
+                    var cleaned = cleanValue(el.value, rule);
+                    if (cleaned !== el.value) el.value = cleaned;
+                    el.classList.remove('is-invalid');
+                });
+            });
+        }
+        applyInputRules();
+
+        function clearInvalid() {
+            document.querySelectorAll('#narrationsModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+        }
+
+        function narrationLinesOf() {
+            return document.getElementById('fld_NNarration').value.split('\n')
+                .map(function (t) { return t.trim(); })
+                .filter(function (t) { return t !== ''; });
+        }
+
+        function validateForm() {
+            var errs = [];
+            function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+            function err(id, msg) { errs.push({ id: id, msg: msg }); }
+
+            function checkCombo(combo, ids, id, label) {
+                var v = combo.value;
+                if (v === null || v === undefined || v === '') return;
+                if (!ids.length) return;   
+                var ok = ids.some(function (x) { return String(x).trim() === String(v).trim(); });
+                if (!ok) err(id, 'Please select a valid ' + label + ' from the list.');
+            }
+            function idsOf(list, field) { return (list || []).map(function (r) { return r[field]; }); }
+
+            clearInvalid();
+            var code = val('fld_NCode');
+            if (!isEdit) {
+                if (!/^\d+$/.test(code) || parseInt(code, 10) === 0) {
+                    err('fld_NCode', 'Code must be a number greater than 0.');
+                } else if (grid.dataSource.some(function (r) { return String(r.nCode) === String(parseInt(code, 10)); })) {
+                    err('fld_NCode', 'This Code already exists.');
+                }
+            }
+
+            // ---- Narration ----
+            var lines = narrationLinesOf();
+            if (lines.length > 3)
+                err('fld_NNarration', 'Narration can have maximum 3 lines.');
+            else if (lines.some(function (l) { return l.length > 50; }))
+                err('fld_NNarration', 'Each narration line can have maximum 50 characters.');
+
+            // ---- Numbers ----
+            [
+                ['fld_NEstimate', 'Estimate'],
+                ['fld_NOpBal', 'Opening Balance'],
+                ['fld_NOpQty', 'Opening Quantity']
+            ].forEach(function (f) {
+                var rule = fieldRules[f[0]];
+                var v = val(f[0]);
+                if (v && !moneyRegex(rule).test(v))
+                    err(f[0], f[1] + ' must be a valid number (max ' + rule.int + ' digits, ' + rule.dec + ' decimals' + (rule.neg ? '' : ', no minus') + ').');
+            });
+
+            // ---- Dropdowns: sirf list wali value ----
+            checkCombo(accountsCombo, idsOf(accountsLookup, 'id'), 'fld_NAcCode', 'A/c Code');
+            checkCombo(detailHeadCombo, idsOf(detailCostHeadsLookup, 'detailCostHeadCode'), 'fld_NCDetail', 'Cost Centre Detail Head');
+            checkCombo(costCentreCombo, idsOf(costCentreCombo.dataSource, 'costCentreCode'), 'fld_NCCode', 'Cost Centre Code');
+
+            return errs;
+        }
+
+        function showErrors(errs) {
+            errs.forEach(function (e) {
+                var el = document.getElementById(e.id);
+                if (el) el.classList.add('is-invalid');
+            });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                var first = document.getElementById(errs[0].id);
+                if (first) first.focus();
+            });
+        }
+
+        // ================= END VALIDATION =================
+
+        function loadList()
+        {
+            grid.showSpinner();
+            $.ajax
+            ({
+                url: '/finance/master/narrations/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r)
+                {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                },
+                complete: function ()
+                {
+                    grid.hideSpinner();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editNarrationsId').value = '';
+            document.getElementById('narrationsModalTitle').textContent = 'New Narration';
+            clearForm();
+            clearInvalid();
+            populateCostCentreDropdown(null);
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#narrationsModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+                el.classList.remove('bg-light');
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('narrationsModal'));
+            modal.show();
+        }
+
+       async function openEdit(id) {
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('narrationsModalTitle').textContent = 'Edit Narration';
+
+                const response = await fetch('/finance/master/narrations/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get narrations details.');
+                }
+
+                const narrations = await response.json();
+
+                // Store primary key
+                document.getElementById('editNarrationsId').value = narrations.nCode;
+
+                // Populate form from API response
+                fillForm(narrations);
+
+                // Hide Narration Code while editing
+                document.querySelectorAll('#narrationsModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                    el.readOnly = true;
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('narrationsModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading narrations:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load narrations details.');
+            }
+        }
+
+
+        function saveNarrations() {
+            var errs = validateForm();
+            if (errs.length) { showErrors(errs); return; }
+
+            var codeRaw = document.getElementById('fld_NCode').value.trim();
+            var narrationLines = narrationLinesOf();
+            var acCodeRaw    = accountsCombo.value;
+            var cDetailRaw   = detailHeadCombo.value;
+            var cCodeRaw     = costCentreCombo.value;
+            var opBalRaw     = document.getElementById('fld_NOpBal').value.trim();
+            var opQtyRaw     = document.getElementById('fld_NOpQty').value.trim();
+            var estimateRaw  = document.getElementById('fld_NEstimate').value.trim();
+
+            var dto = {
+                nCode: parseInt(codeRaw, 10),
+                nAcCode: (acCodeRaw === '' || acCodeRaw === null || acCodeRaw === undefined) ? null : acCodeRaw,
+                ncDetail: (cDetailRaw === '' || cDetailRaw === null || cDetailRaw === undefined) ? null : cDetailRaw,
+                ncCode: (cCodeRaw === '' || cCodeRaw === null || cCodeRaw === undefined) ? null : parseFloat(cCodeRaw),
+                nText1: (narrationLines[0] || '').substring(0, 50),
+                nText2: (narrationLines[1] || '').substring(0, 50),
+                nText3: (narrationLines[2] || '').substring(0, 50),
+                nDbCr: document.getElementById('fld_NDbCr').checked,
+                nOpBal: opBalRaw === '' ? null : parseFloat(opBalRaw),
+                nOpQty: opQtyRaw === '' ? null : parseFloat(opQtyRaw),
+                nEstimate: estimateRaw === '' ? null : parseFloat(estimateRaw)
+            };
+            if (isEdit) {
+                var id = document.getElementById('editNarrationsId').value;
+                $.ajax
+                ({ url: '/finance/master/narrations/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response)
+                    {
+                        //console.log(response)
+                        if (response.success)
+                        {
+                            AlertBox(response.message, 'success');loadList();
+                        }
+                        else
+                        {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                        modal.hide(); loadList();
+                    },
+                    error: function (x)
+                    {
+                        AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.','error');
+                    }
+                });
+            } else {
+                $.ajax
+                ({ url: '/finance/master/narrations/Create', method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response)
+                    {
+                        if (response.success)
+                        {
+                            AlertBox(response.message, 'success');loadList();
+                        }
+                        else
+                        {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                        modal.hide(); loadList();
+                    },
+                    error: function (x)
+                    {
+                        AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.','error');
+                    }
+                });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#narrationsModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#narrationsModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            document.getElementById('fld_NNarration').value = '';
+            suppressCascade = true;
+            detailHeadCombo.value = null;
+            suppressCascade = false;
+            costCentreCombo.dataSource = [];
+            costCentreCombo.dataBind();
+            costCentreCombo.value = null;
+            costCentreCombo.enabled = false;
+            accountsCombo.value = null;
+            // fld_NAcCode / fld_NCDetail / fld_NCCode carry the sync-clear class for consistency with Sales Masters markup;
+            // this page keeps its own clearForm() (rather than the global one) because of the Cost Centre cascading fields above.
+        }
+        function fillForm(row) {
+            setValue('fld_NCode', row.nCode);
+            accountsCombo.value = exactId(accountsLookup, 'id', row.nAcCode);
+            suppressCascade = true;
+            detailHeadCombo.value = exactId(detailCostHeadsLookup, 'detailCostHeadCode', row.ncDetail);
+            suppressCascade = false;
+            populateCostCentreDropdown(row.ncDetail, row.ncCode);
+            setValue('fld_NNarration', [row.nText1, row.nText2, row.nText3]
+                .filter(function (t) { return t !== null && t !== undefined && String(t).trim() !== ''; })
+                .join('\n'));
+            setChecked('fld_NDbCr', row.nDbCr);
+            setValue('fld_NOpBal', row.nOpBal);
+            setValue('fld_NOpQty', row.nOpQty);
+            setValue('fld_NEstimate', row.nEstimate);
+        }
+
+        
+          function deleteRecord(id) {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete this Narrations? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/finance/master/narrations/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete Narrations',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'Narrations deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete Narrations.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+
+
+    </script>
+}

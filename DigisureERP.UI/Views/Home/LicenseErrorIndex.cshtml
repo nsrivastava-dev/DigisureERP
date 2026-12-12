@@ -1,0 +1,204 @@
+﻿@model DigisureERP.UI.Models.LicenseResponse
+@{
+    ViewData["Title"] = "License Expired";
+    ViewData["PageId"] = "LicenseExpired";
+    Layout = "_LoginLayout";
+}
+<head>
+    <style>
+body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+    min-height: 100vh;
+}
+
+.license-error-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+}
+
+.license-card {
+    width: 100%;
+    max-width: 650px;
+    text-align: center;
+    background: rgba(255,255,255,0.08);
+    backdrop-filter: blur(15px);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 20px;
+    padding: 50px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.35);
+}
+
+.license-icon {
+    width: 100px;
+    height: 100px;
+    margin: auto;
+    border-radius: 50%;
+    background: rgba(239,68,68,.15);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.license-icon i {
+    font-size: 50px;
+    color: #ef4444;
+}
+
+.license-card h1 {
+    color: #ffffff;
+    margin-bottom: 15px;
+    font-size: 36px;
+    font-weight: 700;
+}
+
+.error-message {
+    color: #fca5a5;
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 15px;
+}
+
+.description {
+    color: #cbd5e1;
+    font-size: 16px;
+    line-height: 1.7;
+    margin-bottom: 35px;
+}
+
+.btn-license {
+    background: linear-gradient(135deg,#2563eb,#3b82f6);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 30px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: .3s;
+}
+
+.btn-license:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px rgba(37,99,235,.4);
+}
+
+.btn-license i {
+    margin-right: 8px;
+}
+
+@@media(max-width:768px) {
+    .license-card {
+        padding: 30px;
+    }
+
+    .license-card h1 {
+        font-size: 28px;
+    }
+}
+</style>
+</head>
+<div class="license-error-container">
+    <div class="license-card">
+
+        <div class="license-icon">
+            <i class="bi bi-shield-lock-fill"></i>
+        </div>
+
+        <h1>License Error</h1>
+
+        <p class="error-message">
+            @Model.message
+        </p>
+
+        <p class="description">
+            Your license is invalid, expired, or not activated.
+            Please obtain a valid license to continue using the application.
+        </p>
+
+        <div class="action-buttons">
+            <button id="GetLicenseButton"
+                    class="btn-license"
+                    onclick="GetLicense()">
+                <i class="fa fa-key"></i>
+                Get License
+            </button>
+        </div>
+
+    </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" integrity="sha512-v2CJ7UaYy4JwqLDIrZUI/4hqeoQieOmAZNXBeQyjo21dadnwR+8ZaIJVT8EE2iyI61OV8e6M8PP2/4hpQINQ/g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="~/js/customalertbox.js"></script>
+<script>
+
+    // var $elem = $('.smile'), l = $elem.length, i = 0;
+    // var $elem2 = $('.uhoh'), l = $elem2.length, i = 0;
+
+    // var $elem = $('.smile');
+    // var $elem2 = $('.uhoh');
+
+    // function comeOn() {
+    //     for (var i = 0; i < 3; i++) {
+    //         if (i % 2) {
+    //             $elem.fadeIn(700);
+    //             // $elem2.fadeOut(700);
+    //         }
+    //         else {
+    //             $elem.fadeOut(700);
+    //             $elem2.hide().delay(700).fadeIn(700);
+    //         }
+    //     }
+    // }
+    // comeOn();
+
+    function GetLicense() {
+       
+        // Show the SweetAlert loader
+        Swal.fire({
+            title: 'Sending Data...',
+            text: 'Please wait while we process your request.',
+            allowOutsideClick: false,
+            showConfirmButton: false, // Hide the OK button
+            didOpen: () => {
+                Swal.showLoading();
+            }
+        });
+        $.ajax({
+            type: "GET",
+            url: "/Auth/GetLicense",
+            success: function (response) {
+                console.log(response);
+                if (response.success) {
+                    AlertBox(response.message, 'success');
+                    location.reload();
+                    
+                } else {
+                    AlertBox(response.message, 'error');
+                }
+            },
+            failure: function (response) {
+                AlertBox('error acurred', 'error');
+            },
+            error: function (response) {
+                AlertBox('fail', 'error');
+            }
+        });
+    }
+    function AlertBox(message, Icontype) {
+        Swal.fire({
+            title: Icontype,
+            text: message,
+            icon: Icontype,
+            confirmButtonText: 'OK'
+            //              didOpen: () => {
+            //     Swal.showLoading();
+            // }
+        });
+    }
+</script>

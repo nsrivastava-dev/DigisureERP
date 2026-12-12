@@ -1,0 +1,574 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+	ViewData["Title"] = "Scrap";
+}
+<div class="view-header">
+	<h4><i class="bi bi-table me-2 text-primary"></i>Scrap</h4>
+
+	<button class="btn btn-primary" asp-permission="MANAGE_SALES_SCRAP" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Scrap</button>
+
+</div>
+
+<div class="card">
+	<div class="card-body p-0">
+		<div id="scrapGrid"></div>
+	</div>
+</div>
+
+
+<div class="modal fade" id="scrapModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+	<div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h6 class="modal-title" id="scrapModalTitle">New Scrap</h6>
+				<button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+			</div>
+			<div class="modal-body">
+				<input type="hidden" id="editScrapId" />
+				@* @await Html.PartialAsync("Form") *@
+				@await Html.PartialAsync("~/Views/sales/master/Scrap/Form.cshtml")
+			</div>
+			<div class="modal-footer">
+				<button class="btn btn-primary" onclick="saveScrap()">Save</button>
+				<button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_SALES_SCRAP", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_SCRAP", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+
+            if (canEditPerm)
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${scCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+
+            if (canDeletePerm)
+                tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${scCode}&quot;)"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl,
+                    showInColumnChooser: false
+                });
+            }
+        })();
+
+        gridColumns.push(
+            { field: 'scCode', headerText: 'Scrap Code', isPrimaryKey: true, width: 130 },
+            { field: 'scName', headerText: 'Scrap Name', width: 150 },
+            { field: 'scNormalOpeningQty', headerText: 'Normal Opening Quantity', width: 150, textAlign: 'Right' },
+            { field: 'scModvatOpeningQty', headerText: 'MOD VAT Opening Quantity', width: 150, textAlign: 'Right' },
+            { field: 'scNormalOpeningAmt', headerText: 'Normal Opening Amount', width: 150, textAlign: 'Right' },
+            { field: 'scModvatOpeningAmt', headerText: 'MOD VAT Opening Amount', width: 150, textAlign: 'Right' },
+            { field: 'scUom', headerText: 'Unit Of Measurement', width: 150 },
+            { field: 'scTcsApply', headerText: 'TCS Apply', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'scAcCode', headerText: 'Account Code', width: 150 },
+            { field: 'scDtlCode', headerText: 'DTL Code', width: 150 },
+            { field: 'scCcCode', headerText: 'CC Code', width: 150, textAlign: 'Right' },
+            { field: 'scStockItem', headerText: 'Stock Item', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'scHsnNo', headerText: 'HSN Number', width: 150 },
+            { field: 'scSgstPercent', headerText: 'SGST Percent', width: 150, textAlign: 'Right' },
+            { field: 'scCgstPercent', headerText: 'CGST Percent', width: 150, textAlign: 'Right' },
+            { field: 'scIgstPercent', headerText: 'IGST Percent', width: 150, textAlign: 'Right' }
+        );
+
+        // Required EJ2 Grid modules.
+        // If these are already injected globally, avoid duplicate injection.
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Filter,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            allowExcelExport: true,
+            allowPdfExport: true,
+            showColumnChooser: true,
+
+            toolbar: [
+                'Search',
+                'ExcelExport',
+                'PdfExport',
+                'ColumnChooser',
+                {
+                    text: 'Refresh',
+                    tooltipText: 'Refresh Scrap List',
+                    prefixIcon: 'e-refresh',
+                    id: 'scrapGrid_refresh'
+                }
+            ],
+
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            columns: gridColumns,
+
+            toolbarClick: function (args) {
+
+                // Refresh
+                if (args.item.id === 'scrapGrid_refresh') {
+                    loadList();
+                    return;
+                }
+
+                // Excel Export
+                if (args.item.id === 'scrapGrid_excelexport') {
+
+                    grid.columns[0].visible = false;
+                    grid.refreshColumns();
+
+                    var excelExportProperties = {
+                        fileName: "Scrap Master Report.xlsx",
+
+                        theme: {
+                            header: {
+                                fontName: "Calibri",
+                                fontSize: 12,
+                                bold: true,
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            },
+                            record: {
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            }
+                        },
+
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                {
+                                    cells: [{
+                                        colSpan: grid.columns.length - 1,
+                                        value: "Scrap MASTER REPORT",
+                                        style: {
+                                            bold: true,
+                                            fontSize: 18,
+                                            hAlign: "Center",
+                                            backColor: "#D9EAD3",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+                                {
+                                    cells: [{
+                                        colSpan: grid.columns.length - 1,
+                                        value: "Generated On : " + new Date().toLocaleDateString(),
+                                        style: {
+                                            italic: true,
+                                            fontSize: 11,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.excelExport(excelExportProperties).then(function () {
+                        grid.columns[0].visible = true;
+                        grid.refreshColumns();
+                    });
+                }
+
+                // PDF Export
+                if (args.item.id === 'scrapGrid_pdfexport') {
+
+                    grid.columns[0].visible = false;
+                    grid.refreshColumns();
+
+                    var pdfExportProperties = {
+                        fileName: "Scrap Master Report.pdf",
+
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+                            contents: [
+                                {
+                                    type: "Text",
+                                    value: "Scrap MASTER REPORT",
+                                    position: { x: 180, y: 15 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 18
+                                    }
+                                },
+                                {
+                                    type: "Text",
+                                    value: "Generated On : " + new Date().toLocaleDateString(),
+                                    position: { x: 180, y: 40 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 11
+                                    }
+                                },
+                                {
+                                    type: "Line",
+                                    points: {
+                                        x1: 20,
+                                        y1: 60,
+                                        x2: 570,
+                                        y2: 60
+                                    },
+                                    style: {
+                                        penColor: "#000000",
+                                        penSize: 1
+                                    }
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.pdfExport(pdfExportProperties).then(function () {
+                        grid.columns[0].visible = true;
+                        grid.refreshColumns();
+                    });
+                }
+            }
+        });
+
+        grid.appendTo('#scrapGrid');
+
+        setTimeout(function () {
+            loadList();
+        }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/sales/master/scrap/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editScrapId').value = '';
+            document.getElementById('scrapModalTitle').textContent = 'New Scrap';
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#scrapModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('scrapModal')
+            );
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+
+            var row = grid.dataSource.find(function (r) {
+                return r.scCode === id;
+            });
+
+            if (!row) return;
+
+            document.getElementById('editScrapId').value = id;
+            document.getElementById('scrapModalTitle').textContent = 'Edit Scrap';
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#scrapModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('scrapModal')
+            );
+            modal.show();
+        }
+
+        function saveScrap() {
+            var dto = {
+                scCode: document.getElementById('fld_ScCode').value,
+                scName: document.getElementById('fld_ScName').value,
+                scNormalOpeningQty: parseFloat(document.getElementById('fld_ScNormalOpeningQty').value),
+                scModvatOpeningQty: parseFloat(document.getElementById('fld_ScModvatOpeningQty').value),
+                scNormalOpeningAmt: parseFloat(document.getElementById('fld_ScNormalOpeningAmt').value),
+                scModvatOpeningAmt: parseFloat(document.getElementById('fld_ScModvatOpeningAmt').value),
+                scUom: document.getElementById('fld_ScUom').value,
+                scTcsApply: document.getElementById('fld_ScTcsApply').checked,
+                scAcCode: document.getElementById('fld_ScAcCode').value.trim() === '' ? null : document.getElementById('fld_ScAcCode').value,
+                scDtlCode: document.getElementById('fld_ScDtlCode').value.trim() === '' ? null : document.getElementById('fld_ScDtlCode').value,
+                scCcCode: parseFloat(document.getElementById('fld_ScCcCode').value) === '' ? null : parseFloat(document.getElementById('fld_ScCcCode').value),
+                scStockItem: document.getElementById('fld_ScStockItem').checked,
+                scHsnNo: document.getElementById('fld_ScHsnNo').value,
+                scSgstPercent: parseFloat(document.getElementById('fld_ScSgstPercent').value),
+                scCgstPercent: parseFloat(document.getElementById('fld_ScCgstPercent').value),
+                scIgstPercent: parseFloat(document.getElementById('fld_ScIgstPercent').value)
+            };
+
+            if (isEdit) {
+                var id = document.getElementById('editScrapId').value;
+
+                $.ajax({
+                    url: '/sales/master/scrap/Update?id=' + id,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                        } else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Update failed.');
+                    }
+                });
+            } else {
+                $.ajax({
+                    url: '/sales/master/scrap/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                        } else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Create failed.');
+                    }
+                });
+            }
+        }
+
+        // function clearForm() {
+        //     document.querySelectorAll('#scrapModal input.form-control').forEach(function (i) { i.value = ''; });
+        //     document.querySelectorAll('#scrapModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        // }
+
+        function fillForm(row) {
+            console.table(row);
+
+            document.getElementById('fld_ScName').value = row.scName ?? '';
+            document.getElementById('fld_ScNormalOpeningQty').value = row.scNormalOpeningQty ?? null;
+            document.getElementById('fld_ScModvatOpeningQty').value = row.scModvatOpeningQty ?? null;
+            document.getElementById('fld_ScNormalOpeningAmt').value = row.scNormalOpeningAmt ?? null;
+            document.getElementById('fld_ScModvatOpeningAmt').value = row.scModvatOpeningAmt ?? null;
+            document.getElementById('fld_ScUom').value = row.scUom ?? null;
+            document.getElementById('fld_ScTcsApply').checked = !!row.scTcsApply;
+            document.getElementById('fld_ScAcCode').value = row.scAcCode == null || row.scAcCode === '' ? null : row.scAcCode;
+            document.getElementById('fld_ScDtlCode').value = row.scDtlCode == null || row.scDtlCode === '' ? null : row.scDtlCode;
+            document.getElementById('fld_ScCcCode').value = row.scCcCode == null || row.scCcCode === '' ? null : row.scCcCode;
+            document.getElementById('fld_ScStockItem').checked = !!row.scStockItem;
+            document.getElementById('fld_ScHsnNo').value = row.scHsnNo ?? null;
+            document.getElementById('fld_ScSgstPercent').value = row.scSgstPercent ?? null;
+            document.getElementById('fld_ScCgstPercent').value = row.scCgstPercent ?? null;
+            document.getElementById('fld_ScIgstPercent').value = row.scIgstPercent ?? null;
+        }
+        
+           function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Scrap? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/sales/master/scrap/Delete?id='  + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function(response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function(item) {
+
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+
+                                                </table>
+
+                                            </div>
+
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Scrap',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Scrap deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+                            first.message || 'Unable to delete Scrap.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function(x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+    </script>
+}

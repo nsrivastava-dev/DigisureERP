@@ -1,0 +1,1608 @@
+/* =============================================================================
+   DigisureERP — App Styles
+   Uses Tabler (Bootstrap 5) as the base framework + Syncfusion EJ2.
+   Sections: Navbar · Page · View header · Cards · Theme Settings Panel ·
+             Button bridge · Syncfusion overrides · Submenus
+   ============================================================================= */
+
+/* ── Navbar tweaks ──────────────────────────────────────────────────────────── */
+.navbar {
+    border-bottom: 1px solid var(--tblr-border-color);
+    box-shadow: 0 1px 6px rgba(0,0,0,.06);
+}
+
+    .navbar .nav-item.active > .nav-link {
+        color: var(--tblr-primary) !important;
+        font-weight: 600;
+    }
+
+        .navbar .nav-item.active > .nav-link .nav-link-icon i {
+            color: var(--tblr-primary);
+        }
+
+    .navbar .dropdown-item.active,
+    .navbar .dropdown-item:active {
+        background: var(--tblr-primary);
+        color: #fff;
+    }
+
+        .navbar .dropdown-item.active i,
+        .navbar .dropdown-item:active i {
+            color: #fff !important;
+        }
+
+/* ── Page layout ────────────────────────────────────────────────────────────── */
+.page-body {
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+}
+
+/* ── View header (title + action button row) ────────────────────────────────── */
+.view-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.25rem;
+    gap: 1rem;
+}
+
+    .view-header h4,
+    .view-header h5 {
+        margin: 0;
+        font-weight: 700;
+        color: var(--tblr-body-color);
+    }
+
+/* ── Card shell ─────────────────────────────────────────────────────────────── */
+.card {
+    border: 1px solid var(--tblr-border-color);
+    border-radius: var(--tblr-border-radius-lg, 12px);
+    box-shadow: 0 1px 6px rgba(0,0,0,.05);
+}
+
+.card-header {
+    background: var(--tblr-card-cap-bg, transparent);
+    border-bottom: 1px solid var(--tblr-border-color);
+    font-weight: 600;
+    padding: 14px 18px;
+}
+
+/* ── Theme Settings Offcanvas Panel ─────────────────────────────────────────── */
+.ts-panel {
+    width: 340px;
+}
+
+.ts-panel-footer {
+    display: flex;
+    gap: .5rem;
+    padding: 1rem;
+    border-top: 1px solid var(--tblr-border-color);
+    background: var(--tblr-card-cap-bg, transparent);
+}
+
+/* Section header + hint */
+.ts-section {
+    padding: .25rem 0;
+}
+
+.ts-section-label {
+    font-size: .75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--tblr-muted-color, #6c757d);
+    margin-bottom: .2rem;
+}
+
+.ts-section-hint {
+    font-size: .8rem;
+    color: var(--tblr-muted-color, #6c757d);
+}
+
+.ts-divider {
+    border-top: 1px solid var(--tblr-border-color);
+    margin: 1.1rem 0;
+}
+
+/* ── Mode toggle buttons (Light / Dark) ── */
+.ts-mode-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: .55rem .75rem;
+    border: 2px solid var(--tblr-border-color);
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    background: transparent;
+    color: var(--tblr-body-color);
+    font-size: .875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+}
+
+    .ts-mode-btn:hover {
+        border-color: var(--tblr-primary);
+        color: var(--tblr-primary);
+    }
+
+    .ts-mode-btn.ts-active {
+        border-color: var(--tblr-primary);
+        background: var(--tblr-primary);
+        color: #fff !important;
+    }
+
+/* ── Color swatches grid ── */
+.ts-color-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: .45rem;
+}
+
+.ts-color-swatch {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    background: var(--sc);
+    border: 3px solid transparent;
+    cursor: pointer;
+    transition: transform .12s, border-color .12s;
+    position: relative;
+}
+
+    .ts-color-swatch:hover {
+        transform: scale(1.12);
+        border-color: rgba(255,255,255,.5);
+        outline: 2px solid var(--sc);
+        outline-offset: 2px;
+    }
+
+    .ts-color-swatch.ts-active {
+        border-color: #fff;
+        outline: 2.5px solid var(--sc);
+        outline-offset: 2px;
+        transform: scale(1.08);
+    }
+
+        .ts-color-swatch.ts-active::after {
+            content: '✓';
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: .85rem;
+            font-weight: 700;
+            text-shadow: 0 1px 2px rgba(0,0,0,.4);
+        }
+
+/* ── Font buttons ── */
+.ts-font-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .55rem .9rem;
+    border: 2px solid var(--tblr-border-color);
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    background: transparent;
+    color: var(--tblr-body-color);
+    cursor: pointer;
+    transition: border-color .15s;
+    text-align: left;
+}
+
+    .ts-font-btn:hover {
+        border-color: var(--tblr-primary);
+    }
+
+    .ts-font-btn.ts-active {
+        border-color: var(--tblr-primary);
+        background: var(--tblr-primary-lt, rgba(6,111,209,.08));
+    }
+
+.ts-font-name {
+    font-size: .875rem;
+    font-weight: 500;
+}
+
+.ts-font-preview {
+    font-size: 1rem;
+    color: var(--tblr-muted-color, #6c757d);
+}
+
+/* ── Base (gray scale) buttons ── */
+.ts-base-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .4rem .75rem;
+    border: 2px solid var(--tblr-border-color);
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    background: transparent;
+    color: var(--tblr-body-color);
+    font-size: .8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .15s;
+}
+
+    .ts-base-btn:hover {
+        border-color: var(--tblr-primary);
+    }
+
+    .ts-base-btn.ts-active {
+        border-color: var(--tblr-primary);
+        background: var(--tblr-primary-lt, rgba(6,111,209,.08));
+        color: var(--tblr-primary);
+    }
+
+.ts-base-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+/* ── Radius buttons ── */
+.ts-radius-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .4rem;
+    padding: .5rem .35rem;
+    border: 2px solid var(--tblr-border-color);
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    background: transparent;
+    color: var(--tblr-body-color);
+    cursor: pointer;
+    transition: border-color .15s;
+}
+
+    .ts-radius-btn:hover {
+        border-color: var(--tblr-primary);
+    }
+
+    .ts-radius-btn.ts-active {
+        border-color: var(--tblr-primary);
+        background: var(--tblr-primary-lt, rgba(6,111,209,.08));
+    }
+
+.ts-radius-preview {
+    display: block;
+    width: 28px;
+    height: 28px;
+    border: 2px solid currentColor;
+    background: transparent;
+}
+
+.ts-radius-label {
+    font-size: .7rem;
+    font-weight: 600;
+}
+
+/* ── Theme color → Bootstrap 5 button bridge ────────────────────────────────── */
+/* Makes .btn-primary / .btn-outline-primary track --tblr-primary live so any     */
+/* accent change applies instantly.                                              */
+.btn-primary {
+    --bs-btn-bg: var(--tblr-primary);
+    --bs-btn-border-color: var(--tblr-primary);
+    --bs-btn-hover-bg: var(--tblr-primary-dark, var(--tblr-primary));
+    --bs-btn-hover-border-color: var(--tblr-primary-dark, var(--tblr-primary));
+    --bs-btn-active-bg: var(--tblr-primary-dark, var(--tblr-primary));
+    --bs-btn-active-border-color: var(--tblr-primary-dark, var(--tblr-primary));
+    --bs-btn-disabled-bg: var(--tblr-primary);
+    --bs-btn-disabled-border-color: var(--tblr-primary);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--tblr-primary);
+    --bs-btn-border-color: var(--tblr-primary);
+    --bs-btn-hover-bg: var(--tblr-primary);
+    --bs-btn-hover-border-color: var(--tblr-primary);
+    --bs-btn-active-bg: var(--tblr-primary);
+    --bs-btn-active-border-color: var(--tblr-primary);
+    --bs-btn-active-color: #fff;
+    --bs-btn-hover-color: #fff;
+}
+
+/* ── Syncfusion overrides ───────────────────────────────────────────────────── */
+.e-grid {
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.e-toolbar {
+    border-radius: 8px 8px 0 0 !important;
+}
+
+/* Adapt EJ2 grid background to Tabler's color scheme (works in light + dark) */
+.e-grid,
+.e-grid .e-headercontent,
+.e-grid .e-gridheader,
+.e-grid .e-gridcontent,
+.e-grid .e-gridpager,
+.e-grid .e-toolbar {
+    background-color: var(--tblr-card-bg, #fff) !important;
+    color: var(--tblr-body-color) !important;
+    border-color: var(--tblr-border-color) !important;
+}
+
+    .e-grid .e-rowcell,
+    .e-grid .e-headercell {
+        color: var(--tblr-body-color) !important;
+        border-color: var(--tblr-border-color) !important;
+    }
+
+    .e-grid .e-altrow .e-rowcell {
+        background-color: var(--tblr-table-striped-bg, rgba(0,0,0,.02)) !important;
+    }
+
+    .e-grid .e-row:hover .e-rowcell {
+        background-color: var(--tblr-table-hover-bg, rgba(0,0,0,.04)) !important;
+    }
+
+/* Dark-mode: pager text */
+[data-bs-theme="dark"] .e-grid .e-numericcontainer .e-numericitem,
+[data-bs-theme="dark"] .e-pager .e-pagercontainer,
+[data-bs-theme="dark"] .e-pager {
+    background-color: var(--tblr-card-bg) !important;
+    color: var(--tblr-body-color) !important;
+    border-color: var(--tblr-border-color) !important;
+}
+
+/* EJ2 modals — keep Bootstrap's own modal styles, just add radius */
+.modal-content {
+    border-radius: 12px;
+}
+
+.modal-header {
+    border-radius: 12px 12px 0 0;
+}
+
+/* EJ2 Dialog + Toast */
+.e-dialog .e-dlg-header {
+    font-weight: 600;
+    font-size: .95rem;
+}
+
+.e-dialog .e-footer-content {
+    border-top: 1px solid var(--tblr-border-color);
+    padding: .65rem 1rem;
+}
+
+.e-dialog .e-dlg-content {
+    padding: 1rem 1.25rem .5rem;
+}
+
+.e-toast-container {
+    z-index: 1600 !important;
+}
+
+/* ── Multi-level navbar dropdown submenus ────────────────────────────────────── */
+/* Bootstrap 5 does not ship submenu support; these rules add it.                */
+.navbar .dropdown-submenu {
+    position: relative;
+}
+
+    .navbar .dropdown-submenu > .dropdown-menu {
+        top: 0;
+        left: 100%;
+        margin-top: -4px;
+        margin-left: 2px;
+        display: none;
+        min-width: 200px;
+        /* Add these */
+        max-height: 340px; /* Adjust to 300-400px as needed */
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+
+    .navbar .dropdown-submenu.show > .dropdown-menu {
+        display: block;
+    }
+
+    .navbar .dropdown-submenu > .dropdown-item {
+        padding-right: 2rem;
+        position: relative;
+    }
+
+        .navbar .dropdown-submenu > .dropdown-item::after {
+            content: '';
+            display: block;
+            position: absolute;
+            right: 0.75rem;
+            top: 50%;
+            transform: translateY(-50%);
+            border-top: 5px solid transparent;
+            border-bottom: 5px solid transparent;
+            border-left: 5px solid currentColor;
+            opacity: 0.5;
+        }
+
+@media (min-width: 768px) {
+    .navbar .dropdown-submenu-left > .dropdown-menu {
+        left: auto;
+        right: 100%;
+        margin-left: 0;
+        margin-right: 2px;
+    }
+}
+/* A menu that contains further submenus must NOT clip its overflow, otherwise the
+   nested (3rd-level) menu, which is positioned outside its parent's box, is hidden. */
+.navbar .dropdown-submenu > .dropdown-menu:has(.dropdown-submenu) {
+    overflow: visible;
+    max-height: none;
+}
+/* Arrow turns down while a submenu is open (toggle indicator) */
+.navbar .dropdown-submenu.show > .dropdown-item::after {
+    transform: translateY(-50%) rotate(90deg);
+    opacity: 1;
+}
+
+.navbar .dropdown-submenu.show > .dropdown-item {
+    background: var(--tblr-active-bg, rgba(0,0,0,.05));
+}
+/* Optional: Nice scrollbar */
+.navbar .dropdown-submenu > .dropdown-menu::-webkit-scrollbar {
+    width: 6px;
+}
+
+.navbar .dropdown-submenu > .dropdown-menu::-webkit-scrollbar-thumb {
+    background: #c5c5c5;
+    border-radius: 10px;
+}
+
+    .navbar .dropdown-submenu > .dropdown-menu::-webkit-scrollbar-thumb:hover {
+        background: #999;
+    }
+
+/* ── Navbar command search ───────────────────────────────────────────────────── */
+.menu-search {
+    position: relative;
+}
+
+    .menu-search .e-input-group.ms-input {
+        width: 230px;
+        transition: width .15s ease;
+    }
+
+        .menu-search .e-input-group.ms-input.e-input-focus {
+            width: 290px;
+        }
+
+    .menu-search .ms-search-icon {
+        color: var(--tblr-secondary, #6c757d);
+    }
+
+/* Ctrl+K hint chip sitting at the right edge of the input */
+.menu-search-kbd {
+    position: absolute;
+    right: .5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: .68rem;
+    line-height: 1;
+    padding: .2rem .35rem;
+    color: var(--tblr-secondary, #6c757d);
+    background: var(--tblr-bg-surface-secondary, rgba(0,0,0,.05));
+    border: 1px solid var(--tblr-border-color, rgba(0,0,0,.12));
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.menu-search:focus-within .menu-search-kbd {
+    display: none;
+}
+
+/* Results popup */
+.menu-search-results {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 340px;
+    max-width: 420px;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding: .35rem;
+    background: var(--tblr-bg-surface, #fff);
+    border: 1px solid var(--tblr-border-color, rgba(0,0,0,.1));
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    box-shadow: 0 12px 32px rgba(0,0,0,.16);
+    z-index: 1050;
+}
+
+    .menu-search-results.show {
+        display: block;
+    }
+
+.ms-section + .ms-section {
+    margin-top: .25rem;
+}
+
+.ms-section-head {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .35rem .55rem .25rem;
+    font-size: .68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--tblr-secondary, #6c757d);
+}
+
+.ms-item {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .45rem .55rem;
+    border-radius: var(--tblr-border-radius, 4px);
+    text-decoration: none;
+    color: var(--tblr-body-color, inherit);
+}
+
+    .ms-item:hover,
+    .ms-item.active {
+        background: var(--tblr-primary, #066fd1);
+        color: #fff;
+    }
+
+.ms-item-icon {
+    flex: 0 0 auto;
+    width: 1.9rem;
+    height: 1.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--tblr-border-radius, 4px);
+    font-size: .95rem;
+}
+    /* Page vs Record get distinct icon chips so they're easy to tell apart */
+    .ms-item-icon.ms-page {
+        background: rgba(var(--tblr-primary-rgb, 6,111,209), .12);
+        color: var(--tblr-primary, #066fd1);
+    }
+
+    .ms-item-icon.ms-record {
+        background: rgba(45,179,68,.14);
+        color: #2fb344;
+    }
+
+.ms-item:hover .ms-item-icon,
+.ms-item.active .ms-item-icon {
+    background: rgba(255,255,255,.22);
+    color: #fff;
+}
+
+.ms-item-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ms-item-title {
+    display: block;
+    font-size: .875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ms-item-tag {
+    flex: 0 0 auto;
+    font-size: .7rem;
+    padding: .1rem .4rem;
+    border-radius: 999px;
+    color: var(--tblr-secondary, #6c757d);
+    background: var(--tblr-bg-surface-secondary, rgba(0,0,0,.05));
+}
+
+.ms-item:hover .ms-item-tag,
+.ms-item.active .ms-item-tag {
+    color: #fff;
+    background: rgba(255,255,255,.22);
+}
+
+.ms-star {
+    flex: 0 0 auto;
+    border: 0;
+    background: transparent;
+    color: var(--tblr-secondary, #adb5bd);
+    padding: .1rem .25rem;
+    cursor: pointer;
+    font-size: .9rem;
+    opacity: 0;
+    transition: opacity .1s ease;
+}
+
+.ms-item:hover .ms-star {
+    opacity: 1;
+}
+
+.ms-star.on {
+    color: #f59f00;
+    opacity: 1;
+}
+
+.ms-item.active .ms-star,
+.ms-item:hover .ms-star.on {
+    color: #fff;
+}
+
+.ms-empty {
+    padding: .8rem;
+    font-size: .825rem;
+    color: var(--tblr-secondary, #6c757d);
+    text-align: center;
+}
+
+.modal-xxl {
+    max-width: 95%;
+}
+
+.modal-body {
+    max-height: 75vh;
+    overflow-y: auto;
+}
+
+.form-label {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 3px;
+}
+
+.form-control,
+.form-select {
+    font-size: 13px;
+    height: 34px;
+    padding: .25rem .5rem;
+}
+
+.form-check {
+    margin-top: 28px;
+}
+html,
+body {
+    min-height: 100%;
+}
+
+body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.wrapper {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.page-wrapper {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.page-body {
+    flex: 1;
+}
+/* Footer */
+.erp-footer {
+    margin-top: auto;
+    padding: 14px 0;
+    border-top: 1px solid var(--tblr-border-color, #e6e7e9);
+    background: var(--tblr-bg-surface, var(--bs-body-bg));
+}
+
+.erp-fy-readonly {
+    width: 155px;
+    background-color: var(--bs-secondary-bg);
+    cursor: default;
+    font-weight: 500;
+}
+
+/* Financial year dialog */
+.erp-fy-modal {
+    border: 0;
+    border-radius: var(--tblr-border-radius-lg, 8px);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16);
+}
+
+    .erp-fy-modal .modal-header {
+        padding: 22px 24px;
+    }
+
+    .erp-fy-modal .modal-body {
+        padding: 24px;
+    }
+
+    .erp-fy-modal .modal-footer {
+        padding: 16px 24px;
+    }
+
+    .erp-fy-modal .form-select {
+        min-height: 42px;
+    }
+
+    .erp-fy-modal .btn {
+        min-height: 38px;
+    }
+/*------------START CSS FOR Enquiry Creation----------------------------------*/
+.enquiry-page {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: clamp(8px, 2vw, 18px);
+    box-sizing: border-box;
+}
+
+.enquiry-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.enquiry-title {
+    margin: 0;
+    font-size: 23px;
+    font-weight: 700;
+    color: #243247;
+}
+
+.enquiry-subtitle {
+    margin: 5px 0 0;
+    color: #718096;
+    font-size: 13px;
+}
+
+.enquiry-card {
+    background: #fff;
+    border: 1px solid #e5eaf1;
+    border-radius: 12px;
+    box-shadow: 0 3px 14px rgba(20, 40, 70, .045);
+    overflow: hidden;
+    min-width: 0;
+}
+
+.enquiry-card-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid #edf0f5;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.enquiry-card-title {
+    font-size: 16px;
+    font-weight: 650;
+    color: #263449;
+    margin: 0;
+}
+
+.enquiry-count {
+    background: #eef4ff;
+    color: #315db5;
+    padding: 5px 11px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.enquiry-grid-container {
+    padding: 14px;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.enquiry-footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 14px 20px;
+    border-top: 1px solid #edf0f5;
+    background: #fafbfd;
+}
+
+.selection-info {
+    color: #718096;
+    font-size: 12px;
+    margin-right: auto;
+}
+
+.create-enquiry-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    min-height: 40px;
+    background: #315db5;
+    border: 1px solid #315db5;
+    color: #fff;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .2s ease;
+}
+
+    .create-enquiry-btn:hover:not(:disabled) {
+        background: #244a94;
+        color: #fff;
+    }
+
+    .create-enquiry-btn:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+.clear-selection-btn {
+    border: 1px solid #d8dee8;
+    border-radius: 8px;
+    background: #fff;
+    color: #526176;
+    padding: 9px 13px;
+    min-height: 40px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+    .clear-selection-btn:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+.indent-radio {
+    width: 17px;
+    height: 17px;
+    accent-color: #315db5;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.indent-no-cell {
+    color: #315db5;
+    font-weight: 650;
+}
+
+.status-pill {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: 20px;
+    background: #edf3ff;
+    color: #315db5;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#indentGrid {
+    width: 100%;
+    min-width: 0;
+}
+
+    #indentGrid .e-headercell {
+        background: #f5f7fb;
+        color: #35445a;
+        font-weight: 650;
+    }
+
+    #indentGrid .e-row:hover .e-rowcell {
+        background: #f5f8ff;
+    }
+
+    #indentGrid .e-toolbar {
+        flex-wrap: wrap;
+        height: auto;
+        padding: 5px;
+        gap: 3px;
+    }
+
+        #indentGrid .e-toolbar .e-toolbar-item {
+            max-width: 100%;
+        }
+
+    #indentGrid .e-search-wrapper {
+        max-width: 100%;
+    }
+
+    #indentGrid .e-pager {
+        overflow-x: auto;
+    }
+
+.loading-message {
+    padding: 30px 12px;
+    text-align: center;
+    color: #718096;
+}
+
+@media (max-width: 768px) {
+    .enquiry-page {
+        padding: 8px;
+    }
+
+    .enquiry-header {
+        align-items: stretch;
+        gap: 12px;
+    }
+
+        .enquiry-header > div,
+        .enquiry-header > button {
+            width: 100%;
+        }
+
+    .enquiry-title {
+        font-size: 19px;
+        line-height: 1.4;
+    }
+
+    .enquiry-subtitle {
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .enquiry-card {
+        border-radius: 8px;
+    }
+
+    .enquiry-card-header {
+        padding: 12px;
+    }
+
+    .enquiry-card-title {
+        font-size: 14px;
+    }
+
+    .enquiry-grid-container {
+        padding: 6px;
+    }
+
+    #indentGrid .e-toolbar {
+        padding: 4px;
+    }
+
+    #indentGrid .e-search-wrapper {
+        width: 100%;
+    }
+
+    #indentGrid .e-pager {
+        white-space: nowrap;
+    }
+
+    .enquiry-footer {
+        padding: 12px;
+        gap: 8px;
+    }
+
+    .selection-info {
+        width: 100%;
+        margin: 0 0 4px;
+    }
+
+    .enquiry-footer > button {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .create-enquiry-btn {
+        min-height: 44px;
+    }
+}
+
+@media (max-width: 380px) {
+    .enquiry-title {
+        font-size: 17px;
+    }
+
+    .enquiry-grid-container {
+        padding: 4px;
+    }
+}
+
+
+/* ==============================
+   Create Enquiry Dialog
+   ============================== */
+
+.enquiry-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(15, 23, 42, .60);
+    backdrop-filter: blur(3px);
+    overflow-y: auto;
+}
+
+.enquiry-dialog {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 1250px;
+    max-height: calc(100vh - 36px);
+    background: #fff;
+    border: 1px solid #e5eaf1;
+    border-radius: 14px;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, .24);
+    overflow: hidden;
+    animation: enquiryDialogEnter .18s ease-out;
+}
+
+@keyframes enquiryDialogEnter {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.enquiry-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px;
+    background: #f8faff;
+    border-bottom: 1px solid #e7edf6;
+}
+
+    .enquiry-dialog-header h4 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        color: #243247;
+    }
+
+        .enquiry-dialog-header h4 i {
+            color: #315db5;
+        }
+
+    .enquiry-dialog-header p {
+        margin: 6px 0 0;
+        font-size: 13px;
+        color: #718096;
+    }
+
+.enquiry-dialog-close {
+    display: inline-flex;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #e1e6ef;
+    border-radius: 9px;
+    background: #fff;
+    color: #526176;
+    cursor: pointer;
+}
+
+    .enquiry-dialog-close:hover {
+        background: #eef3fb;
+        color: #243247;
+    }
+
+.enquiry-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 20px 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.enquiry-section {
+    margin-bottom: 22px;
+    min-width: 0;
+}
+
+    .enquiry-section:last-child {
+        margin-bottom: 0;
+    }
+
+.enquiry-section-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+    .enquiry-section-heading > i {
+        color: #315db5;
+        font-size: 18px;
+    }
+
+    .enquiry-section-heading h5 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: #263449;
+    }
+
+.enquiry-master-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.enquiry-master-item {
+    min-width: 0;
+    padding: 13px 14px;
+    background: #f8faff;
+    border: 1px solid #e7edf6;
+    border-radius: 9px;
+}
+
+.enquiry-master-label {
+    display: block;
+    margin-bottom: 6px;
+    color: #718096;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .35px;
+}
+
+.enquiry-master-value {
+    display: block;
+    color: #263449;
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.supplier-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 16px;
+    border: 1px dashed #cbd6e8;
+    border-radius: 10px;
+    background: #fbfcff;
+}
+
+.supplier-placeholder-text {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+    .supplier-placeholder-text > i {
+        display: flex;
+        flex: 0 0 42px;
+        width: 42px;
+        height: 42px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        background: #eef4ff;
+        color: #315db5;
+        font-size: 20px;
+    }
+
+    .supplier-placeholder-text strong {
+        display: block;
+        font-size: 13px;
+        color: #263449;
+    }
+
+    .supplier-placeholder-text p {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: #718096;
+    }
+
+.choose-supplier-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 40px;
+    padding: 9px 15px;
+    border: 1px solid #315db5;
+    border-radius: 8px;
+    background: #315db5;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .choose-supplier-btn:hover {
+        background: #244a94;
+        border-color: #244a94;
+    }
+
+.detail-heading {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.detail-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+    .detail-title > i {
+        color: #315db5;
+        font-size: 18px;
+    }
+
+.detail-count {
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: #eef4ff;
+    color: #315db5;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.enquiry-detail-grid-container {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid #e7edf6;
+    border-radius: 9px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+#enquiryDetailGrid {
+    width: 100%;
+    min-width: 0;
+}
+
+    #enquiryDetailGrid .e-headercell {
+        background: #f5f7fb;
+        color: #35445a;
+        font-weight: 650;
+    }
+
+    #enquiryDetailGrid .e-row:hover .e-rowcell {
+        background: #f5f8ff;
+    }
+
+    #enquiryDetailGrid .e-gridcontent,
+    #enquiryDetailGrid .e-content {
+        overflow-x: auto;
+    }
+
+.enquiry-detail-loading {
+    padding: 22px 12px;
+    text-align: center;
+    color: #526176;
+    font-size: 13px;
+}
+
+    .enquiry-detail-loading .spinner-border {
+        margin-right: 8px;
+        color: #315db5;
+    }
+
+.enquiry-detail-error {
+    padding: 14px;
+    margin-bottom: 12px;
+    border: 1px solid #f3c7c7;
+    border-radius: 8px;
+    background: #fff5f5;
+    color: #a12c2c;
+    font-size: 13px;
+}
+
+.enquiry-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 24px;
+    background: #fafbfd;
+    border-top: 1px solid #e7edf6;
+}
+
+.dialog-footer-note {
+    color: #718096;
+    font-size: 12px;
+}
+
+.dialog-cancel-btn {
+    min-width: 95px;
+    min-height: 40px;
+    padding: 9px 16px;
+    border: 1px solid #d8dee8;
+    border-radius: 8px;
+    background: #fff;
+    color: #526176;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .dialog-cancel-btn:hover {
+        background: #f0f3f8;
+    }
+
+/* Responsive layout */
+
+@media (max-width: 900px) {
+    .enquiry-master-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .enquiry-dialog {
+        max-width: 100%;
+    }
+
+    .enquiry-dialog-header,
+    .enquiry-dialog-body {
+        padding: 16px;
+    }
+}
+
+@media (max-width: 576px) {
+    .enquiry-dialog-overlay {
+        align-items: flex-start;
+        padding: 8px;
+    }
+
+    .enquiry-dialog {
+        max-height: calc(100dvh - 16px);
+        border-radius: 10px;
+    }
+
+    .enquiry-dialog-header {
+        padding: 14px;
+    }
+
+        .enquiry-dialog-header h4 {
+            font-size: 17px;
+        }
+
+        .enquiry-dialog-header p {
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+    .enquiry-dialog-body {
+        padding: 14px;
+    }
+
+    .enquiry-master-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .enquiry-master-item {
+        padding: 10px 12px;
+    }
+
+    .supplier-placeholder {
+        align-items: stretch;
+        padding: 12px;
+    }
+
+    .choose-supplier-btn {
+        width: 100%;
+    }
+
+    .enquiry-dialog-footer {
+        padding: 12px 14px;
+    }
+
+    .dialog-footer-note {
+        width: 100%;
+    }
+
+    .dialog-cancel-btn {
+        width: 100%;
+    }
+}
+body.enquiry-dialog-open {
+    overflow: hidden;
+}
+
+
+.supplier-dialog-overlay {
+    z-index: 10050;
+}
+
+.supplier-dialog {
+    width: min(850px, 95vw);
+    max-width: 850px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+#supplierMultiSelect {
+    width: 100%;
+}
+
+#selectedSupplierTable td {
+    vertical-align: middle;
+}
+
+.supplier-remove-btn {
+    border: none;
+    border-radius: 5px;
+    padding: 5px 10px;
+    background: #dc3545;
+    color: #fff;
+    cursor: pointer;
+}
+
+    .supplier-remove-btn:hover {
+        background: #bb2d3b;
+    }
+.swal2-container {
+    z-index: 20000 !important;
+}
+
+.see-enquiries-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border: 1px solid #315db5;
+    border-radius: 8px;
+    background: #fff;
+    color: #315db5;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+    .see-enquiries-btn:hover {
+        background: #315db5;
+        color: #fff;
+    }
+
+.enquiry-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+    .enquiry-header > div:last-child {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: nowrap;
+    }
+
+.enquiry-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    background: rgba(15, 23, 42, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.enquiry-dialog {
+    width: 100%;
+    max-width: 850px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.2);
+}
+
+.enquiry-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #f8fafc;
+    border-radius: 12px 12px 0 0;
+}
+
+    .enquiry-dialog-header h5 {
+        font-weight: 700;
+        color: #1e293b;
+    }
+
+    .enquiry-dialog-header small {
+        color: #64748b;
+    }
+
+.enquiry-close-btn {
+    border: none;
+    background: transparent;
+    font-size: 30px;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+}
+
+.enquiry-dialog-body {
+    padding: 24px;
+}
+
+.enquiry-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.enquiry-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 14px 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #fff;
+    min-width: 0;
+}
+
+    .enquiry-detail span {
+        color: #64748b;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .enquiry-detail strong {
+        color: #1e293b;
+        font-size: 14px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+    }
+
+    .enquiry-detail.full-width {
+        grid-column: 1 / -1;
+    }
+
+.enquiry-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 16px 24px;
+    border-top: 1px solid #e5e7eb;
+}
+
+@media (max-width: 576px) {
+    .enquiry-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .enquiry-detail.full-width {
+        grid-column: auto;
+    }
+
+    .enquiry-dialog-body {
+        padding: 16px;
+    }
+}
+/*------------END CSS FOR Enquiry Creation----------------------------------*/
+
+    

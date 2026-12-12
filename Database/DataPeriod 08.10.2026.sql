@@ -1,0 +1,33 @@
+USE [DigisureERP]
+GO
+
+/****** Object:  Table [dbo].[Roles]    Script Date: 08-Oct-26 5:15:48 PM ******/
+SET ANSI_NULLS ON
+GO
+
+SET QUOTED_IDENTIFIER ON
+GO
+
+CREATE TABLE [dbo].[FinancialYear](
+	[FinancialYearID]	[int]	IDENTITY(1,1) NOT NULL,
+	[FinancialYearName]			NVARCHAR(50) NOT NULL,
+	[Finance]					INT NULL,
+	[HRMS]						INT NULL,
+	[Material]					INT NULL,
+	[Sales]						INT NULL,	
+PRIMARY KEY CLUSTERED 
+(
+	[FinancialYearID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+ CONSTRAINT [UQ_DataPeriod_Name] UNIQUE NONCLUSTERED 
+(
+	[FinancialYearName] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+
+INSERT INTO [FinancialYear] (FinancialYearName, Finance, HRMS, Material, Sales) VALUES('2026-2027', 101,401,201,501)
+
+Select * from [FinancialYear]
+
+

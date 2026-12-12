@@ -1,0 +1,809 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Item";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Item</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_ITEM" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Item</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="itemGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="itemModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="itemModalTitle">New Item</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editItemId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/material/master/Item/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveItem()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script type="text/javascript">
+        // Guard against the modal being opened more than once without a full
+        // page reload (e.g. Bootstrap modal re-shown) — destroy any existing
+        // instance before re-initializing.
+        (function initItemTabs() {
+            var el = document.getElementById('itemTabs');
+            if (!el) { return; }
+            if (el.ej2_instances && el.ej2_instances.length) {
+                el.ej2_instances[0].destroy();
+            }
+            var tabObj = new ej.navigations.Tab({
+                heightAdjustMode: 'Auto'
+            });
+            tabObj.appendTo('#itemTabs');
+        })();
+    </script>
+<script>
+var modal = null, isEdit = false;
+        var itemTypeData = [
+            { Id: 0, Name: "Inventory" },
+            { Id: 1, Name: "Asset" },
+            { Id: 2, Name: "Amenties" },
+            { Id: 3, Name: "Services" },
+            { Id: 4, Name: "Others" },
+          
+        ];
+
+        var itemTypeCombo = createLookupCombo("#fld_IType", itemTypeData, "Item Type",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+        var classData = [
+            { Id: "A", Name: "High Value" },
+            { Id: "B", Name: "Average Value" },
+            { Id: "C", Name: "Low Value" },
+           
+
+        ];
+
+        var classCombo = createLookupCombo("#fld_IClass", classData, "Class",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+        var vedData = [
+            { Id: "V", Name: "Vital" },
+            { Id: "E", Name: "Essential" },
+            { Id: "D", Name: "Desirable" },
+           
+
+        ];
+
+        var vedCombo = createLookupCombo("#fld_IVed", vedData, "VED",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+        var locationData = [];
+        var locationCombo = createLookupCombo("#fld_ILocation", "/material/master/location/GetAll", "Location",
+            {
+                textField: "locationName",
+                valueField: "locationCode",
+                concatFields: true,
+                callback: function (list) {
+                    locationData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var uomData = [];
+        var uomCombo = createLookupCombo("#fld_IUom", "/material/master/uom/GetAll", "UOM",
+            {
+                textField: "uomName",
+                valueField: "uomCode",
+                concatFields: true,
+                callback: function (list) {
+                    uomData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var suomData = [];
+        var suomCombo = createLookupCombo("#fld_ISUom", "/material/master/uom/GetAll", "UOM",
+            {
+                textField: "uomName",
+                valueField: "uomCode",
+                concatFields: true,
+                callback: function (list) {
+                    suomData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var categoryData = [];
+        var categoryCombo = createLookupCombo("#fld_ICategory", "/material/master/category/GetAll", "Location",
+            {
+                textField: "cgName",
+                valueField: "cgCode",
+                concatFields: true,
+                callback: function (list) {
+                    categoryData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var serviceCategoryData = [];
+        var serviceCategoryCombo = createLookupCombo("#fld_ISerCatCode", "/material/master/servicecategory/GetAll", "ServiceCategory",
+            {
+                textField: "scName",
+                valueField: "scCode",
+                concatFields: true,
+                callback: function (list) {
+                    serviceCategoryData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var subStoreData = [];
+        var subStoreCombo = createLookupCombo("#fld_ISsCode", "/material/master/substore/GetAll", "SubStore",
+            {
+                textField: "subStoreName",
+                valueField: "subStoreCode",
+                concatFields: true,
+                callback: function (list) {
+                    subStoreData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var budgetHeadData = [];
+        var budgetHeadCombo = createLookupCombo("#fld_IBhead", "/material/master/budgethead/GetAll", "BudgetHead",
+            {
+                textField: "budgetHeadName",
+                valueField: "budgetHeadCode",
+                concatFields: true,
+                callback: function (list) {
+                    budgetHeadData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var accountData = [];
+        var accountCombo = createLookupCombo("#fld_IAchead", "/finance/master/accounts/GetAll", "Account",
+            {
+                textField: "aName",
+                valueField: "aCode",
+                concatFields: true,
+                callback: function (list) {
+                    accountData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var costcentreData = [];
+        var costcentreCombo = createLookupCombo("#fld_ICcnt", "/MasterialCostSetupSetup/CCentre/GetAll", "CostCentre",
+            {
+                textField: "costCentreName",
+                valueField: "costCentreCode",
+                concatFields: true,
+                callback: function (list) {
+                    costcentreData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_ITEM", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_ITEM", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+var gridColumns = [];
+
+
+(function () {
+    var tmpl = '';
+    if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${iCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+    if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${iCode}&quot;)"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+
+gridColumns.push
+(
+            { field: 'iCode', headerText: 'Item Code', isPrimaryKey: true, width: 130 },
+            { field: 'iName', headerText: 'Item Name', width: 150 },
+                { field: 'iUom', headerText: 'UOM', width: 150, valueAccessor: lookupValueAccessor(uomData, "uomCode", "uomName") },
+            { field: 'iMaxlev', headerText: 'Max Level', width: 150, textAlign: 'Right' },
+            { field: 'iMinlev', headerText: 'Min. Level', width: 150, textAlign: 'Right' },
+            { field: 'iReorder', headerText: 'Re Order Level', width: 150, textAlign: 'Right' },
+            { field: 'iStock', headerText: 'Stock', width: 150, textAlign: 'Right' },
+            { field: 'iStockVal', headerText: 'Stock Value', width: 150, textAlign: 'Right' },
+            { field: 'iBStock', headerText: 'B Stock', width: 150, textAlign: 'Right' },
+            { field: 'iBValue', headerText: 'B Value', width: 150, textAlign: 'Right' },
+            { field: 'iLocation', headerText: 'Location', width: 150, valueAccessor: lookupValueAccessor(locationData, "locationCode", "locationName") },
+                { field: 'iType', headerText: 'Type', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(itemTypeData, "Id", "Name") },
+            { field: 'iCritical', headerText: 'Is Critical', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'iNarr', headerText: 'Narration', width: 150 },
+                { field: 'iCcnt', headerText: 'Cost Centre', width: 150, valueAccessor: lookupValueAccessor(costcentreData, "costcentreCode", "costcentreName") },
+            { field: 'iPoRt', headerText: 'PO Rate', width: 150, textAlign: 'Right' },
+            { field: 'iOpBal', headerText: 'Op Val', width: 150, textAlign: 'Right' },
+            { field: 'iOpVal', headerText: 'Op Value', width: 150, textAlign: 'Right' },
+            { field: 'iBOpBal', headerText: 'B Op Val', width: 150, textAlign: 'Right' },
+            { field: 'iBOpVal', headerText: 'B Op Value', width: 150, textAlign: 'Right' },
+            { field: 'iAvrRt', headerText: 'Avg. Rate', width: 150, textAlign: 'Right' },
+                { field: 'iSUom', headerText: 'S UOM', width: 150, valueAccessor: lookupValueAccessor(suomData, "uomCode", "uomName") },
+            { field: 'iFactor', headerText: 'Factor', width: 150, textAlign: 'Right' },
+                { field: 'iSsCode', headerText: 'Sub Store', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(subStoreData, "subStoreCode", "subStoreName") },
+            { field: 'iQcBefore', headerText: 'QC Before', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'iQcAfter', headerText: 'QC After', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'iCategory', headerText: 'Category', width: 150, valueAccessor: lookupValueAccessor(categoryData, "cgCode", "cgName") },
+            { field: 'iLead', headerText: 'Lead', width: 150, textAlign: 'Right' },
+            { field: 'iQOpStock', headerText: 'Q Op Stock', width: 150, textAlign: 'Right' },
+            { field: 'iQOpValue', headerText: 'Q Op Value', width: 150, textAlign: 'Right' },
+            { field: 'iMOpStock', headerText: 'M Op Stock', width: 150, textAlign: 'Right' },
+            { field: 'iMOpValue', headerText: 'M Op Value', width: 150, textAlign: 'Right' },
+            { field: 'iQStock', headerText: 'Q Stock', width: 150, textAlign: 'Right' },
+            { field: 'iQValue', headerText: 'Q Value', width: 150, textAlign: 'Right' },
+            { field: 'iMStock', headerText: 'M Stock', width: 150, textAlign: 'Right' },
+            { field: 'iMValue', headerText: 'M Value', width: 150, textAlign: 'Right' },
+            { field: 'iClass', headerText: 'Class', width: 150,valueAccessor:lookupValueAccessor(classData,"Id","Name") },
+            { field: 'iVed', headerText: 'VED', width: 150,valueAccessor:lookupValueAccessor(vedData,"Id","Name") },
+            { field: 'iCetNo', headerText: 'CET Number', width: 150 },
+            { field: 'iCOrI', headerText: 'C OR I', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'iLock', headerText: 'Lock', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'iOldCode', headerText: 'Old Code', width: 150 },
+            { field: 'iPacketSize', headerText: 'Packet Size', width: 150, textAlign: 'Right' },
+            { field: 'iLastReceiptDate', headerText: 'Last Receipt Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'iLastIssueDate', headerText: 'Last Issue Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+                { field: 'iAchead', headerText: 'Account Head', width: 150, valueAccessor: lookupValueAccessor(accountData, "aCode", "aName") },
+                { field: 'iBhead', headerText: 'B Head', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(budgetHeadData, "budgetHeadCode", "budgetHeadName") },
+            { field: 'iLast1ConsQty', headerText: 'Last 1 Cons Quantity', width: 150, textAlign: 'Right' },
+            { field: 'iLast2ConsQty', headerText: 'Last 2 Cons Quantity', width: 150, textAlign: 'Right' },
+            { field: 'iLast3ConsQty', headerText: 'Last 3 Cons Quantity', width: 150, textAlign: 'Right' },
+            { field: 'iLast4ConsQty', headerText: 'Last 4 Cons Quantity', width: 150, textAlign: 'Right' },
+            { field: 'iLast1ConsAmt', headerText: 'Last 1 Cons Amount', width: 150, textAlign: 'Right' },
+            { field: 'iLast2ConsAmt', headerText: 'Last 2 Cons Amount', width: 150, textAlign: 'Right' },
+            { field: 'iLast3ConsAmt', headerText: 'Last 3 Cons Amount', width: 150, textAlign: 'Right' },
+            { field: 'iLast4ConsAmt', headerText: 'Last 4 Cons Amount', width: 150, textAlign: 'Right' },
+            { field: 'iObselete', headerText: 'Obselete', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'iAddDate', headerText: 'Add Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'iETax', headerText: 'Tax', width: 150, textAlign: 'Right' },
+            { field: 'iLabCategory', headerText: 'LAB Category', width: 150, textAlign: 'Right' },
+            { field: 'iPoVarPercent', headerText: 'PP VAR Percent', width: 150, textAlign: 'Right' },
+            { field: 'iExempted', headerText: 'Exempted', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'iLongName', headerText: 'Long Name', width: 150 },
+            { field: 'iSerCatCode', headerText: 'Service Category', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(serviceCategoryData, "scCode", "scName") },
+            { field: 'iCatType', headerText: 'Category Type', width: 150, textAlign: 'Right' },
+            { field: 'iHsnCode', headerText: 'HSN Code', width: 150 },
+            { field: 'iSgstRate', headerText: 'SGST Rate', width: 150, textAlign: 'Right' },
+            { field: 'iCgstRate', headerText: 'CGST Rate', width: 150, textAlign: 'Right' },
+            { field: 'iIgstRate', headerText: 'IGST Rate', width: 150, textAlign: 'Right' },
+            { field: 'iNonGstinItem', headerText: 'Is Non GST Item', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+);
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        showColumnChooser: true,
+        enablePersistence: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+        toolbar: 
+        [
+            'Search',
+            'ColumnChooser',
+            {
+                text: 'Excel',
+                prefixIcon: 'e-excelexport',
+                id: 'Excel'
+            },
+            {
+                text: 'PDF',
+                prefixIcon: 'e-pdfexport',
+                id: 'PDF'
+            },
+            {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }
+        ],
+        toolbarClick: function (args) 
+        {
+            switch (args.item.id) 
+            {
+                case 'Excel':
+                    ReportInExcel();
+                    break;
+
+                case 'PDF':
+                    ReportInPdf();
+                    break;
+
+                case 'Refresh':
+                    loadList();
+                    break;
+            }
+        },
+        //======== Excep & PDF Download ==============
+    }
+);
+grid.appendTo('#itemGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+            grid.showSpinner();
+    $.ajax({
+        url: '/material/master/item/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }, 
+        complete: function () {
+            grid.hideSpinner();
+        }
+    });
+}
+
+function openCreate() {
+            clearValidation()
+    isEdit = false;
+    document.getElementById('editItemId').value = '';
+    document.getElementById('itemModalTitle').textContent = 'New Item';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#itemModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('itemModal'));
+    modal.show();
+}
+
+async function openEdit(id) {
+            clearValidation()
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('itemModalTitle').textContent = 'Edit Item';
+
+                const response = await fetch('/Material/Master/item/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get item details.');
+                }
+
+                const item = await response.json();
+
+                // Store primary key
+                document.getElementById('editItemId').value = item.iCode;
+
+                // Populate form from API response
+                fillForm(item);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#itemModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('itemModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading item:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load item details.');
+            }
+        }
+function saveItem() {
+            let valid = true;
+     const uom = nullIfEmpty(uomCombo.value);
+     const suom = nullIfEmpty(suomCombo.value);
+     
+     // Validation
+     if (uom && suom && uom === suom) {
+         AlertBox('UOM and Secondary UOM cannot be the same.', 'error');
+         return;
+     }
+    var dto = {
+        iCode: document.getElementById('fld_ICode').value,
+        iName: nullIfEmpty(document.getElementById('fld_IName').value),
+                iUom: nullIfEmpty(uomCombo.value),
+        iMaxlev: nullIfEmpty(document.getElementById('fld_IMaxlev').value),
+        iMinlev: nullIfEmpty(document.getElementById('fld_IMinlev').value),
+        iReorder: nullIfEmpty(document.getElementById('fld_IReorder').value) ,
+        iStock: nullIfEmpty(document.getElementById('fld_IStock').value) ,
+        iStockVal: nullIfEmpty(document.getElementById('fld_IStockVal').value) ,
+        iBStock: nullIfEmpty(document.getElementById('fld_IBStock').value) ,
+        iBValue: nullIfEmpty(document.getElementById('fld_IBValue').value),
+        iLocation: locationCombo.value,
+        iType: nullIfEmpty(itemTypeCombo.value),
+        iCritical: document.getElementById('fld_ICritical').checked,
+        iNarr: nullIfEmpty(document.getElementById('fld_INarr').value),
+        iCcnt: nullIfEmpty(costcentreCombo.value),
+        iPoRt: nullIfEmpty(document.getElementById('fld_IPoRt').value),
+        iOpBal: nullIfEmpty(document.getElementById('fld_IOpBal').value),
+        iOpVal: nullIfEmpty(document.getElementById('fld_IOpVal').value),
+        iBOpBal: nullIfEmpty(document.getElementById('fld_IBOpBal').value),
+        iBOpVal: nullIfEmpty(document.getElementById('fld_IBOpVal').value),
+        iAvrRt: nullIfEmpty(document.getElementById('fld_IAvrRt').value),
+                iSUom: nullIfEmpty(suomCombo.value),
+        iFactor: nullIfEmpty(document.getElementById('fld_IFactor').value),
+        iSsCode: nullIfEmpty(subStoreCombo.value) ,
+        iQcBefore: document.getElementById('fld_IQcBefore').checked,
+        iQcAfter: document.getElementById('fld_IQcAfter').checked,
+        iCategory: categoryCombo.value,
+        iLead: nullIfEmpty(document.getElementById('fld_ILead').value),
+        iQOpStock: nullIfEmpty(document.getElementById('fld_IQOpStock').value),
+        iQOpValue: nullIfEmpty(document.getElementById('fld_IQOpValue').value) ,
+        iMOpStock: nullIfEmpty(document.getElementById('fld_IMOpStock').value),
+        iMOpValue: nullIfEmpty(document.getElementById('fld_IMOpValue').value),
+        iQStock: nullIfEmpty(document.getElementById('fld_IQStock').value),
+        iQValue: nullIfEmpty(document.getElementById('fld_IQValue').value) ,
+        iMStock: nullIfEmpty(document.getElementById('fld_IMStock').value),
+        iMValue: nullIfEmpty(document.getElementById('fld_IMValue').value) ,
+        iClass: nullIfEmpty(classCombo.value),
+        iVed: nullIfEmpty(vedCombo.value),
+        iCetNo: nullIfEmpty(document.getElementById('fld_ICetNo').value),
+        iCOrI: document.getElementById('fld_ICOrI').checked,
+        iLock: document.getElementById('fld_ILock').checked,
+        iOldCode: nullIfEmpty(document.getElementById('fld_IOldCode').value),
+        iPacketSize: nullIfEmpty(document.getElementById('fld_IPacketSize').value) ,
+        iLastReceiptDate: nullIfEmpty(document.getElementById('fld_ILastReceiptDate').value),
+        iLastIssueDate: nullIfEmpty(document.getElementById('fld_ILastIssueDate').value),
+        iAchead: nullIfEmpty(accountCombo.value),
+        iBhead: nullIfEmpty(budgetHeadCombo.value),
+        iLast1ConsQty: nullIfEmpty(document.getElementById('fld_ILast1ConsQty').value),
+        iLast2ConsQty: nullIfEmpty(document.getElementById('fld_ILast2ConsQty').value),
+        iLast3ConsQty: nullIfEmpty(document.getElementById('fld_ILast3ConsQty').value),
+        iLast4ConsQty: nullIfEmpty(document.getElementById('fld_ILast4ConsQty').value),
+        iLast1ConsAmt: nullIfEmpty(document.getElementById('fld_ILast1ConsAmt').value),
+        iLast2ConsAmt: nullIfEmpty(document.getElementById('fld_ILast2ConsAmt').value),
+        iLast3ConsAmt: nullIfEmpty(document.getElementById('fld_ILast3ConsAmt').value),
+        iLast4ConsAmt: nullIfEmpty(document.getElementById('fld_ILast4ConsAmt').value),
+        iObselete: document.getElementById('fld_IObselete').checked,
+        iAddDate: nullIfEmpty(document.getElementById('fld_IAddDate').value),
+        iETax: nullIfEmpty(document.getElementById('fld_IETax').value) ,
+        iLabCategory: nullIfEmpty(document.getElementById('fld_ILabCategory').value),
+        iPoVarPercent: nullIfEmpty(document.getElementById('fld_IPoVarPercent').value),
+        iExempted: document.getElementById('fld_IExempted').checked,
+        iLongName: nullIfEmpty(document.getElementById('fld_ILongName').value),
+        iSerCatCode: serviceCategoryCombo.value,
+        iCatType: nullIfEmpty(document.getElementById('fld_ICatType').value) ,
+        iHsnCode: nullIfEmpty(document.getElementById('fld_IHsnCode').value),
+        iSgstRate: nullIfEmpty(document.getElementById('fld_ISgstRate').value),
+        iCgstRate: nullIfEmpty(document.getElementById('fld_ICgstRate').value),
+        iIgstRate: nullIfEmpty(document.getElementById('fld_IIgstRate').value),
+        iNonGstinItem: document.getElementById('fld_INonGstinItem').checked
+    };
+    if (isEdit) {
+                clearValidation()
+                if (!$('#fld_IUom').val().trim()) {
+                    setError('fld_IUom', 'err_IUom', 'UOM is required.');
+                    valid = false;
+                }
+
+                if (!valid)
+                    return;
+        var id = document.getElementById('editItemId').value;
+        $.ajax({ url: '/material/master/item/Update?id=' + id, method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        //console.log(response)
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+
+                        modal.hide(); loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error'); }
+                });
+            } else {
+                clearValidation()
+                if (!$('#fld_ICode').val().trim()) {
+                    setError('fld_ICode', 'err_ICode', 'Code is required.');
+                    valid = false;
+                }
+                if (!$('#fld_IUom').val().trim()) {
+                    setError('fld_IUom', 'err_IUom', 'UOM is required.');
+                    valid = false;
+                }
+
+                if (!valid)
+                    return;
+        $.ajax({ url: '/material/master/item/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                        modal.hide(); loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error'); }
+                });
+            }
+}
+
+function fillForm(row) {
+            console.log(row)
+    document.getElementById('fld_ICode').value = row.iCode ?? '';
+    document.getElementById('fld_IName').value = row.iName ?? '';
+    uomCombo.value = row.iUom;
+    document.getElementById('fld_IMaxlev').value = row.iMaxlev ?? '';
+    document.getElementById('fld_IMinlev').value = row.iMinlev ?? '';
+    document.getElementById('fld_IReorder').value = row.iReorder ?? '';
+    document.getElementById('fld_IStock').value = row.iStock ?? '';
+    document.getElementById('fld_IStockVal').value = row.iStockVal ?? '';
+    document.getElementById('fld_IBStock').value = row.iBStock ?? '';
+    document.getElementById('fld_IBValue').value = row.iBValue ?? '';
+    locationCombo.value = row.iLocation ;
+    itemTypeCombo.value = row.iType ;
+    document.getElementById('fld_ICritical').checked = !!row.iCritical;
+    document.getElementById('fld_INarr').value = row.iNarr ?? '';
+    costcentreCombo.value = row.iCcnt ;
+    document.getElementById('fld_IPoRt').value = row.iPoRt ?? '';
+    document.getElementById('fld_IOpBal').value = row.iOpBal ?? '';
+    document.getElementById('fld_IOpVal').value = row.iOpVal ?? '';
+    document.getElementById('fld_IBOpBal').value = row.iBOpBal ?? '';
+    document.getElementById('fld_IBOpVal').value = row.iBOpVal ?? '';
+    document.getElementById('fld_IAvrRt').value = row.iAvrRt ?? '';
+    suomCombo.value = row.iSUom ;
+    document.getElementById('fld_IFactor').value = row.iFactor ?? '';
+    subStoreCombo.value = row.iSsCode ;
+    document.getElementById('fld_IQcBefore').checked = !!row.iQcBefore;
+    document.getElementById('fld_IQcAfter').checked = !!row.iQcAfter;
+    categoryCombo.value = row.iCategory ;
+    document.getElementById('fld_ILead').value = row.iLead ?? '';
+    document.getElementById('fld_IQOpStock').value = row.iQOpStock ?? '';
+    document.getElementById('fld_IQOpValue').value = row.iQOpValue ?? '';
+    document.getElementById('fld_IMOpStock').value = row.iMOpStock ?? '';
+    document.getElementById('fld_IMOpValue').value = row.iMOpValue ?? '';
+    document.getElementById('fld_IQStock').value = row.iQStock ?? '';
+    document.getElementById('fld_IQValue').value = row.iQValue ?? '';
+    document.getElementById('fld_IMStock').value = row.iMStock ?? '';
+    document.getElementById('fld_IMValue').value = row.iMValue ?? '';
+    classCombo.value = row.iClass;
+    vedCombo.value = row.iVed;
+    document.getElementById('fld_ICetNo').value = row.iCetNo ?? '';
+    document.getElementById('fld_ICOrI').checked = !!row.iCOrI;
+    document.getElementById('fld_ILock').checked = !!row.iLock;
+    document.getElementById('fld_IOldCode').value = row.iOldCode ?? '';
+    document.getElementById('fld_IPacketSize').value = row.iPacketSize ?? '';
+    document.getElementById('fld_ILastReceiptDate').value = formatDateForInput(row.iLastReceiptDate)?? '';
+    document.getElementById('fld_ILastIssueDate').value = formatDateForInput(row.iLastIssueDate) ?? '';
+    accountCombo.value = row.iAchead ;
+    budgetHeadCombo.value = row.iBhead;
+    document.getElementById('fld_ILast1ConsQty').value = row.iLast1ConsQty ?? '';
+    document.getElementById('fld_ILast2ConsQty').value = row.iLast2ConsQty ?? '';
+    document.getElementById('fld_ILast3ConsQty').value = row.iLast3ConsQty ?? '';
+    document.getElementById('fld_ILast4ConsQty').value = row.iLast4ConsQty ?? '';
+    document.getElementById('fld_ILast1ConsAmt').value = row.iLast1ConsAmt ?? '';
+    document.getElementById('fld_ILast2ConsAmt').value = row.iLast2ConsAmt ?? '';
+    document.getElementById('fld_ILast3ConsAmt').value = row.iLast3ConsAmt ?? '';
+    document.getElementById('fld_ILast4ConsAmt').value = row.iLast4ConsAmt ?? '';
+    document.getElementById('fld_IObselete').checked = !!row.iObselete;
+            document.getElementById('fld_IAddDate').value = formatDateForInput(row.iAddDate) ?? '';
+    document.getElementById('fld_IETax').value = row.iETax ?? '';
+    document.getElementById('fld_ILabCategory').value = row.iLabCategory ?? '';
+    document.getElementById('fld_IPoVarPercent').value = row.iPoVarPercent ?? '';
+    document.getElementById('fld_IExempted').checked = !!row.iExempted;
+    document.getElementById('fld_ILongName').value = row.iLongName ?? '';
+    serviceCategoryCombo.value = row.iSerCatCode;
+    document.getElementById('fld_ICatType').value = row.iCatType ?? '';
+    document.getElementById('fld_IHsnCode').value = row.iHsnCode ?? '';
+    document.getElementById('fld_ISgstRate').value = row.iSgstRate ?? '';
+    document.getElementById('fld_ICgstRate').value = row.iCgstRate ?? '';
+    document.getElementById('fld_IIgstRate').value = row.iIgstRate ?? '';
+    document.getElementById('fld_INonGstinItem').checked = !!row.iNonGstinItem;
+}
+
+           function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Item? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/material/master/item/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Item',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'Item deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete Item.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+
+//=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/material/master/Item/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/material/master/Item/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+
+        function clearValidation() {
+
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_ICode').text('');
+            $('#err_IUom').text('');
+        }
+</script>
+}

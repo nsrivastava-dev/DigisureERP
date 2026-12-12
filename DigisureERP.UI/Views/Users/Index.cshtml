@@ -1,0 +1,241 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "User Management";
+}
+
+<div class="page-header d-print-none mb-4">
+    <div class="row align-items-center">
+        <div class="col">
+            <h2 class="page-title"><i class="bi bi-person-gear me-2"></i>User Management</h2>
+        </div>
+        <div class="col-auto">
+             <button class="btn btn-primary" asp-permission="MANAGE_USERS" asp-permission-op="Add" onclick="openCreateDialog()"><i class="bi bi-plus-lg me-1"></i>New User</button>
+
+
+            @* <button class="btn btn-primary" onclick="openCreateDialog()">
+                <i class="bi bi-plus-lg me-1"></i>New User
+            </button> *@
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="usersGrid"></div>
+    </div>
+</div>
+
+<!-- Create / Edit Modal -->
+<div class="modal fade" id="userModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="userModalTitle">New User</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editUserId" />
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Full Name <span class="text-danger">*</span></label>
+                        <input id="txtFullName" class="form-control" maxlength="200" />
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">User Name <span class="text-danger">*</span></label>
+                        <input id="txtUserName" class="form-control" maxlength="200" />
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Email <span class="text-danger">*</span></label>
+                        <input id="txtEmail" class="form-control" type="email" maxlength="200" />
+                    </div>
+                    <div class="col-md-6 mb-3" id="passwordGroup">
+                        <label class="form-label">Password <span class="text-danger">*</span></label>
+                        <input id="txtPassword" class="form-control" type="password" />
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Phone</label>
+                        <input id="txtPhone" class="form-control" maxlength="20" />
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Role <span class="text-danger">*</span></label>
+                        <select id="ddlRole" class="form-select"></select>
+                    </div>
+                    <div class="col-md-6 mb-3" id="activeGroup" style="display:none">
+                        <label class="form-label">Status</label>
+                        <select id="ddlActive" class="form-select">
+                            <option value="true">Active</option>
+                            <option value="false">Inactive</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveUser()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+
+    var canEditPerm   = @(Perms.Has("MANAGE_USERS", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+    var canAddPerm   = @(Perms.Has("MANAGE_USERS", DigisureERP.Application.DTOs.PermissionAction.Add)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_USERS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+console.log(canAddPerm)
+var modal = null;
+var isEdit = false;
+var rolesLoaded = false;
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    allowPaging: true,
+    allowSorting: true,
+    allowFiltering: true,
+    filterSettings: { type: 'Menu' },
+    toolbar: ['Search'],
+    columns: [
+        { field: 'id', headerText: 'ID', width: 70, visible: false },
+        { field: 'fullName', headerText: 'Full Name', width: 180 },
+        { field: 'username', headerText: 'User Name', width: 180 },
+        { field: 'email', headerText: 'Email', width: 200 },
+        { field: 'phone', headerText: 'Phone', width: 130 },
+        { field: 'roleName', headerText: 'Role', width: 120 },
+        { field: 'isActive', headerText: 'Active', width: 90, displayAsCheckBox: true },
+        { field: 'createdAt', headerText: 'Created', width: 160, type: 'dateTime', format: 'dd MMM yyyy HH:mm' },
+       {
+    headerText: 'Actions',
+    width: 100,
+    textAlign: 'Center',
+    template: function (data) {
+        if (!canEditPerm) {
+            return '';
+        }
+
+        return `
+            <button class="btn btn-sm btn-outline-primary"
+                    onclick="openEditDialog(${data.id})"
+                    title="Edit User">
+                <i class="bi bi-pencil"></i>
+            </button>
+        `;
+    }
+}
+    ]
+});
+
+grid.appendTo('#usersGrid');
+loadUsers();
+
+function loadUsers() {
+    $.get('/Users/GetAll', function (resp) {
+        grid.dataSource = resp.result || [];
+        grid.refresh();
+    });
+}
+
+function loadRoles(callback) {
+    if (rolesLoaded) { if (callback) callback(); return; }
+    $.get('/Users/GetRoles', function (roles) {
+        var ddl = document.getElementById('ddlRole');
+        ddl.innerHTML = '<option value="">-- Select Role --</option>';
+        (roles || []).forEach(function (r) {
+            ddl.innerHTML += '<option value="' + r.id + '">' + r.name + '</option>';
+        });
+        rolesLoaded = true;
+        if (callback) callback();
+    });
+}
+
+function openCreateDialog() {
+    isEdit = false;
+    document.getElementById('editUserId').value = '';
+    document.getElementById('userModalTitle').textContent = 'New User';
+    document.getElementById('txtFullName').value = '';
+    document.getElementById('txtUserName').value = '';
+    document.getElementById('txtEmail').value = '';
+    document.getElementById('txtPassword').value = '';
+    document.getElementById('txtPhone').value = '';
+    document.getElementById('passwordGroup').style.display = '';
+    document.getElementById('activeGroup').style.display = 'none';
+    loadRoles(function () {
+        document.getElementById('ddlRole').value = '';
+    });
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('userModal'));
+    modal.show();
+}
+
+function openEditDialog(id) {
+    isEdit = true;
+    var row = grid.dataSource.find(function (r) { return r.id === id; });
+
+    if (!row) return;
+
+    document.getElementById('editUserId').value = id;
+    document.getElementById('userModalTitle').textContent = 'Edit User';
+    document.getElementById('txtFullName').value = row.fullName;
+    document.getElementById('txtUserName').value = row.username;
+    document.getElementById('txtEmail').value = row.email;
+    document.getElementById('txtPhone').value = row.phone || '';
+    document.getElementById('passwordGroup').style.display = 'none';
+    document.getElementById('activeGroup').style.display = '';
+    document.getElementById('ddlActive').value = row.isActive.toString();
+    loadRoles(function () {
+        document.getElementById('ddlRole').value = row.roleId;
+    });
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('userModal'));
+    modal.show();
+}
+
+function saveUser() {
+    var fullName = document.getElementById('txtFullName').value.trim();
+    var userName = document.getElementById('txtUserName').value.trim();
+    var email = document.getElementById('txtEmail').value.trim();
+    var roleId = parseInt(document.getElementById('ddlRole').value);
+
+    if (!fullName || !email || !roleId || !userName) {
+        alert('Please fill in all required fields.');
+        return;
+    }
+
+    if (isEdit) {
+        var id = parseInt(document.getElementById('editUserId').value);
+        $.ajax({
+            url: '/Users/Update?id=' + id,
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                fullName: fullName,
+                userName: userName,
+                email: email,
+                phone: document.getElementById('txtPhone').value.trim() || null,
+                roleId: roleId,
+                isActive: document.getElementById('ddlActive').value === 'true'
+            }),
+            success: function () { modal.hide(); loadUsers(); },
+            error: function (xhr) { alert(xhr.responseJSON?.error || 'Update failed.'); }
+        });
+    } else {
+        var password = document.getElementById('txtPassword').value;
+        if (!password) { alert('Password is required.'); return; }
+
+        $.ajax({
+            url: '/Users/Create',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                fullName: fullName,
+                userName: userName,
+                email: email,
+                password: password,
+                phone: document.getElementById('txtPhone').value.trim() || null,
+                roleId: roleId
+            }),
+            success: function () { modal.hide(); loadUsers(); },
+            error: function (xhr) { alert(xhr.responseJSON?.error || 'Create failed.'); }
+        });
+    }
+}
+</script>
+}

@@ -1,0 +1,248 @@
+@{
+    ViewData["Title"] = "Cash Book";
+    var fromDate = (string)(ViewBag.FromDate ?? "");
+    var toDate   = (string)(ViewBag.ToDate   ?? "");
+}
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <div>
+                <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-journal-text text-primary"></i>
+                    <span>Cash Book</span>
+                </h4>
+                <div class="text-muted small mt-1">Date-wise cash receipts and payments ledger</div>
+            </div>
+        </div>
+
+        <!-- Filter Controls -->
+        <div class="row g-2 align-items-end">
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">Cash A/c Code</label>
+                <input type="text" id="txtCashCode" class="form-control form-control-sm" placeholder="e.g. CASH" maxlength="20" autocomplete="off">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">From Date</label>
+                <input type="date" id="txtFromDate" class="form-control form-control-sm" value="@fromDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">To Date</label>
+                <input type="date" id="txtToDate" class="form-control form-control-sm" value="@toDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6 d-flex flex-column gap-1 pb-1">
+                <div class="form-check form-switch small">
+                    <input class="form-check-input" type="checkbox" id="chkPostedOnly">
+                    <label class="form-check-label fw-medium text-dark small" for="chkPostedOnly">Posted Only</label>
+                </div>
+                <div class="form-check form-switch small">
+                    <input class="form-check-input" type="checkbox" id="chkShowContra" checked>
+                    <label class="form-check-label fw-medium text-dark small" for="chkShowContra">Show Contra</label>
+                </div>
+            </div>
+            <div class="col-lg-4 col-md-8 col-12 d-flex gap-2">
+                <button id="btnView" class="btn btn-primary btn-sm flex-grow-1 fw-semibold d-flex align-items-center justify-content-center gap-1">
+                    <i id="viewSpinner" class="bi bi-arrow-clockwise"></i>
+                    <span>View</span>
+                </button>
+                <button id="btnExcel" class="btn btn-outline-success btn-sm px-2" title="Download Excel">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-3" id="summaryCards" style="display:none!important">
+    <div class="col-xl-3 col-md-6">
+        <div class="card border-start border-4 border-primary shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Opening Balance</div>
+                <h5 id="cardOpening" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1">Before period</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="card border-start border-4 border-success shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Total Receipts</div>
+                <h5 id="cardReceipts" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1">Cash in (Dr side)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="card border-start border-4 border-warning shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Total Payments</div>
+                <h5 id="cardPayments" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1">Cash out (Cr side)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6">
+        <div class="card border-start border-4 border-danger shadow-sm h-100">
+            <div class="card-body p-3">
+                <div class="text-uppercase small fw-bold text-muted mb-1">Closing Balance</div>
+                <h5 id="cardClosing" class="fw-bold mb-0">₹0.00</h5>
+                <div class="text-muted small mt-1">End of period</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Grid -->
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0 position-relative">
+        <div id="loadingOverlay" class="position-absolute top-0 start-0 w-100 h-100 bg-white bg-opacity-75 d-flex justify-content-center align-items-center d-none" style="z-index:1000">
+            <div class="text-center p-4 bg-white rounded shadow border">
+                <div class="spinner-border text-primary mb-2"></div>
+                <div class="fw-semibold">Loading Cash Book…</div>
+            </div>
+        </div>
+        <div id="CashBookGrid"></div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    'use strict';
+
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
+
+    function fmt(v) {
+        if (v == null || v === 0) return '';
+        return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(v));
+    }
+    function fmtBal(v) {
+        if (v == null) return '₹0.00';
+        const n = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(v));
+        return '₹' + n + (v >= 0 ? ' Dr' : ' Cr');
+    }
+    function fmtDate(v) {
+        if (!v) return '';
+        const d = new Date(v);
+        return isNaN(d) ? '' : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    let grid = null;
+
+    function buildGrid(rows) {
+        if (grid) { grid.destroy(); grid = null; }
+
+        const data = rows.map(r => ({
+            ...r,
+            VDateFmt:   fmtDate(r.vDate),
+            RefDateFmt: fmtDate(r.refDate),
+            RcptDateFmt:fmtDate(r.rcptDate),
+            Receipt:    (r.dbCr === true  || r.dbCr  === 1) ? fmt(r.amount) : '',
+            Payment:    (r.dbCr === false || r.dbCr  === 0) ? fmt(r.amount) : '',
+        }));
+
+        grid = new ej.grids.Grid({
+            dataSource: data,
+            allowGrouping: true,
+            groupSettings: { columns: ['VDateFmt'], showGroupedColumn: false, showDropArea: false },
+            allowExcelExport: true,
+            allowPaging: false,
+            enableHover: true,
+            gridLines: 'Horizontal',
+            columns: [
+                { field: 'VDateFmt',    headerText: 'Date',        width: 110, textAlign: 'Center', isPrimaryKey: false },
+                { field: 'vType',       headerText: 'Type',        width: 55,  textAlign: 'Center' },
+                { field: 'vNumber',     headerText: 'Vch No',      width: 70,  textAlign: 'Right'  },
+                { field: 'refNo',       headerText: 'Ref No',      width: 80  },
+                { field: 'RefDateFmt',  headerText: 'Ref Date',    width: 100, textAlign: 'Center' },
+                { field: 'acCode',      headerText: 'A/c Code',    width: 80  },
+                { field: 'acName',      headerText: 'Account Name',width: 200, clipMode: 'EllipsisWithTooltip' },
+                { field: 'narration',   headerText: 'Narration',   width: 200, clipMode: 'EllipsisWithTooltip' },
+                { field: 'chequeNo',    headerText: 'Chq No',      width: 90  },
+                { field: 'rcptNo',      headerText: 'Rcpt No',     width: 80  },
+                { field: 'Receipt',     headerText: 'Receipt (Dr)',  width: 120, textAlign: 'Right', headerTextAlign: 'Center' },
+                { field: 'Payment',     headerText: 'Payment (Cr)', width: 120, textAlign: 'Right', headerTextAlign: 'Center' },
+            ],
+            aggregates: [{
+                columns: [
+                    { type: 'Sum', field: 'Receipt', groupCaptionTemplate: 'Receipts: ${Sum}', footerTemplate: '<b>${Sum}</b>' },
+                    { type: 'Sum', field: 'Payment', groupCaptionTemplate: 'Payments: ${Sum}', footerTemplate: '<b>${Sum}</b>' },
+                ]
+            }]
+        });
+        grid.appendTo('#CashBookGrid');
+    }
+
+    document.getElementById('btnView').addEventListener('click', async function () {
+        const cashCode = document.getElementById('txtCashCode').value.trim();
+        const fromDate = document.getElementById('txtFromDate').value;
+        const toDate   = document.getElementById('txtToDate').value;
+
+        if (!cashCode) { alert('Please enter Cash Account Code.'); return; }
+        if (!fromDate || !toDate) { alert('Please select From and To dates.'); return; }
+
+        const spin = document.getElementById('viewSpinner');
+        const ov   = document.getElementById('loadingOverlay');
+        spin.classList.replace('bi-arrow-clockwise', 'bi-hourglass-split');
+        ov.classList.remove('d-none');
+
+        try {
+            const res = await fetch('/Finance/Reports/CashBook/GetData', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify({
+                    cashAccountCode: cashCode,
+                    fromDate,
+                    toDate,
+                    postedOnly:  document.getElementById('chkPostedOnly').checked,
+                    showContra:  document.getElementById('chkShowContra').checked
+                })
+            });
+            if (!res.ok) throw new Error(await res.text());
+            const data = await res.json();
+
+            const rows = data.rows ?? [];
+            buildGrid(rows);
+
+            // Compute summary from rows
+            const opening = data.summary?.openingBalance ?? 0;
+            let receipts = 0, payments = 0;
+            rows.forEach(r => {
+                if (r.dbCr === true || r.dbCr === 1) receipts += r.amount;
+                else payments += r.amount;
+            });
+            const closing = opening + receipts - payments;
+
+            document.getElementById('cardOpening').textContent  = fmtBal(opening);
+            document.getElementById('cardReceipts').textContent = fmtBal(receipts);
+            document.getElementById('cardPayments').textContent = fmtBal(payments);
+            document.getElementById('cardClosing').textContent  = fmtBal(closing);
+            document.getElementById('summaryCards').style.removeProperty('display');
+        } catch (e) {
+            alert('Error loading Cash Book: ' + e.message);
+        } finally {
+            spin.classList.replace('bi-hourglass-split', 'bi-arrow-clockwise');
+            ov.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('btnExcel').addEventListener('click', function () {
+        if (!grid) { alert('Load the report first.'); return; }
+        const code = document.getElementById('txtCashCode').value.trim();
+        const from = document.getElementById('txtFromDate').value;
+        const to   = document.getElementById('txtToDate').value;
+        grid.excelExport({
+            fileName: `CashBook_${code}_${from}_to_${to}.xlsx`,
+            header: {
+                headerRows: 2,
+                rows: [
+                    { cells: [{ colSpan: 12, value: 'Cash Book', style: { fontColor: '#1a1a1a', fontSize: 14, bold: true, hAlign: 'Center' } }] },
+                    { cells: [{ colSpan: 12, value: `Account: ${code}   |   From: ${from}   To: ${to}`, style: { fontSize: 10, hAlign: 'Center' } }] }
+                ]
+            }
+        });
+    });
+})();
+</script>
+}

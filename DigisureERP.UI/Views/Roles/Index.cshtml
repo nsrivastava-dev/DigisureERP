@@ -1,0 +1,3014 @@
+@{
+    ViewData["Title"] = "Permission Matrix";
+}
+
+<style>
+    .permission-tree-node {
+        width: 100%;
+    }
+
+    .permission-tree-children {
+        width: 100%;
+        position: relative;
+    }
+
+    .tree-toggle {
+        color: #6c757d;
+        line-height: 1;
+        width: 20px;
+        min-width: 20px;
+        padding: 0 !important;
+        text-decoration: none !important;
+    }
+
+    .tree-toggle:hover {
+        color: #0d6efd;
+    }
+
+    .permission-tree-node > .permission-row {
+        min-height: 40px;
+        border-radius: 5px;
+    }
+
+    .permission-tree-node > .permission-row:hover {
+        background-color: #f8f9fa;
+    }
+
+    .permission-tree-children::before {
+        content: "";
+        position: absolute;
+        left: 18px;
+        top: 0;
+        bottom: 8px;
+        border-left: 1px solid #dee2e6;
+    }
+
+    .permission-tree-children > .permission-tree-node {
+        position: relative;
+    }
+
+    .permission-tree-children > .permission-tree-node::before {
+        content: "";
+        position: absolute;
+        left: 18px;
+        top: 20px;
+        width: 14px;
+        border-top: 1px solid #dee2e6;
+    }
+
+    .permission-name {
+        min-width: 0;
+    }
+
+    .permission-master {
+        width: 18px;
+        height: 18px;
+        cursor: pointer;
+        accent-color: #4361ee;
+    }
+
+    .permission-operation {
+        width: 18px;
+        height: 18px;
+        cursor: pointer;
+        accent-color: #4361ee;
+    }
+
+    .permission-operation-cell {
+        width: 82px;
+        min-width: 82px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .permission-operation-header {
+        width: 82px;
+        min-width: 82px;
+        text-align: center;
+        font-size: .75rem;
+        font-weight: 600;
+        color: #6c757d;
+    }
+
+    .permission-master-cell {
+        width: 32px;
+        min-width: 32px;
+        display: flex;
+        justify-content: center;
+    }
+
+    .permission-header {
+        min-height: 36px;
+        background: #f8f9fa;
+        border-bottom: 1px solid #dee2e6;
+        border-radius: 5px;
+    }
+
+    .module-master {
+        width: 18px;
+        height: 18px;
+        cursor: pointer;
+        accent-color: #4361ee;
+    }
+
+    .module-title {
+        font-weight: 600;
+        color: #334155;
+    }
+
+    .module-row {
+        background: #f5f7fb;
+        border: 1px solid #e7ebf3;
+        border-radius: 5px;
+    }
+
+    .permission-operation-label {
+        font-size: .75rem;
+        color: #6c757d;
+        display: none;
+    }
+
+    @@media (max-width: 768px) {
+        .permission-operation-cell,
+        .permission-operation-header {
+            width: 68px;
+            min-width: 68px;
+        }
+
+        .permission-operation-label {
+            display: inline;
+        }
+
+        .permission-header {
+            overflow-x: auto;
+        }
+
+        #moduleRows {
+            min-width: 620px;
+        }
+    }
+
+    .matrix-scroll {
+        overflow-x: auto;
+    }
+</style>
+
+<div id="toastTarget"></div>
+
+<div class="view-header">
+    <h4>
+        <i class="bi bi-shield-lock me-2"></i>Permission Matrix
+
+        <span id="dirtyBadge"
+              class="badge bg-warning text-dark ms-2 d-none"
+              style="font-size:.7rem;vertical-align:middle">
+            <i class="bi bi-pencil-square me-1"></i>Unsaved changes
+        </span>
+    </h4>
+
+    <button id="btnSave"
+            class="btn btn-outline-success"
+            onclick="savePermissions()"
+            disabled>
+        <i class="bi bi-floppy me-1"></i>Save
+    </button>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row align-items-center g-3">
+
+            <div class="col-md-3">
+                <label class="form-label fw-semibold mb-1">
+                    <i class="bi bi-bullseye me-1 text-primary"></i>
+                    Apply to
+                </label>
+
+                <div class="btn-group w-100" role="group">
+                    <input type="radio"
+                           class="btn-check"
+                           name="targetType"
+                           id="tgtRole"
+                           value="role"
+                           checked
+                           onchange="onTargetTypeChange('role')">
+
+                    <label class="btn btn-outline-primary" for="tgtRole">
+                        <i class="bi bi-person-badge me-1"></i>Role
+                    </label>
+
+                    <input type="radio"
+                           class="btn-check"
+                           name="targetType"
+                           id="tgtUser"
+                           value="user"
+                           onchange="onTargetTypeChange('user')">
+
+                    <label class="btn btn-outline-primary" for="tgtUser">
+                        <i class="bi bi-person me-1"></i>User
+                    </label>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label fw-semibold mb-1">
+                    <span id="targetLabel">Select Role</span>
+                </label>
+
+                <div id="roleDdl"></div>
+                <div id="userDdl" style="display:none"></div>
+            </div>
+
+            <div class="col-md-5 text-md-end">
+                <div id="permStatsArea" class="d-none">
+                    <span class="text-muted small">
+                        <strong id="statGranted" class="text-success">0</strong>
+                        /
+                        <span id="statTotal">0</span>
+                        permissions granted
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div id="targetNote" class="small text-muted mt-2 d-none"></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex align-items-center justify-content-between py-2 flex-wrap gap-2">
+
+        <ul class="nav nav-tabs card-header-tabs mb-0" id="moduleTabs"></ul>
+
+        <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary"
+                    onclick="selectAllCurrentModule()">
+                <i class="bi bi-check2-square me-1"></i>Select All
+            </button>
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    onclick="clearCurrentModule()">
+                <i class="bi bi-x-square me-1"></i>Clear All
+            </button>
+        </div>
+    </div>
+
+    <div id="matrixPrompt"
+         class="card-body text-center py-5 text-muted">
+        <i class="bi bi-arrow-up-circle"
+           style="font-size:2rem;opacity:.3"></i>
+
+        <p class="mt-2 mb-0">
+            Choose a role or user above to manage access.
+        </p>
+    </div>
+
+    <div id="matrixSpinner"
+         class="card-body text-center py-5 d-none">
+        <div class="spinner-border text-primary" role="status"></div>
+    </div>
+
+    <div id="matrixContent" class="card-body d-none">
+        <div id="adminWarn"></div>
+
+        <div class="matrix-scroll">
+            <div class="permission-header d-flex align-items-center px-2 mb-1">
+                <div class="permission-master-cell"></div>
+
+                <div class="permission-name flex-grow-1 fw-semibold small">
+                    Permission
+                </div>
+
+                <div class="permission-operation-header">View</div>
+                <div class="permission-operation-header">Create</div>
+                <div class="permission-operation-header">Update</div>
+                <div class="permission-operation-header">Delete</div>
+            </div>
+
+            <div id="moduleRows"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+        // ============================================================
+        // INITIAL DATA
+        // ============================================================
+
+        // ViewBag payloads are PascalCase.
+        // GET permission API normally returns camelCase.
+
+        var allRoles = @Html.Raw(ViewBag.Roles ?? "[]");
+
+        var allUsers = @Html.Raw(ViewBag.Users ?? "[]");
+
+        var allPerms = @Html.Raw(ViewBag.Permissions ?? "[]");
+
+
+        // permissionId -> { v, a, e, d }
+        var grants = {};
+
+        var savedJson = "{}";
+
+        var target = {
+            type: 'role',
+            id: null,
+            name: '',
+            isAdmin: false
+        };
+
+        var activeModule = null;
+
+
+        // ============================================================
+        // MODULE ORDER
+        // ============================================================
+
+        var MODULE_ORDER = {
+            'Finance': 1,
+            'Material': 2,
+            'Sales': 3,
+            'HRMS': 4,
+            'Gate': 5,
+            'System': 99
+        };
+
+
+        function moduleRank(moduleName) {
+
+            return MODULE_ORDER[moduleName] != null
+                ? MODULE_ORDER[moduleName]
+                : 50;
+        }
+
+
+        // ============================================================
+        // PERMISSION HELPERS
+        // ============================================================
+
+        function flagsOf(id) {
+
+            var key = String(id);
+
+            if (!grants[key]) {
+
+                grants[key] = {
+                    v: 0,
+                    a: 0,
+                    e: 0,
+                    d: 0
+                };
+            }
+
+            return grants[key];
+        }
+
+        function anyOp(f) {
+
+            if (!f) {
+                return false;
+            }
+
+            return !!(
+                f.v ||
+                f.a ||
+                f.e ||
+                f.d
+            );
+        }
+
+        function hasAnyPermission(id) {
+
+            var f = flagsOf(id);
+
+            return !!(
+                f.v ||
+                f.a ||
+                f.e ||
+                f.d
+            );
+        }
+
+
+        function hasFullPermission(id) {
+
+            var f = flagsOf(id);
+
+            return (
+                !!f.v &&
+                !!f.a &&
+                !!f.e &&
+                !!f.d
+            );
+        }
+
+
+        function permById(id) {
+
+            var key = String(id);
+
+            return allPerms.find(function (p) {
+
+                return String(p.Id) === key;
+
+            }) || null;
+        }
+
+
+        function moduleOf(p) {
+
+            return p.Module || 'System';
+        }
+
+
+        // ============================================================
+        // HIERARCHY HELPERS
+        // ============================================================
+
+        function getDirectChildren(id, moduleName) {
+
+            var parentId =
+                String(id);
+
+            return allPerms.filter(function (p) {
+
+                return (
+                    moduleOf(p) === moduleName &&
+                    p.MenuParentId != null &&
+                    String(p.MenuParentId) === parentId
+                );
+
+            });
+        }
+
+
+        function getModuleDescendants(id, moduleName) {
+
+            var result = [];
+
+            var queue = [];
+
+            getDirectChildren(
+                id,
+                moduleName
+            ).forEach(function (child) {
+
+                queue.push(child);
+
+            });
+
+
+            while (queue.length) {
+
+                var current =
+                    queue.shift();
+
+                result.push(current);
+
+
+                getDirectChildren(
+                    current.Id,
+                    moduleName
+                ).forEach(function (child) {
+
+                    queue.push(child);
+
+                });
+            }
+
+
+            return result;
+        }
+
+
+        function getSubtreeIds(id, moduleName) {
+
+            var ids = [
+                String(id)
+            ];
+
+            getModuleDescendants(
+                id,
+                moduleName
+            ).forEach(function (p) {
+
+                ids.push(
+                    String(p.Id)
+                );
+
+            });
+
+            return ids;
+        }
+
+
+        // ============================================================
+        // TOAST
+        // ============================================================
+
+        var toast =
+            new ej.notifications.Toast({
+
+                position: {
+                    X: 'Right',
+                    Y: 'Top'
+                },
+
+                timeOut: 4000,
+
+                showCloseButton: true
+            });
+
+
+        toast.appendTo('#toastTarget');
+
+
+        function showToast(msg, type) {
+
+            toast.cssClass =
+                type === 'success'
+                    ? 'e-toast-success'
+                    : 'e-toast-danger';
+
+            toast.title =
+                type === 'success'
+                    ? 'Saved'
+                    : 'Error';
+
+            toast.content = msg;
+
+            toast.show();
+        }
+
+
+        // ============================================================
+        // TARGET DROPDOWNS
+        // ============================================================
+
+        var roleDdl =
+            new ej.dropdowns.DropDownList({
+
+                dataSource: allRoles,
+
+                fields: {
+                    text: 'Name',
+                    value: 'Id'
+                },
+
+                placeholder: 'Select a role…',
+
+                allowFiltering: true,
+
+                cssClass: 'e-outline',
+
+                change: function (args) {
+
+                    if (args.value != null) {
+
+                        onTargetSelected(
+                            'role',
+                            args.value,
+                            args.itemData
+                        );
+                    }
+                }
+            });
+
+
+        roleDdl.appendTo('#roleDdl');
+
+
+        var userDdl =
+            new ej.dropdowns.DropDownList({
+
+                dataSource: allUsers,
+
+                fields: {
+                    text: 'FullName',
+                    value: 'Id'
+                },
+
+                placeholder: 'Select a user…',
+
+                allowFiltering: true,
+
+                cssClass: 'e-outline',
+
+                change: function (args) {
+
+                    if (args.value != null) {
+
+                        onTargetSelected(
+                            'user',
+                            args.value,
+                            args.itemData
+                        );
+                    }
+                }
+            });
+
+
+        userDdl.appendTo('#userDdl');
+
+
+        // ============================================================
+        // TARGET TYPE CHANGE
+        // ============================================================
+
+        function onTargetTypeChange(type) {
+
+            if (
+                isDirty() &&
+                !confirm(
+                    'You have unsaved changes. Discard and switch?'
+                )
+            ) {
+
+                document.getElementById(
+                    target.type === 'role'
+                        ? 'tgtRole'
+                        : 'tgtUser'
+                ).checked = true;
+
+                return;
+            }
+
+
+            target = {
+
+                type: type,
+
+                id: null,
+
+                name: '',
+
+                isAdmin: false
+            };
+
+
+            document.getElementById(
+                'targetLabel'
+            ).textContent =
+                type === 'role'
+                    ? 'Select Role'
+                    : 'Select User';
+
+
+            document.getElementById(
+                'roleDdl'
+            ).style.display =
+                type === 'role'
+                    ? ''
+                    : 'none';
+
+
+            document.getElementById(
+                'userDdl'
+            ).style.display =
+                type === 'user'
+                    ? ''
+                    : 'none';
+
+
+            roleDdl.value = null;
+
+            userDdl.value = null;
+
+
+            grants = {};
+
+            savedJson = "{}";
+
+
+            document.getElementById(
+                'matrixContent'
+            ).classList.add('d-none');
+
+
+            document.getElementById(
+                'matrixPrompt'
+            ).classList.remove('d-none');
+
+
+            document.getElementById(
+                'permStatsArea'
+            ).classList.add('d-none');
+
+
+            document.getElementById(
+                'targetNote'
+            ).classList.add('d-none');
+
+
+            markClean();
+        }
+
+
+        // ============================================================
+        // TARGET SELECTED
+        // ============================================================
+
+        function onTargetSelected(
+            type,
+            id,
+            data
+        ) {
+
+            if (
+                isDirty() &&
+                !confirm(
+                    'You have unsaved changes. Discard and switch?'
+                )
+            ) {
+
+                if (type === 'role') {
+
+                    roleDdl.value =
+                        target.id;
+
+                }
+                else {
+
+                    userDdl.value =
+                        target.id;
+                }
+
+                return;
+            }
+
+
+            data = data || {};
+
+
+            var name =
+                type === 'role'
+
+                    ? (
+                        data.Name ??
+                        data.name ??
+                        ''
+                    )
+
+                    : (
+                        data.FullName ??
+                        data.fullName ??
+                        ''
+                    );
+
+
+            var isAdmin =
+                type === 'role'
+
+                    ? (
+                        (
+                            data.Name ??
+                            data.name ??
+                            ''
+                        ).toLowerCase() === 'admin'
+                    )
+
+                    : (
+                        (
+                            data.RoleName ??
+                            data.roleName ??
+                            ''
+                        ).toLowerCase() === 'admin'
+                    );
+
+
+            target = {
+
+                type: type,
+
+                id: id,
+
+                name: name,
+
+                isAdmin: isAdmin
+            };
+
+
+            document.getElementById(
+                'matrixPrompt'
+            ).classList.add('d-none');
+
+
+            document.getElementById(
+                'matrixContent'
+            ).classList.add('d-none');
+
+
+            document.getElementById(
+                'matrixSpinner'
+            ).classList.remove('d-none');
+
+
+            var url =
+                type === 'role'
+
+                    ? '/Roles/GetRolePermissions?id=' + id
+
+                    : '/Roles/GetUserPermissions?id=' + id;
+
+
+            $.get(url)
+
+                .done(function (res) {
+
+                    console.log(
+                        'Permission API response:',
+                        res
+                    );
+
+
+                    grants = {};
+
+
+                    /*
+                     * Support:
+                     *
+                     * res.permissions
+                     * res.Permissions
+                     * res.data.permissions
+                     * res.data.Permissions
+                     */
+
+                    var permissions =
+                        res?.permissions ??
+                        res?.Permissions ??
+                        res?.data?.permissions ??
+                        res?.data?.Permissions ??
+                        [];
+
+
+                    permissions.forEach(
+                        function (g) {
+
+                            var permissionId =
+                                g.permissionId ??
+                                g.PermissionId ??
+                                g.id ??
+                                g.Id;
+
+
+                            if (
+                                permissionId === null ||
+                                permissionId === undefined
+                            ) {
+
+                                console.warn(
+                                    'Permission record has no ID:',
+                                    g
+                                );
+
+                                return;
+                            }
+
+
+                            var canView =
+                                g.canView ??
+                                g.CanView ??
+                                false;
+
+
+                            var canAdd =
+                                g.canAdd ??
+                                g.CanAdd ??
+                                false;
+
+
+                            var canEdit =
+                                g.canEdit ??
+                                g.CanEdit ??
+                                false;
+
+
+                            var canDelete =
+                                g.canDelete ??
+                                g.CanDelete ??
+                                false;
+
+
+                            grants[
+                                String(permissionId)
+                            ] = {
+
+                                v: canView ? 1 : 0,
+
+                                a: canAdd ? 1 : 0,
+
+                                e: canEdit ? 1 : 0,
+
+                                d: canDelete ? 1 : 0
+                            };
+                        }
+                    );
+
+
+                    console.log(
+                        'Loaded permission grants:',
+                        grants
+                    );
+
+
+                    /*
+                     * Build the complete tree only AFTER
+                     * grants have been loaded.
+                     */
+
+                    buildTabs();
+
+
+                    savedJson =
+                        JSON.stringify(grants);
+
+
+                    updateStats();
+
+                    markClean();
+
+                    showTargetNote();
+
+
+                    document.getElementById(
+                        'matrixSpinner'
+                    ).classList.add('d-none');
+
+
+                    document.getElementById(
+                        'matrixContent'
+                    ).classList.remove('d-none');
+
+
+                    /*
+                     * Force one final synchronization after
+                     * the DOM has been created.
+                     */
+
+                    syncAllVisibleRows();
+
+                })
+
+                .fail(function (xhr) {
+
+                    document.getElementById(
+                        'matrixSpinner'
+                    ).classList.add('d-none');
+
+
+                    document.getElementById(
+                        'matrixPrompt'
+                    ).classList.remove('d-none');
+
+
+                    console.error(
+                        'Permission loading failed:',
+                        xhr
+                    );
+
+
+                    showToast(
+
+                        xhr.responseJSON?.error ||
+                        'Failed to load permissions.',
+
+                        'error'
+                    );
+                });
+        }
+
+
+        // ============================================================
+        // TARGET NOTE
+        // ============================================================
+
+        function showTargetNote() {
+
+            var note =
+                document.getElementById(
+                    'targetNote'
+                );
+
+            var msg = '';
+
+
+            if (target.isAdmin) {
+
+                msg =
+                    '<i class="bi bi-info-circle me-1"></i>' +
+                    'The <strong>Admin</strong> role bypasses all checks — ' +
+                    'these levels have no effect for Admins.';
+            }
+
+            else if (
+                target.type === 'user'
+            ) {
+
+                msg =
+                    '<i class="bi bi-info-circle me-1"></i>' +
+                    'Showing this user’s <strong>effective</strong> access ' +
+                    '(roles + overrides). Saving stores only the differences ' +
+                    'from their roles as per-user overrides.';
+            }
+
+
+            note.innerHTML = msg;
+
+            note.classList.toggle(
+                'd-none',
+                !msg
+            );
+        }
+
+
+        // ============================================================
+        // BUILD MODULE TABS
+        // ============================================================
+
+        function buildTabs() {
+
+            var modules = [];
+
+
+            allPerms.forEach(function (p) {
+
+                var m =
+                    moduleOf(p);
+
+                if (
+                    modules.indexOf(m) < 0
+                ) {
+
+                    modules.push(m);
+                }
+            });
+
+
+            modules.sort(function (a, b) {
+
+                return (
+                    moduleRank(a) -
+                    moduleRank(b)
+                ) ||
+                    a.localeCompare(b);
+
+            });
+
+
+            if (
+                modules.indexOf(
+                    activeModule
+                ) < 0
+            ) {
+
+                activeModule =
+                    modules[0] || null;
+            }
+
+
+            var tabs =
+                document.getElementById(
+                    'moduleTabs'
+                );
+
+
+            if (!tabs) {
+                return;
+            }
+
+
+            tabs.innerHTML =
+                modules.map(
+                    function (m) {
+
+                        return (
+
+                            '<li class="nav-item">' +
+
+                            '<a class="nav-link ' +
+
+                            (
+                                m === activeModule
+                                    ? 'active'
+                                    : ''
+                            ) +
+
+                            '" href="#" ' +
+
+                            'data-mod="' +
+                            esc(m) +
+                            '">' +
+
+                            esc(m) +
+
+                            '</a>' +
+
+                            '</li>'
+                        );
+                    }
+                ).join('');
+
+
+            tabs
+                .querySelectorAll(
+                    'a.nav-link'
+                )
+                .forEach(function (a) {
+
+                    a.addEventListener(
+                        'click',
+                        function (e) {
+
+                            e.preventDefault();
+
+
+                            activeModule =
+                                a.getAttribute(
+                                    'data-mod'
+                                );
+
+
+                            buildTabs();
+                        }
+                    );
+                });
+
+
+            var adminWarn =
+                document.getElementById(
+                    'adminWarn'
+                );
+
+
+            if (adminWarn) {
+
+                adminWarn.innerHTML =
+                    target.isAdmin
+
+                        ? (
+                            '<div class="alert alert-info ' +
+                            'd-flex align-items-center gap-2 ' +
+                            'mb-3 py-2">' +
+
+                            '<i class="bi bi-info-circle-fill"></i>' +
+
+                            '<span>' +
+                            'Admin bypasses all permission checks. ' +
+                            'These levels affect non-Admin access only.' +
+                            '</span>' +
+
+                            '</div>'
+                        )
+
+                        : '';
+            }
+
+
+            renderModule(
+                activeModule
+            );
+        }
+
+
+        // ============================================================
+        // RENDER MODULE
+        // ============================================================
+
+        function renderModule(moduleName) {
+
+            var host =
+                document.getElementById(
+                    'moduleRows'
+                );
+
+
+            if (!host) {
+                return;
+            }
+
+
+            host.innerHTML = '';
+
+
+            if (!moduleName) {
+
+                host.innerHTML =
+                    '<div class="text-muted small py-3">' +
+                    'No modules available.' +
+                    '</div>';
+
+                return;
+            }
+
+
+            var allNodes =
+                allPerms.slice();
+
+
+            if (!allNodes.length) {
+
+                host.innerHTML =
+                    '<div class="text-muted small py-3">' +
+                    'No permissions available.' +
+                    '</div>';
+
+                return;
+            }
+
+
+            // ========================================================
+            // BUILD PARENT -> CHILDREN MAP
+            // ========================================================
+
+            var childrenMap = {};
+
+
+            allNodes.forEach(function (p) {
+
+                var parentId =
+                    (
+                        p.MenuParentId == null ||
+                        p.MenuParentId === '' ||
+                        p.MenuParentId === 0
+                    )
+
+                        ? '0'
+
+                        : String(
+                            p.MenuParentId
+                        );
+
+
+                if (!childrenMap[parentId]) {
+
+                    childrenMap[parentId] = [];
+                }
+
+
+                childrenMap[parentId].push(p);
+            });
+
+
+            // ========================================================
+            // SORT CHILDREN
+            // ========================================================
+
+            Object.keys(
+                childrenMap
+            ).forEach(function (key) {
+
+                childrenMap[key].sort(
+                    function (a, b) {
+
+                        return (
+
+                            Number(
+                                a.OrderIndex || 0
+                            )
+
+                            -
+
+                            Number(
+                                b.OrderIndex || 0
+                            )
+
+                        )
+
+                            ||
+
+                            (
+                                Number(a.Id) -
+                                Number(b.Id)
+                            );
+                    }
+                );
+            });
+
+
+            // ========================================================
+            // MODULE NODES
+            // ========================================================
+
+            var moduleNodes =
+                allNodes.filter(
+                    function (p) {
+
+                        return (
+                            moduleOf(p) ===
+                            moduleName
+                        );
+                    }
+                );
+
+
+            if (!moduleNodes.length) {
+
+                host.innerHTML =
+                    '<div class="text-muted small py-3">' +
+                    'No permissions in this module yet.' +
+                    '</div>';
+
+                return;
+            }
+
+
+            // ========================================================
+            // MODULE IDs
+            // ========================================================
+
+            var moduleIds = {};
+
+
+            moduleNodes.forEach(
+                function (p) {
+
+                    moduleIds[
+                        String(p.Id)
+                    ] = true;
+                }
+            );
+
+
+            // ========================================================
+            // ROOT NODES
+            // ========================================================
+
+            var roots =
+                moduleNodes.filter(
+                    function (p) {
+
+                        var parentId =
+                            p.MenuParentId;
+
+
+                        if (
+                            parentId == null ||
+                            parentId === '' ||
+                            parentId === 0
+                        ) {
+
+                            return true;
+                        }
+
+
+                        return !moduleIds[
+                            String(parentId)
+                        ];
+                    }
+                );
+
+
+            // ========================================================
+            // RENDER
+            // ========================================================
+
+            var rendered = {};
+
+
+            roots.forEach(function (p) {
+
+                host.appendChild(
+
+                    renderTreeNode(
+                        p,
+                        childrenMap,
+                        0,
+                        rendered,
+                        moduleName
+                    )
+                );
+            });
+
+
+            // ========================================================
+            // SAFETY RENDER
+            // ========================================================
+
+            moduleNodes.forEach(
+                function (p) {
+
+                    if (
+                        !rendered[
+                        String(p.Id)
+                        ]
+                    ) {
+
+                        host.appendChild(
+
+                            renderTreeNode(
+                                p,
+                                childrenMap,
+                                0,
+                                rendered,
+                                moduleName
+                            )
+                        );
+                    }
+                }
+            );
+
+
+            /*
+             * Make sure all checkbox states are correct
+             * after the tree has been inserted into DOM.
+             */
+
+            syncAllVisibleRows();
+        }
+
+
+        // ============================================================
+        // RECURSIVE TREE NODE
+        // ============================================================
+
+        function renderTreeNode(
+            p,
+            childrenMap,
+            level,
+            rendered,
+            moduleName
+        ) {
+
+            var container =
+                document.createElement(
+                    'div'
+                );
+
+
+            container.className =
+                'permission-tree-node';
+
+
+            var nodeId =
+                String(p.Id);
+
+
+            if (
+                rendered[nodeId]
+            ) {
+
+                return container;
+            }
+
+
+            rendered[nodeId] = true;
+
+
+            // ========================================================
+            // CHILDREN
+            // ========================================================
+
+            var children =
+                childrenMap[nodeId] || [];
+
+
+            children =
+                children.filter(
+                    function (child) {
+
+                        return (
+                            moduleOf(child) ===
+                            moduleName
+                        );
+                    }
+                );
+
+
+            var hasChildren =
+                children.length > 0;
+
+
+            // ========================================================
+            // ROW
+            // ========================================================
+
+            var row =
+                permissionRow(
+                    p,
+                    hasChildren
+                );
+
+
+            row.style.paddingLeft =
+                (
+                    8 +
+                    level * 28
+                ) + 'px';
+
+
+            var firstIcon =
+                row.querySelector('i');
+
+
+            // ========================================================
+            // PARENT NODE
+            // ========================================================
+
+            if (hasChildren) {
+
+                var toggle =
+                    document.createElement(
+                        'button'
+                    );
+
+
+                toggle.type =
+                    'button';
+
+
+                toggle.className =
+                    'btn btn-sm btn-link tree-toggle';
+
+
+                toggle.innerHTML =
+                    '<i class="bi bi-chevron-down"></i>';
+
+
+                toggle.setAttribute(
+                    'aria-expanded',
+                    'true'
+                );
+
+
+                if (firstIcon) {
+
+                    row.insertBefore(
+                        toggle,
+                        firstIcon
+                    );
+                }
+
+
+                var childContainer =
+                    document.createElement(
+                        'div'
+                    );
+
+
+                childContainer.className =
+                    'permission-tree-children';
+
+
+                children.forEach(
+                    function (child) {
+
+                        childContainer.appendChild(
+
+                            renderTreeNode(
+                                child,
+                                childrenMap,
+                                level + 1,
+                                rendered,
+                                moduleName
+                            )
+                        );
+                    }
+                );
+
+
+                toggle.addEventListener(
+                    'click',
+                    function () {
+
+                        var expanded =
+                            toggle.getAttribute(
+                                'aria-expanded'
+                            ) === 'true';
+
+
+                        if (expanded) {
+
+                            childContainer.style.display =
+                                'none';
+
+
+                            toggle.setAttribute(
+                                'aria-expanded',
+                                'false'
+                            );
+
+
+                            toggle.innerHTML =
+                                '<i class="bi bi-chevron-right"></i>';
+
+                        }
+                        else {
+
+                            childContainer.style.display =
+                                '';
+
+
+                            toggle.setAttribute(
+                                'aria-expanded',
+                                'true'
+                            );
+
+
+                            toggle.innerHTML =
+                                '<i class="bi bi-chevron-down"></i>';
+                        }
+                    }
+                );
+
+
+                container.appendChild(row);
+
+                container.appendChild(
+                    childContainer
+                );
+            }
+
+            // ========================================================
+            // LEAF NODE
+            // ========================================================
+
+            else {
+
+                var spacer =
+                    document.createElement(
+                        'span'
+                    );
+
+
+                spacer.style.display =
+                    'inline-block';
+
+
+                spacer.style.width =
+                    '20px';
+
+
+                spacer.style.minWidth =
+                    '20px';
+
+
+                spacer.className =
+                    'me-1';
+
+
+                if (firstIcon) {
+
+                    row.insertBefore(
+                        spacer,
+                        firstIcon
+                    );
+                }
+
+
+                container.appendChild(row);
+            }
+
+
+            return container;
+        }
+
+
+        // ============================================================
+        // PERMISSION ROW
+        // ============================================================
+
+        function permissionRow(
+            p,
+            hasChildren
+        ) {
+
+            var row =
+                document.createElement(
+                    'div'
+                );
+
+
+            row.className =
+                'd-flex align-items-center gap-2 py-1 px-2 rounded mb-1';
+
+
+            row.dataset.id =
+                String(p.Id);
+
+
+            row.innerHTML =
+
+                // MASTER CHECKBOX
+                '<div class="permission-master-cell">' +
+
+                '<input ' +
+                'type="checkbox" ' +
+                'class="permission-master" ' +
+                'data-id="' +
+                esc(p.Id) +
+                '"' +
+                ' title="Select all permissions for this item and its children">' +
+
+                '</div>' +
+
+
+                // ICON
+                '<i class="' +
+                esc(
+                    p.Icon ||
+                    'bi bi-dot'
+                ) +
+                ' text-muted permission-icon">' +
+                '</i>' +
+
+
+                // NAME
+                '<span ' +
+                'class="permission-name small flex-grow-1 text-truncate" ' +
+                'title="' +
+                esc(
+                    p.PermissionName
+                ) +
+                '">' +
+
+                esc(
+                    p.PermissionName
+                ) +
+
+                '</span>' +
+
+
+                // OPERATIONS
+                operationCheckbox(
+                    p.Id,
+                    'v',
+                    'View'
+                ) +
+
+                operationCheckbox(
+                    p.Id,
+                    'a',
+                    'Create'
+                ) +
+
+                operationCheckbox(
+                    p.Id,
+                    'e',
+                    'Update'
+                ) +
+
+                operationCheckbox(
+                    p.Id,
+                    'd',
+                    'Delete'
+                );
+
+
+            // ========================================================
+            // MASTER CHECKBOX EVENT
+            // ========================================================
+
+            var master =
+                row.querySelector(
+                    '.permission-master'
+                );
+
+
+            master.addEventListener(
+                'change',
+                function () {
+
+                    setNodeMaster(
+                        p.Id,
+                        moduleOf(p),
+                        this.checked
+                    );
+                }
+            );
+
+
+            // ========================================================
+            // OPERATION EVENTS
+            // ========================================================
+
+            row.querySelectorAll(
+                '.permission-operation'
+            ).forEach(function (cb) {
+
+                cb.addEventListener(
+                    'change',
+                    function () {
+
+                        setOperation(
+                            p.Id,
+                            moduleOf(p),
+                            this.dataset.op,
+                            this.checked
+                        );
+                    }
+                );
+            });
+
+
+            /*
+             * Initial state.
+             */
+
+            syncPermissionRow(
+                p.Id
+            );
+
+
+            return row;
+        }
+
+
+        // ============================================================
+        // OPERATION CHECKBOX
+        // ============================================================
+
+        function operationCheckbox(
+            id,
+            op,
+            label
+        ) {
+
+            return (
+
+                '<div class="permission-operation-cell">' +
+
+                '<label ' +
+                'class="d-flex align-items-center ' +
+                'justify-content-center gap-1 mb-0" ' +
+                'title="' +
+                label +
+                '">' +
+
+                '<input ' +
+                'type="checkbox" ' +
+                'class="permission-operation" ' +
+                'data-id="' +
+                esc(id) +
+                '" ' +
+                'data-op="' +
+                op +
+                '">' +
+
+                '<span class="permission-operation-label">' +
+                label +
+                '</span>' +
+
+                '</label>' +
+
+                '</div>'
+            );
+        }
+
+
+        // ============================================================
+        // MASTER CHECKBOX - PARENT / CHILDREN
+        // ============================================================
+
+        function setNodeMaster(
+            id,
+            moduleName,
+            checked
+        ) {
+
+            var ids =
+                getSubtreeIds(
+                    id,
+                    moduleName
+                );
+
+
+            ids.forEach(
+                function (permissionId) {
+
+                    grants[
+                        String(permissionId)
+                    ] = {
+
+                        v: checked ? 1 : 0,
+
+                        a: checked ? 1 : 0,
+
+                        e: checked ? 1 : 0,
+
+                        d: checked ? 1 : 0
+                    };
+                }
+            );
+
+
+            syncAllVisibleRows();
+
+            updateStats();
+
+            markDirty();
+        }
+
+
+        // ============================================================
+        // OPERATION CHANGE
+        // ============================================================
+
+        function setOperation(
+            id,
+            moduleName,
+            operation,
+            checked
+        ) {
+            /*
+             * Changing an operation affects the same
+             * operation on this node and all descendants.
+             *
+             * Additionally:
+             * Create / Update / Delete always require View.
+             *
+             * Example:
+             *
+             * Finance -> Delete
+             *
+             * becomes:
+             *
+             * Finance
+             *   View   ✓
+             *   Delete ✓
+             *
+             * and the same applies to all descendants.
+             */
+
+            var ids =
+                getSubtreeIds(
+                    id,
+                    moduleName
+                );
+
+
+            ids.forEach(
+                function (permissionId) {
+
+                    var f =
+                        flagsOf(
+                            permissionId
+                        );
+
+
+                    // Set the selected operation
+                    f[operation] =
+                        checked ? 1 : 0;
+
+
+                    /*
+                     * Create / Update / Delete
+                     * requires View permission.
+                     */
+                    if (
+                        checked &&
+                        (
+                            operation === 'a' ||
+                            operation === 'e' ||
+                            operation === 'd'
+                        )
+                    ) {
+                        f.v = 1;
+                    }
+                }
+            );
+
+
+            syncAllVisibleRows();
+
+            updateStats();
+
+            markDirty();
+        }
+
+
+        // ============================================================
+        // MODULE MASTER
+        // ============================================================
+
+        function setModulePermissions(
+            moduleName,
+            checked
+        ) {
+
+            allPerms
+                .filter(function (p) {
+
+                    return (
+                        moduleOf(p) ===
+                        moduleName
+                    );
+                })
+                .forEach(function (p) {
+
+                    grants[
+                        String(p.Id)
+                    ] = {
+
+                        v: checked ? 1 : 0,
+
+                        a: checked ? 1 : 0,
+
+                        e: checked ? 1 : 0,
+
+                        d: checked ? 1 : 0
+                    };
+                });
+
+
+            syncAllVisibleRows();
+
+            updateStats();
+
+            markDirty();
+        }
+
+
+        function selectAllCurrentModule() {
+
+            if (!activeModule) {
+                return;
+            }
+
+
+            setModulePermissions(
+                activeModule,
+                true
+            );
+        }
+
+
+        function clearCurrentModule() {
+
+            if (!activeModule) {
+                return;
+            }
+
+
+            setModulePermissions(
+                activeModule,
+                false
+            );
+        }
+
+
+        // ============================================================
+        // PARENT MASTER STATE
+        // ============================================================
+
+        /*
+         * IMPORTANT:
+         *
+         * Parent master checkbox is based ONLY on descendants.
+         *
+         * Example:
+         *
+         * Finance:
+         *     canView = true
+         *
+         * BSPL Heads:
+         *     View   = true
+         *     Create = true
+         *     Update = true
+         *     Delete = true
+         *
+         * Finance master becomes:
+         *
+         *     INDETERMINATE
+         *
+         * NOT checked.
+         *
+         * Because Finance's own View flag is not used
+         * to determine its master checkbox state.
+         */
+
+
+        function subtreeFullySelected(
+            id,
+            moduleName
+        ) {
+
+            var descendants =
+                getModuleDescendants(
+                    id,
+                    moduleName
+                );
+
+
+            /*
+             * Leaf node.
+             *
+             * For a leaf, its master checkbox
+             * represents its own four operations.
+             */
+
+            if (!descendants.length) {
+
+                return hasFullPermission(id);
+            }
+
+
+            /*
+             * Parent node.
+             *
+             * ALL descendants must have
+             * all four operations.
+             */
+
+            return descendants.every(
+                function (p) {
+
+                    return hasFullPermission(
+                        p.Id
+                    );
+                }
+            );
+        }
+
+
+        function subtreePartiallySelected(
+            id,
+            moduleName
+        ) {
+
+            var descendants =
+                getModuleDescendants(
+                    id,
+                    moduleName
+                );
+
+
+            /*
+             * Leaf nodes do not use
+             * indeterminate state.
+             */
+
+            if (!descendants.length) {
+                return false;
+            }
+
+
+            var anySelected =
+                descendants.some(
+                    function (p) {
+
+                        return hasAnyPermission(
+                            p.Id
+                        );
+                    }
+                );
+
+
+            var allSelected =
+                descendants.every(
+                    function (p) {
+
+                        return hasFullPermission(
+                            p.Id
+                        );
+                    }
+                );
+
+
+            return (
+                anySelected &&
+                !allSelected
+            );
+        }
+
+
+        // ============================================================
+        // SYNC ONE PERMISSION ROW
+        // ============================================================
+
+        function syncPermissionRow(id) {
+
+            var master =
+                document.querySelector(
+                    '.permission-master[data-id="' +
+                    id +
+                    '"]'
+                );
+
+
+            var p =
+                permById(id);
+
+
+            if (!master || !p) {
+                return;
+            }
+
+
+            var moduleName =
+                moduleOf(p);
+
+
+            // ========================================================
+            // MASTER STATE
+            // ========================================================
+
+            var fullySelected =
+                subtreeFullySelected(
+                    id,
+                    moduleName
+                );
+
+
+            var partiallySelected =
+                subtreePartiallySelected(
+                    id,
+                    moduleName
+                );
+
+
+            master.checked =
+                fullySelected;
+
+
+            master.indeterminate =
+                partiallySelected;
+
+
+            // ========================================================
+            // OPERATION STATES
+            // ========================================================
+
+            var f =
+                flagsOf(id);
+
+
+            document.querySelectorAll(
+                '.permission-operation[data-id="' +
+                id +
+                '"]'
+            ).forEach(
+                function (cb) {
+
+                    cb.checked =
+                        !!f[
+                        cb.dataset.op
+                        ];
+
+                    cb.indeterminate =
+                        false;
+                }
+            );
+        }
+
+
+        // ============================================================
+        // SYNC ALL VISIBLE ROWS
+        // ============================================================
+
+        function syncAllVisibleRows() {
+
+            document
+                .querySelectorAll(
+                    '.permission-master[data-id]'
+                )
+                .forEach(function (master) {
+
+                    syncPermissionRow(
+                        master.dataset.id
+                    );
+                });
+
+
+            document
+                .querySelectorAll(
+                    '.permission-operation[data-id]'
+                )
+                .forEach(function (cb) {
+
+                    var f =
+                        flagsOf(
+                            cb.dataset.id
+                        );
+
+
+                    cb.checked =
+                        !!f[
+                        cb.dataset.op
+                        ];
+
+                    cb.indeterminate =
+                        false;
+                });
+
+
+            if (activeModule) {
+
+                syncModuleMaster(
+                    activeModule
+                );
+            }
+        }
+
+
+        // ============================================================
+        // MODULE MASTER STATE
+        // ============================================================
+
+        function syncModuleMaster(
+            moduleName
+        ) {
+
+            /*
+             * This is optional and supports a
+             * .module-master checkbox if your HTML
+             * contains one.
+             */
+
+            var master =
+                document.querySelector(
+                    '.module-master[data-module="' +
+                    CSS.escape(moduleName) +
+                    '"]'
+                );
+
+
+            if (!master) {
+                return;
+            }
+
+
+            var moduleNodes =
+                allPerms.filter(
+                    function (p) {
+
+                        return (
+                            moduleOf(p) ===
+                            moduleName
+                        );
+                    }
+                );
+
+
+            if (!moduleNodes.length) {
+
+                master.checked = false;
+
+                master.indeterminate = false;
+
+                return;
+            }
+
+
+            var allFull =
+                moduleNodes.every(
+                    function (p) {
+
+                        return hasFullPermission(
+                            p.Id
+                        );
+                    }
+                );
+
+
+            var some =
+                moduleNodes.some(
+                    function (p) {
+
+                        return hasAnyPermission(
+                            p.Id
+                        );
+                    }
+                );
+
+
+            master.checked =
+                allFull;
+
+
+            master.indeterminate =
+                some && !allFull;
+        }
+
+
+        // ============================================================
+        // BULK APPLY
+        // ============================================================
+
+        function applyBulk(key) {
+
+            if (!key) {
+                return;
+            }
+
+
+            var flags;
+
+
+            switch (key) {
+
+                case 'none':
+
+                    flags = {
+                        v: 0,
+                        a: 0,
+                        e: 0,
+                        d: 0
+                    };
+
+                    break;
+
+
+                case 'view':
+
+                    flags = {
+                        v: 1,
+                        a: 0,
+                        e: 0,
+                        d: 0
+                    };
+
+                    break;
+
+
+                case 'full':
+
+                    flags = {
+                        v: 1,
+                        a: 1,
+                        e: 1,
+                        d: 1
+                    };
+
+                    break;
+
+
+                default:
+
+                    return;
+            }
+
+
+            allPerms
+                .filter(function (p) {
+
+                    return (
+                        moduleOf(p) ===
+                        activeModule
+                    );
+                })
+                .forEach(function (p) {
+
+                    grants[
+                        String(p.Id)
+                    ] = {
+
+                        v: flags.v,
+
+                        a: flags.a,
+
+                        e: flags.e,
+
+                        d: flags.d
+                    };
+                });
+
+
+            syncAllVisibleRows();
+
+            updateStats();
+
+            markDirty();
+        }
+
+
+        // ============================================================
+        // STATS
+        // ============================================================
+
+        function updateStats() {
+
+            var granted =
+                allPerms.filter(
+                    function (p) {
+
+                        return hasAnyPermission(
+                            p.Id
+                        );
+                    }
+                ).length;
+
+
+            var grantedElement =
+                document.getElementById(
+                    'statGranted'
+                );
+
+
+            var totalElement =
+                document.getElementById(
+                    'statTotal'
+                );
+
+
+            var statsArea =
+                document.getElementById(
+                    'permStatsArea'
+                );
+
+
+            if (grantedElement) {
+
+                grantedElement.textContent =
+                    granted;
+            }
+
+
+            if (totalElement) {
+
+                totalElement.textContent =
+                    allPerms.length;
+            }
+
+
+            if (statsArea) {
+
+                statsArea.classList.remove(
+                    'd-none'
+                );
+            }
+        }
+
+
+        // ============================================================
+        // DIRTY TRACKING
+        // ============================================================
+
+        function isDirty() {
+
+            return (
+
+                target.id != null &&
+
+                JSON.stringify(grants) !==
+                savedJson
+            );
+        }
+
+
+        function markDirty() {
+
+            var dirty =
+                isDirty();
+
+
+            var badge =
+                document.getElementById(
+                    'dirtyBadge'
+                );
+
+
+            if (badge) {
+
+                badge.classList.toggle(
+                    'd-none',
+                    !dirty
+                );
+            }
+
+
+            var btn =
+                document.getElementById(
+                    'btnSave'
+                );
+
+
+            if (!btn) {
+                return;
+            }
+
+
+            btn.disabled =
+                target.id == null;
+
+
+            btn.className =
+                dirty
+
+                    ? 'btn btn-success'
+
+                    : 'btn btn-outline-success';
+        }
+
+
+        function markClean() {
+
+            var badge =
+                document.getElementById(
+                    'dirtyBadge'
+                );
+
+
+            if (badge) {
+
+                badge.classList.add(
+                    'd-none'
+                );
+            }
+
+
+            var btn =
+                document.getElementById(
+                    'btnSave'
+                );
+
+
+            if (!btn) {
+                return;
+            }
+
+
+            btn.disabled =
+                target.id == null;
+
+
+            btn.className =
+                'btn btn-outline-success';
+        }
+
+
+        // ============================================================
+        // COLLECT SAVE DATA
+        // ============================================================
+
+        /*
+         * A child may require View on its parent menu path.
+         *
+         * Example:
+         *
+         * Finance
+         *   BSPL Heads
+         *
+         * BSPL Heads has:
+         *
+         * View   = 1
+         * Create = 1
+         * Update = 1
+         * Delete = 1
+         *
+         * Finance will automatically receive:
+         *
+         * View = 1
+         *
+         * But Finance will NOT automatically receive:
+         *
+         * Create / Update / Delete
+         */
+
+        function collectDesired() {
+
+            var desired = {};
+
+
+            // ========================================================
+            // COPY CURRENT GRANTS
+            // ========================================================
+
+            allPerms.forEach(
+                function (p) {
+
+                    var f =
+                        flagsOf(p.Id);
+
+
+                    desired[
+                        String(p.Id)
+                    ] = {
+
+                        v: f.v,
+
+                        a: f.a,
+
+                        e: f.e,
+
+                        d: f.d
+                    };
+                }
+            );
+
+
+            // ========================================================
+            // AUTO VIEW PARENT CHAIN
+            // ========================================================
+
+            allPerms.forEach(
+                function (p) {
+
+                    var current =
+                        desired[
+                        String(p.Id)
+                        ];
+
+
+                    if (
+                        !current ||
+                        !anyOp(current)
+                    ) {
+
+                        return;
+                    }
+
+
+                    var pid =
+                        p.MenuParentId;
+
+
+                    var safety =
+                        0;
+
+
+                    while (
+                        pid != null &&
+                        pid !== '' &&
+                        pid !== 0 &&
+                        pid !== '0' &&
+                        safety < 100
+                    ) {
+
+                        safety++;
+
+
+                        var parentId =
+                            String(pid);
+
+
+                        if (!desired[parentId]) {
+
+                            desired[parentId] = {
+
+                                v: 0,
+
+                                a: 0,
+
+                                e: 0,
+
+                                d: 0
+                            };
+                        }
+
+
+                        desired[parentId].v =
+                            1;
+
+
+                        var parent =
+                            permById(
+                                parentId
+                            );
+
+
+                        pid =
+                            parent
+                                ? parent.MenuParentId
+                                : null;
+                    }
+                }
+            );
+
+
+            return desired;
+        }
+
+
+        // ============================================================
+        // SAVE PERMISSIONS
+        // ============================================================
+
+        function savePermissions() {
+
+            if (target.id == null) {
+
+                showToast(
+                    'Select a role or user first.',
+                    'error'
+                );
+
+                return;
+            }
+
+
+            var desired =
+                collectDesired();
+
+
+            var permissions = [];
+
+
+            allPerms.forEach(
+                function (p) {
+
+                    var f =
+                        desired[
+                        String(p.Id)
+                        ];
+
+
+                    if (!f) {
+
+                        f = {
+                            v: 0,
+                            a: 0,
+                            e: 0,
+                            d: 0
+                        };
+                    }
+
+
+                    /*
+                     * Role:
+                     * send only granted rows.
+                     *
+                     * User:
+                     * send all rows.
+                     */
+
+                    if (
+                        target.type === 'role' &&
+                        !anyOp(f)
+                    ) {
+
+                        return;
+                    }
+
+
+                    permissions.push({
+
+                        permissionId:
+                            p.Id,
+
+                        canView:
+                            !!f.v,
+
+                        canAdd:
+                            !!f.a,
+
+                        canEdit:
+                            !!f.e,
+
+                        canDelete:
+                            !!f.d
+                    });
+                }
+            );
+
+
+            var btn =
+                document.getElementById(
+                    'btnSave'
+                );
+
+
+            if (btn) {
+
+                btn.disabled = true;
+
+
+                btn.innerHTML =
+                    '<span class="spinner-border ' +
+                    'spinner-border-sm me-1"></span>' +
+                    'Saving…';
+            }
+
+
+            var url =
+                target.type === 'role'
+
+                    ? '/Roles/SetPermissions/' +
+                    target.id
+
+                    : '/Roles/SetUserPermissions/' +
+                    target.id;
+
+
+            $.ajax({
+
+                url: url,
+
+                type: 'POST',
+
+                contentType:
+                    'application/json',
+
+                data:
+                    JSON.stringify({
+                        permissions:
+                            permissions
+                    }),
+
+                headers: {
+
+                    'RequestVerificationToken':
+                        getToken()
+                },
+
+
+                success:
+                    function () {
+
+                        /*
+                         * Keep the current UI state
+                         * as the clean state.
+                         */
+
+                        savedJson =
+                            JSON.stringify(
+                                grants
+                            );
+
+
+                        markClean();
+
+
+                        if (btn) {
+
+                            btn.innerHTML =
+                                '<i class="bi bi-floppy me-1"></i>' +
+                                'Save';
+                        }
+
+
+                        showToast(
+
+                            'Access for <strong>' +
+                            esc(target.name) +
+                            '</strong> updated.',
+
+                            'success'
+                        );
+                    },
+
+
+                error:
+                    function (xhr) {
+
+                        if (btn) {
+
+                            btn.disabled = false;
+
+
+                            btn.innerHTML =
+                                '<i class="bi bi-floppy me-1"></i>' +
+                                'Save';
+                        }
+
+
+                        showToast(
+
+                            xhr.responseJSON?.error ||
+                            'Failed to save.',
+
+                            'error'
+                        );
+                    }
+            });
+        }
+
+
+        // ============================================================
+        // HELPERS
+        // ============================================================
+
+        function getToken() {
+
+            return $(
+                'input[name="__RequestVerificationToken"]'
+            ).val() || '';
+        }
+
+
+        function esc(s) {
+
+            return String(
+                s == null ? '' : s
+            )
+
+                .replace(
+                    /&/g,
+                    '&amp;'
+                )
+
+                .replace(
+                    /</g,
+                    '&lt;'
+                )
+
+                .replace(
+                    />/g,
+                    '&gt;'
+                )
+
+                .replace(
+                    /"/g,
+                    '&quot;'
+                )
+
+                .replace(
+                    /'/g,
+                    '&#39;'
+                );
+        }
+</script>
+}

@@ -1,0 +1,39 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 27 Jun 2026
+//============================================================================
+Create / Edit field inputs for Section — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Section Code<span class="text-danger">*</span></label>
+            <input id="fld_SCode" class="form-control" type="text" data-pk-field="true" />
+            <div id="err_sectionCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Section Name<span class="text-danger">*</span></label>
+            <input id="fld_SName" class="form-control" type="text" />
+            <div id="err_sectionName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Department<span class="text-danger">*</span></label>
+            @* <input id="fld_SDepartment" class="form-control" type="text" />*@
+            <select id="fld_SDepartment" class="form-select">
+                <option value="">-- Select Department --</option>
+            </select>
+            <div id="err_departmentName" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Man Power<span class="text-danger">*</span></label>
+            <input id="fld_SManpower" class="form-control" type="number" />
+            <div id="err_manpower" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_SFestivalNotAllowed" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_SFestivalNotAllowed">Festival Not Allowed</label>
+            </div>
+        </div>
+</div>

@@ -1,0 +1,45 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--<ItemGroup>
+    <Compile Remove="Repositories\Reports\HRMS\**" />
+    <Compile Remove="Repositories\Reports\Sales\**" />
+    <EmbeddedResource Remove="Repositories\Reports\HRMS\**" />
+    <EmbeddedResource Remove="Repositories\Reports\Sales\**" />
+    <None Remove="Repositories\Reports\HRMS\**" />
+    <None Remove="Repositories\Reports\Sales\**" />
+  </ItemGroup>-->
+
+  <!--<ItemGroup>
+    <Compile Include="..\..\..\Working_Area\Material_PODetail_Report\material\MaterialReportRepository.cs" Link="Repositories\Reports\Material\MaterialReportRepository.cs" />
+  </ItemGroup>-->
+
+  <ItemGroup>
+    <ProjectReference Include="..\DigisureERP.Application\DigisureERP.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <PackageReference Include="Dapper" Version="2.1.79" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.0.1" />
+    <PackageReference Include="QuestPDF" Version="2026.9.1" />
+    <PackageReference Include="Syncfusion.XlsIO.Net.Core" Version="33.2.3" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Folder Include="Repositories\Reports\Material\" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,538 @@
+﻿@model DigisureERP.Application.DTOs.Sales.Activities.SugarLoadingSlipDto
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+
+@{
+    Layout = null;
+
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var inr = new System.Globalization.CultureInfo("en-IN");
+
+    var companyName = Config["CustomerName"] ?? "";
+    var companyAddress = Config["CustomerAddress"] ?? "";
+
+    var shipTo = !string.IsNullOrWhiteSpace(Model.ConsigneePartyName)
+        ? Model.ConsigneePartyName
+        : Model.PartyName;
+
+    decimal totQty = 0;
+    decimal totAmt = 0;
+    int n = 0;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sugar Loading Slip Print</title>
+
+    <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            html, body {
+                margin: 0;
+                padding: 0;
+                color: #000;
+                font-family: Arial, Helvetica, sans-serif;
+                font-size: 12px;
+            }
+
+            body {
+                padding: 12px;
+            }
+
+            .loading-slip {
+                width: 100%;
+                max-width: 780px;
+                margin: 0 auto;
+                padding: 22px 24px 24px;
+                border: 1px solid #000;
+                background: #fff;
+                page-break-inside: avoid;
+            }
+
+            /* ================= HEADER ================= */
+
+            .header {
+                width: 100%;
+                text-align: center;
+                padding-bottom: 12px;
+                border-bottom: 2px solid #000;
+            }
+
+            .company-name {
+                font-size: 19px;
+                font-weight: 700;
+                line-height: 1.35;
+                text-transform: uppercase;
+                overflow-wrap: anywhere;
+            }
+
+            .company-address {
+                margin-top: 3px;
+                font-size: 12px;
+                line-height: 1.5;
+                overflow-wrap: anywhere;
+            }
+
+            .report-title {
+                display: inline-block;
+                margin-top: 12px;
+                padding: 5px 24px;
+                border: 1px solid #000;
+                font-size: 14px;
+                font-weight: 700;
+                letter-spacing: 1px;
+            }
+
+            /* ================= SLIP DETAILS ================= */
+
+            .details {
+                width: 100%;
+                margin-top: 14px;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+
+                .details td {
+                    width: 50%;
+                    padding: 5px 3px;
+                    vertical-align: top;
+                }
+
+            .detail-line {
+                display: flex;
+                align-items: baseline;
+                width: 100%;
+                gap: 5px;
+            }
+
+            .details .label {
+                display: inline-block;
+                flex: 0 0 125px;
+                width: 125px;
+                white-space: nowrap;
+            }
+
+            .details .value {
+                min-width: 0;
+                font-weight: 700;
+                overflow-wrap: anywhere;
+            }
+
+            /* ================= DELIVERY DETAILS ================= */
+
+            .delivery {
+                width: 100%;
+                margin-top: 14px;
+                border-top: 1px dashed #000;
+                border-bottom: 1px dashed #000;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+
+                .delivery > tbody > tr > td {
+                    padding: 12px 6px;
+                    vertical-align: top;
+                }
+
+                .delivery .delivery-left {
+                    width: 62%;
+                    padding-right: 12px;
+                    line-height: 1.7;
+                }
+
+                .delivery .delivery-right {
+                    width: 38%;
+                    padding-left: 8px;
+                }
+
+            .delivery-intro {
+                margin-bottom: 5px;
+            }
+
+            .party {
+                font-weight: 700;
+                overflow-wrap: anywhere;
+            }
+
+            .addr {
+                display: block;
+                padding-left: 18px;
+                overflow-wrap: anywhere;
+            }
+
+            .do-table {
+                width: 100%;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+
+                .do-table td {
+                    padding: 5px 0;
+                    vertical-align: top;
+                    line-height: 1.5;
+                }
+
+            .do-label {
+                width: 80px;
+                padding-right: 5px !important;
+                white-space: nowrap;
+            }
+
+            .do-value {
+                font-weight: 700;
+                overflow-wrap: anywhere;
+                word-break: normal;
+            }
+
+            /* ================= AGENT ================= */
+
+            .agent {
+                display: flex;
+                align-items: baseline;
+                gap: 5px;
+                margin-top: 14px;
+                margin-bottom: 14px;
+            }
+
+                .agent .label {
+                    flex: 0 0 80px;
+                    white-space: nowrap;
+                }
+
+                .agent .value {
+                    font-weight: 700;
+                    overflow-wrap: anywhere;
+                }
+
+            /* ================= ITEMS TABLE ================= */
+
+            .items {
+                width: 100%;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+
+                .items th,
+                .items td {
+                    padding: 8px 5px;
+                    vertical-align: middle;
+                    font-size: 11px;
+                    line-height: 1.4;
+                }
+
+                .items th {
+                    font-weight: 700;
+                    text-align: center;
+                    border-top: 1px solid #000;
+                    border-bottom: 1px solid #000;
+                }
+
+                .items td {
+                    text-align: right;
+                    white-space: nowrap;
+                }
+
+                    .items th:nth-child(1),
+                    .items td:nth-child(1) {
+                        width: 8%;
+                        text-align: center;
+                    }
+
+                    .items th:nth-child(2),
+                    .items td:nth-child(2) {
+                        width: 18%;
+                        text-align: center;
+                    }
+
+                    .items th:nth-child(3),
+                    .items td:nth-child(3) {
+                        width: 16%;
+                        text-align: center;
+                    }
+
+                    .items th:nth-child(4),
+                    .items td:nth-child(4) {
+                        width: 18%;
+                    }
+
+                    .items th:nth-child(5),
+                    .items td:nth-child(5) {
+                        width: 16%;
+                    }
+
+                    .items th:nth-child(6),
+                    .items td:nth-child(6) {
+                        width: 24%;
+                    }
+
+                .items .empty-row td {
+                    height: 25px;
+                    border: none;
+                }
+
+                .items .total-row td {
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    font-weight: 700;
+                    border-top: 1px solid #000;
+                    border-bottom: 3px double #000;
+                }
+
+                .items .total-label {
+                    text-align: right;
+                }
+
+            /* ================= SIGNATURE ================= */
+
+            .signatory {
+                width: 100%;
+                margin-top: 65px;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+
+                .signatory td {
+                    width: 50%;
+                    vertical-align: bottom;
+                    font-size: 12px;
+                }
+
+                .signatory .left {
+                    text-align: left;
+                }
+
+                .signatory .right {
+                    text-align: right;
+                }
+
+            .sign-box {
+                display: inline-block;
+                width: 190px;
+                max-width: 100%;
+                padding-top: 6px;
+                text-align: center;
+                border-top: 1px solid #000;
+            }
+
+            .company-signature {
+                margin-bottom: 38px;
+                font-weight: 700;
+                overflow-wrap: anywhere;
+            }
+
+            /* ================= PRINT SETTINGS ================= */
+
+            @@page {
+                size: A4 portrait;
+                margin: 10mm;
+            }
+
+            @@media print {
+                html, body {
+                    width: 100%;
+                    margin: 0;
+                    padding: 0;
+                }
+
+                body {
+                    -webkit-print-color-adjust: exact;
+                    print-color-adjust: exact;
+                }
+
+                .loading-slip {
+                    width: 100%;
+                    max-width: none;
+                    margin: 0;
+                    padding: 15px 18px 18px;
+                    border: 1px solid #000;
+                    page-break-inside: avoid;
+                    break-inside: avoid;
+                }
+
+                .header,
+                .details,
+                .delivery,
+                .agent,
+                .items,
+                .signatory {
+                    page-break-inside: avoid;
+                    break-inside: avoid;
+                }
+
+                .delivery {
+                    page-break-before: avoid;
+                    page-break-after: avoid;
+                }
+            }
+    </style>
+</head>
+
+<body>
+    <div class="loading-slip">
+
+        <!-- HEADER -->
+        <div class="header">
+            <div class="company-name">@companyName</div>
+            <div class="company-address">@companyAddress</div>
+            <div class="report-title">SUGAR LOADING SLIP</div>
+        </div>
+
+        <!-- SLIP NUMBER, DATE AND VEHICLE -->
+        <table class="details">
+            <tbody>
+                <tr>
+                    <td>
+                        <div class="detail-line">
+                            <span class="label">LOADING SLIP NO. :</span>
+                            <span class="value">@Model.InvoiceNumber</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="detail-line">
+                            <span class="label">DATE :</span>
+                            <span class="value">
+                                @Model.InvoiceDate.ToString("dd/MMM/yyyy", inv)
+                            </span>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td>
+                        <div class="detail-line">
+                            <span class="label">VEHICLE :</span>
+                            <span class="value">@Model.VehicleNo</span>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- DELIVERY AND DO DETAILS -->
+        <table class="delivery">
+            <tbody>
+                <tr>
+                    <td class="delivery-left">
+                        <div class="delivery-intro">
+                            Please Deliver Following Sugar Qtls To
+                        </div>
+
+                        <div class="party">M/s @shipTo</div>
+
+                        <div class="addr">@Model.Destination</div>
+                    </td>
+
+                    <td class="delivery-right">
+                        <table class="do-table">
+                            <tbody>
+                                <tr>
+                                    <td class="do-label">DO NO :</td>
+                                    <td class="do-value">@Model.DoNumber</td>
+                                </tr>
+                                <tr>
+                                    <td class="do-label">DO DATE :</td>
+                                    <td class="do-value">
+                                        @(Model.DoDate.HasValue
+                                            ? Model.DoDate.Value.ToString("dd/MMM/yyyy", inv)
+                                            : "")
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- AGENT -->
+        <div class="agent">
+            <span class="label">AGENT :</span>
+            <span class="value">@Model.AgentName</span>
+        </div>
+
+        <!-- GRADE DETAILS -->
+        <table class="items">
+            <thead>
+                <tr>
+                    <th>Sr.No.</th>
+                    <th>Grade</th>
+                    <th>Season</th>
+                    <th>Quantity</th>
+                    <th>Rate</th>
+                    <th>Amount</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @if (Model.Grades != null)
+                {
+                    foreach (var g in Model.Grades.OrderBy(x => x.SrNo))
+                    {
+                        var amt = Math.Round(
+                            g.Quantity * g.Rate,
+                            2,
+                            MidpointRounding.AwayFromZero
+                        );
+
+                        totQty += g.Quantity;
+                        totAmt += amt;
+                        n++;
+
+                        <tr>
+                            <td>@n</td>
+                            <td>@(g.GradeName ?? g.GradeCode.ToString())</td>
+                            <td>@g.Season</td>
+                            <td>@g.Quantity.ToString("N2", inr)</td>
+                            <td>@g.Rate.ToString("N2", inr)</td>
+                            <td>@amt.ToString("N2", inr)</td>
+                        </tr>
+                    }
+                }
+
+                @for (int i = n; i < 3; i++)
+                {
+                    <tr class="empty-row">
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                }
+
+                <tr class="total-row">
+                    <td colspan="3" class="total-label">TOTALS</td>
+                    <td>@totQty.ToString("N2", inr)</td>
+                    <td></td>
+                    <td>@totAmt.ToString("N2", inr)</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- SIGNATURES -->
+        <table class="signatory">
+            <tbody>
+                <tr>
+                    <td class="left">
+                        <span class="sign-box">Signature</span>
+                    </td>
+
+                    <td class="right">
+                        <div class="company-signature">
+                            For @companyName
+                        </div>
+
+                        <span class="sign-box">Authorized Signatory</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+    </div>
+</body>
+</html>

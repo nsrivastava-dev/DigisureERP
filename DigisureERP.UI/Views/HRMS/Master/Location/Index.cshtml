@@ -1,0 +1,539 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Location";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Location</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_LOCATION" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Location</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="locationGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="locationModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="locationModalTitle">New Location</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLocationId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/location/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLocation()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts
+{
+    <script>
+
+
+            var modal = null, isEdit = false;
+
+            // Runtime per-user gating — each permission checked independently.
+            var canEditPerm   = @(Perms.Has("MANAGE_HRMS_LOCATION", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+            var canDeletePerm = @(Perms.Has("MANAGE_HRMS_LOCATION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+            // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+            var gridColumns = [];
+
+            (function ()
+            {
+                var tmpl = '';
+                if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${lCode})"><i class="bi bi-pencil"></i></button>';
+                if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${lCode})"><i class="bi bi-trash"></i></button>';
+                if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+            })();
+
+            gridColumns.push
+            (
+                { field: 'lCode', headerText: 'Location Code', isPrimaryKey: true, width: 130 },
+                { field: 'lName', headerText: 'Location Name', width: 150 },
+                { field: 'lManpower', headerText: 'Man Power', width: 150, textAlign: 'Right' },
+            );
+
+                    var grid = new ej.grids.Grid({
+                                    dataSource: [],
+                                        columns: gridColumns,
+                                        allowPaging: true,
+                                        showColumnChooser: true,
+                                    //  enablePersistence: true,
+                                        allowSorting: true,
+                                        allowFiltering: true,
+                                        filterSettings: {
+                                            type: 'Excel'
+                                        },
+                                                    //======== Excep & PDF Download ==============
+                                                    toolbar: [
+                                                        'Search',
+                                                        'ColumnChooser',
+                                                        {
+                                                            text: 'Excel',
+                                                            prefixIcon: 'e-excelexport',
+                                                            id: 'Excel'
+                                                        },
+                                                        {
+                                                            text: 'PDF',
+                                                            prefixIcon: 'e-pdfexport',
+                                                            id: 'PDF'
+                                                        },
+                                                        {
+                                                            text: 'Refresh',
+                                                            prefixIcon: 'e-refresh',
+                                                            id: 'Refresh'
+                                                        }
+                                                    ],
+
+                                                    toolbarClick: function (args) {
+
+                                                        switch (args.item.id) {
+
+                                                            case 'Excel':
+                                                                ReportInExcel();
+                                                                break;
+
+                                                            case 'PDF':
+                                                                ReportInPdf();
+                                                                break;
+
+                                                            case 'Refresh':
+                                                                loadList();
+                                                                break;
+                                                        }
+                                                    },
+                                                    //======== Excep & PDF Download ==============
+
+                                });
+                                grid.appendTo('#locationGrid');
+                                grid.dataBound = function () {
+                                    this.columns.forEach(col => {
+                                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                                        if (input) {
+                                            input.placeholder = col.headerText;
+                                        }
+                                    });
+                                };
+                                setTimeout(function () { loadList(); }, 300);
+
+            function loadList()
+            {
+                $.ajax({
+                    url: '/hrms/master/location/GetAll?_=' + new Date().getTime(),
+                    type: 'GET',
+                    cache: false,
+                    success: function (r) {
+                        grid.dataSource = r.result || [];
+                        grid.refresh();
+                    }
+                });
+            }
+
+        //=================== Start Validation ==============================
+
+           var NAME_REGEX = /^[A-Za-z0-9 ,&.\-()]+$/;
+           var HAS_LETTER = /[A-Za-z]/; 
+           
+           function validateLocationForm()
+           {
+               clearValidation();
+               var valid = true;
+           
+               var code     = $('#fld_locationCode').val().trim();
+               var name     = $('#fld_locationName').val().trim();
+               var manpower = $('#fld_Manpower').val().trim();
+           
+               if (!isEdit)
+               {
+                   if (!code)
+                   {
+                       setError('fld_locationCode', 'err_locationCode', 'Location Code is required.');
+                       valid = false;
+                   }
+                   else if (!/^\d+$/.test(code) || parseInt(code) < 1 || parseInt(code) > 255)
+                   {
+                       setError('fld_locationCode', 'err_locationCode', 'Location Code must be a whole number between 1 and 255.');
+                       valid = false;
+                   }
+               }
+           
+               // ---- Location Name ----
+               if (!name)
+               {
+                   setError('fld_locationName', 'err_locationName', 'Location Name is required.');
+                   valid = false;
+               }
+               else if (name.length > 30)
+               {
+                   setError('fld_locationName', 'err_locationName', 'Location Name cannot exceed 30 characters.');
+                   valid = false;
+               }
+               else if (!NAME_REGEX.test(name))
+               {
+                   setError('fld_locationName', 'err_locationName', 'Only letters and numbers are allowed (no special characters).');
+                   valid = false;
+               }
+               else if (!HAS_LETTER.test(name))
+               {
+                   setError('fld_locationName', 'err_locationName', 'Location Name cannot be only numbers. It must contain at least one letter.');
+                   valid = false;
+               }
+           
+               // ---- Man Power ----
+             if (manpower && (!/^\d+$/.test(manpower) || parseInt(manpower) > 9999))
+            {
+                setError('fld_Manpower', 'err_manpower', 'Man Power must be a whole number between 0 and 9999.');
+                valid = false;
+            }
+           
+               return valid;
+           }
+           
+           
+        //=================== End Validation ==============================
+         
+       //=============== Clear individual field error when the value becomes valid =========================== Start
+           function validateFieldOnInput(fieldId) {
+               const field = document.getElementById(fieldId);
+           
+               if (!field) return;
+           
+               field.addEventListener('input', function () {
+                   validateLocationForm();
+               });
+           }
+           
+           validateFieldOnInput('fld_locationCode');
+           validateFieldOnInput('fld_locationName');
+           validateFieldOnInput('fld_Manpower');
+    
+       //=============== Clear individual field error when the value becomes valid =========================== End
+
+            function openCreate()
+            {
+                isEdit = false;
+                document.getElementById('editLocationId').value = '';
+                document.getElementById('locationModalTitle').textContent = 'New Location';
+                clearForm();
+                clearValidation();
+
+                // Show the natural-key field for new records.
+                document.querySelectorAll('#locationModal [data-pk-field]').forEach(function (el) {
+                  const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('locationModal'));
+                modal.show();
+            }
+
+       
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('locationModalTitle').textContent = 'Edit Location';
+
+                const response = await fetch('/hrms/master/location/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get location details.');
+                }
+
+                const location = await response.json();
+
+                // Store primary key
+                document.getElementById('editLocationId').value = location.lCode;
+
+                // Populate form from API response
+                fillForm(location);
+
+                document.querySelectorAll('#locationModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('locationModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading location:', error);
+
+                alert(error.message || 'Unable to load location details.');
+            }
+        }
+
+      
+
+
+        function saveLocation()
+        {
+            if (!validateLocationForm())
+                    return;
+
+            let valid = true;
+
+            var dto =
+            {
+                lCode: parseFloat(document.getElementById('fld_locationCode').value) || 0,
+                lName: document.getElementById('fld_locationName').value,
+                lManpower: parseFloat(document.getElementById('fld_Manpower').value) || 0
+            };
+
+            if (isEdit)
+            {
+
+                var id = document.getElementById('editLocationId').value;
+                      $.ajax({
+                        url: '/hrms/master/location/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            }
+            else
+            {
+
+                     $.ajax({
+                            url: '/hrms/master/location/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+
+        function clearForm() 
+        {
+            document.querySelectorAll('#locationModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#locationModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) 
+        {
+            document.getElementById('fld_locationCode').value = row.lCode ?? '';
+            document.getElementById('fld_locationName').value = row.lName ?? '';
+            document.getElementById('fld_Manpower').value = row.lManpower ?? '';
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Location? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/location/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Location',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Location deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Location.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/location/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/location/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_locationCode').text('');
+            $('#err_locationName').text('');
+            $('#err_manpower').text('');
+        }
+    </script>
+}

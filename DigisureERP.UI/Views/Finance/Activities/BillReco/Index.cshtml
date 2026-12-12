@@ -1,0 +1,302 @@
+@{
+    ViewData["Title"] = "Tag Debtors & Creditors (Bill Reconciliation)";
+    var preselectedAccount = (string)(ViewBag.PreselectedAccount ?? "");
+    var fromDate = (string)(ViewBag.FromDate ?? "");
+    var toDate = (string)(ViewBag.ToDate ?? "");
+}
+
+<div class="container-fluid px-3 py-2">
+    <!-- Header -->
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                <div>
+                    <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                        <i class="bi bi-link-45deg text-primary fs-3"></i>
+                        <span>Tag Debtors / Creditors (Bill Reconciliation)</span>
+                    </h4>
+                    <div class="text-muted small mt-1">
+                        Reconcile open Invoices and Debit entries against Payments, Receipts, and Opening Balances
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mt-md-0">
+                    <span id="badgeAccountHeader" class="badge bg-secondary-subtle text-secondary border px-3 py-2 fs-6">
+                        <i class="bi bi-person me-1"></i> No Account Selected
+                    </span>
+                    <span id="badgeOpeningBal" class="badge bg-info-subtle text-info-emphasis border px-3 py-2 fs-6 d-none">
+                        Opening: <strong id="lblOpeningAmt">0.00</strong>
+                    </span>
+                    <span id="badgeRemainingOpening" class="badge bg-warning-subtle text-warning-emphasis border px-3 py-2 fs-6 d-none">
+                        Avail. Opening: <strong id="lblAvailOpeningAmt">0.00</strong>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Filter Controls -->
+            <div class="row g-2 align-items-end">
+                <div class="col-xl-4 col-lg-5 col-md-6 col-12">
+                    <label class="form-label small fw-semibold text-secondary mb-1">
+                        <i class="bi bi-person-badge me-1"></i>Party / GL Account
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="txtAccountCode" class="form-control fw-semibold" placeholder="Code..." style="max-width: 90px;" value="@preselectedAccount" autocomplete="off" />
+                        <input type="text" id="txtAccountName" class="form-control" placeholder="Search Account Name..." autocomplete="off" />
+                        <button class="btn btn-outline-secondary" type="button" id="btnBrowseAccount" title="Browse Accounts (F5)">
+                            <i class="bi bi-search"></i>
+                        </button>
+                    </div>
+                    <div id="accountLookupDropdown" class="dropdown-menu shadow w-100 p-0" style="max-height: 280px; overflow-y: auto;"></div>
+                </div>
+                <div class="col-xl-2 col-lg-3 col-md-3 col-6">
+                    <label class="form-label small fw-semibold text-secondary mb-1">From Date</label>
+                    <input type="date" id="txtFromDate" class="form-control form-control-sm" value="@fromDate" />
+                </div>
+                <div class="col-xl-2 col-lg-3 col-md-3 col-6">
+                    <label class="form-label small fw-semibold text-secondary mb-1">UpTo Date</label>
+                    <input type="date" id="txtToDate" class="form-control form-control-sm" value="@toDate" />
+                </div>
+                <div class="col-xl-2 col-lg-3 col-md-4 col-6">
+                    <label class="form-label small fw-semibold text-secondary mb-1">Bill / Ref / Chq #</label>
+                    <input type="text" id="txtRefFilter" class="form-control form-control-sm" placeholder="Filter ref / chq..." />
+                </div>
+                <div class="col-xl-1 col-lg-2 col-md-3 col-6">
+                    <label class="form-label small fw-semibold text-secondary mb-1">Amount</label>
+                    <input type="number" step="0.01" id="txtAmountFilter" class="form-control form-control-sm" placeholder="Amt" />
+                </div>
+                <div class="col-xl-1 col-lg-2 col-md-5 col-12 d-flex gap-2">
+                    <button type="button" id="btnShow" class="btn btn-primary btn-sm w-100 shadow-sm fw-semibold">
+                        <i class="bi bi-arrow-repeat me-1"></i> Show
+                    </button>
+                </div>
+            </div>
+
+            <!-- Options Row -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 pt-2 border-top">
+                <div class="form-check form-check-inline form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="chkOnlyBalance" checked />
+                    <label class="form-check-label small fw-semibold" for="chkOnlyBalance">Show Only Balance &gt; 0</label>
+                </div>
+                <div class="btn-group btn-group-sm shadow-sm" role="group">
+                    <input type="radio" class="btn-check" name="optViewGrid" id="optViewBoth" value="both" checked />
+                    <label class="btn btn-outline-secondary" for="optViewBoth"><i class="bi bi-layout-split me-1"></i> Both Grids</label>
+                    <input type="radio" class="btn-check" name="optViewGrid" id="optViewDebit" value="debit" />
+                    <label class="btn btn-outline-secondary" for="optViewDebit"><i class="bi bi-box-arrow-in-down-left me-1"></i> Debits Only</label>
+                    <input type="radio" class="btn-check" name="optViewGrid" id="optViewCredit" value="credit" />
+                    <label class="btn btn-outline-secondary" for="optViewCredit"><i class="bi bi-box-arrow-up-right me-1"></i> Credits Only</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sticky Action Toolbar -->
+    <div class="card shadow-sm border-0 mb-3 bg-white sticky-top" style="top: 60px; z-index: 10;">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" id="btnTagSelected" class="btn btn-success btn-sm shadow-sm fw-semibold" disabled>
+                        <i class="bi bi-link-45deg me-1"></i> Tag Selected
+                    </button>
+                    <button type="button" id="btnTagCustom" class="btn btn-outline-success btn-sm shadow-sm" disabled>
+                        <i class="bi bi-pencil-square me-1"></i> Tag Partial...
+                    </button>
+                    <button type="button" id="btnTagOpening" class="btn btn-info btn-sm shadow-sm text-dark fw-semibold" disabled>
+                        <i class="bi bi-box-arrow-in-down me-1"></i> Tag Against Opening
+                    </button>
+                    <button type="button" id="btnUntagSelected" class="btn btn-outline-danger btn-sm shadow-sm" disabled>
+                        <i class="bi bi-slash-circle me-1"></i> Untag Selected
+                    </button>
+                    <button type="button" id="btnAutoTagFifo" class="btn btn-outline-primary btn-sm shadow-sm" disabled>
+                        <i class="bi bi-magic me-1"></i> Auto-Tag FIFO
+                    </button>
+                    <button type="button" id="btnUntagAll" class="btn btn-outline-secondary btn-sm shadow-sm" disabled>
+                        <i class="bi bi-trash3 me-1"></i> Untag All Party
+                    </button>
+                </div>
+                <div id="selectionSummary" class="text-muted small d-flex align-items-center gap-2">
+                    <span class="badge bg-light text-dark border">
+                        <i class="bi bi-info-circle me-1 text-primary"></i> Select 1 Debit and 1 Credit row to tag
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dual Grids -->
+    <div class="row g-3" id="gridsContainer">
+        <!-- Debit Grid -->
+        <div class="col-xl-6 col-12" id="panelDebit">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-primary-subtle py-2 px-3 border-0 d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-box-arrow-in-down-left text-primary fs-5"></i>
+                        <h6 class="mb-0 fw-bold text-primary-emphasis">Debit Entries (Invoices &amp; Charges)</h6>
+                        <span id="badgeDebitCount" class="badge bg-primary text-white">0</span>
+                    </div>
+                    <div class="text-end small">
+                        <span class="text-muted me-2">Total: <strong id="lblDebitTotal">₹0.00</strong></span>
+                        <span class="text-primary-emphasis">Balance: <strong id="lblDebitBalance">₹0.00</strong></span>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0">
+                            <thead class="table-light sticky-top" style="z-index: 5;">
+                                <tr class="text-secondary small text-nowrap">
+                                    <th style="width: 40px;" class="text-center">#</th>
+                                    <th>Voucher</th>
+                                    <th>Date</th>
+                                    <th>Bill / Ref #</th>
+                                    <th>Cheque / PR #</th>
+                                    <th class="text-end">Amount (₹)</th>
+                                    <th class="text-end">Tagged (₹)</th>
+                                    <th class="text-end">Balance (₹)</th>
+                                    <th class="text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyDebits">
+                                <tr>
+                                    <td colspan="9" class="text-center py-5 text-muted">
+                                        <i class="bi bi-folder2-open fs-2 d-block mb-2 text-secondary opacity-50"></i>
+                                        Select an account and click "Show" to load open debit entries.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Credit Grid -->
+        <div class="col-xl-6 col-12" id="panelCredit">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-success-subtle py-2 px-3 border-0 d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-box-arrow-up-right text-success fs-5"></i>
+                        <h6 class="mb-0 fw-bold text-success-emphasis">Credit Entries (Receipts &amp; Payments)</h6>
+                        <span id="badgeCreditCount" class="badge bg-success text-white">0</span>
+                    </div>
+                    <div class="text-end small">
+                        <span class="text-muted me-2">Total: <strong id="lblCreditTotal">₹0.00</strong></span>
+                        <span class="text-success-emphasis">Balance: <strong id="lblCreditBalance">₹0.00</strong></span>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle mb-0">
+                            <thead class="table-light sticky-top" style="z-index: 5;">
+                                <tr class="text-secondary small text-nowrap">
+                                    <th style="width: 40px;" class="text-center">#</th>
+                                    <th>Voucher</th>
+                                    <th>Date</th>
+                                    <th>Ref / Bill #</th>
+                                    <th>Cheque #</th>
+                                    <th class="text-end">Amount (₹)</th>
+                                    <th class="text-end">Tagged (₹)</th>
+                                    <th class="text-end">Balance (₹)</th>
+                                    <th class="text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyCredits">
+                                <tr>
+                                    <td colspan="9" class="text-center py-5 text-muted">
+                                        <i class="bi bi-folder2-open fs-2 d-block mb-2 text-secondary opacity-50"></i>
+                                        Select an account and click "Show" to load open credit entries.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Account Search (F5) -->
+<div class="modal fade" id="modalAccountSearch" tabindex="-1" aria-labelledby="modalAccountSearchLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content shadow border-0">
+            <div class="modal-header bg-dark text-white py-2">
+                <h6 class="modal-title fw-bold" id="modalAccountSearchLabel">
+                    <i class="bi bi-search me-1"></i> Search Accounts / Debtors / Creditors
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="input-group mb-3">
+                    <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                    <input type="text" id="txtModalSearch" class="form-control" placeholder="Search by account code or party name..." autocomplete="off" />
+                </div>
+                <div class="table-responsive" style="max-height: 380px;">
+                    <table class="table table-hover table-sm align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 120px;">Code</th>
+                                <th>Account Name</th>
+                                <th style="width: 90px;" class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyModalAccounts">
+                            <tr><td colspan="3" class="text-center py-4 text-muted">Type to search accounts...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Custom Partial Tag Amount -->
+<div class="modal fade" id="modalCustomTag" tabindex="-1" aria-labelledby="modalCustomTagLabel" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content shadow border-0">
+            <div class="modal-header bg-success text-white py-2">
+                <h6 class="modal-title fw-bold" id="modalCustomTagLabel">
+                    <i class="bi bi-pencil-square me-1"></i> Partial Tagging
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="small text-muted mb-2" id="lblCustomTagPrompt">Enter amount to adjust:</p>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Tag Amount (₹)</label>
+                    <input type="number" step="0.01" id="txtCustomTagAmount" class="form-control fw-bold text-success fs-5" />
+                    <div class="form-text small" id="lblCustomTagMax">Maximum: ₹0.00</div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="btnConfirmCustomTag" class="btn btn-success btn-sm fw-semibold">Confirm Tag</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Untag All Confirmation -->
+<div class="modal fade" id="modalUntagAllConfirm" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow border-0">
+            <div class="modal-header bg-danger text-white py-2">
+                <h6 class="modal-title fw-bold">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i> Untag All Party Transactions
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="mb-2">Are you sure you want to <strong>untag all reconciled entries</strong> and reset opening balance tagging for this account?</p>
+                <p class="text-danger small mb-0"><i class="bi bi-info-circle me-1"></i> This will unlink all matched bill and payment records for the selected account.</p>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="btnConfirmUntagAll" class="btn btn-danger btn-sm fw-semibold">Yes, Untag All</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+
+@section Scripts {
+    <script src="~/js/finance/activities/billReco.js" asp-append-version="true"></script>
+}

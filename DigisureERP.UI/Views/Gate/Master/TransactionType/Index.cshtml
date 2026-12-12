@@ -1,0 +1,297 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Transaction Type";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Transaction Type</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_GATE_TRANSACTIONTYPE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>Transaction Type</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="transactionTypeGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="transactionTypeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="transactionTypeModalTitle">New Transaction Type</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editTransactionTypeId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Gate/Master/TransactionType/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveTransactionType()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+
+    <script>
+                var modal = null, isEdit = false;
+
+                // Runtime per-user gating — each permission checked independently.
+                        var canEditPerm = @(Perms.Has("MANAGE_GATE_TRANSACTIONTYPE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+                        var canDeletePerm = @(Perms.Has("MANAGE_GATE_TRANSACTIONTYPE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+                            var gridColumns = [];
+
+        // Runtime per-user gating — each permission checked independently.
+        (function () {
+            var tmpl = '';
+
+            if (canEditPerm)
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${tranTypeCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+
+            if (canDeletePerm)
+                tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${tranTypeCode}&quot;)"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl
+                });
+            }
+        })();
+         gridColumns.push(
+            { field: 'tranTypeCode', headerText: 'Code', isPrimaryKey: true, width: 100 },
+            { field: 'tranTypeName', headerText: 'Transaction Type', width: 180 },
+            { field: 'inNumber', headerText: 'In Number', width: 120, textAlign: 'Right' },
+            { field: 'outNumber', headerText: 'Out Number', width: 120, textAlign: 'Right' },
+            { field: 'tranType', headerText: 'Type', width: 100, textAlign: 'Center' },
+            {
+                field: 'checkInNumber',
+                headerText: 'Check In',
+                width: 120,
+                displayAsCheckBox: true,
+                type: 'boolean'
+            },
+            {
+                field: 'checkOutNumber',
+                headerText: 'Check Out',
+                width: 120,
+                displayAsCheckBox: true,
+                type: 'boolean'
+            },
+            { field: 'dataPeriod', headerText: 'Data Period', width: 120, textAlign: 'Right' }
+        );
+
+         var grid = new ej.grids.Grid({
+            dataSource: [],
+            columns: gridColumns,
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            filterSettings: {
+                type: 'Excel'
+            },
+            toolbar: [
+                'Search',
+                {
+                    text: 'Excel',
+                    prefixIcon: 'e-excelexport',
+                    id: 'Excel'
+                },
+                {
+                    text: 'PDF',
+                    prefixIcon: 'e-pdfexport',
+                    id: 'PDF'
+                },
+                {
+                    text: 'Refresh',
+                    prefixIcon: 'e-refresh',
+                    id: 'Refresh'
+                }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+
+                    case 'Excel':
+                        ReportInExcel();
+                        break;
+
+                    case 'PDF':
+                        ReportInPdf();
+                        break;
+
+                    case 'Refresh':
+                        loadList();
+                        break;
+                }
+            }
+        });
+
+        grid.appendTo('#transactionTypeGrid');
+
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+
+        setTimeout(function () {
+            loadList();
+        }, 300);
+
+    function loadList() 
+    {
+             $.get('/Gate/Master/TransactionType/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+    }
+
+                function openCreate() {
+                    isEdit = false;
+                        document.getElementById('editTransactionTypeId').value = '';
+                            document.getElementById('transactionTypeModalTitle').textContent = 'New Transaction Type';
+                    clearForm();
+
+                    // Show the natural-key field for new records.
+                        document.querySelectorAll('#transactionTypeModal [data-pk-field]').forEach(function (el) {
+                        el.closest('.col-md-6').style.display = '';
+                        el.readOnly = false;
+                    });
+
+                        modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('transactionTypeModal'));
+                    modal.show();
+                }
+
+                function openEdit(id) {
+                    console.log(id)
+                    isEdit = true;
+                    var row = grid.dataSource.find(function (r) {
+                        console.log(r)
+                            return r.tranTypeCode === id; });
+                    if (!row) return;
+                        document.getElementById('editTransactionTypeId').value = id;
+                            document.getElementById('transactionTypeModalTitle').textContent = 'Edit Transaction Type';
+                    fillForm(row);
+
+                    // Hide the natural-key field when editing — the key is immutable.
+                        document.querySelectorAll('#transactionTypeModal [data-pk-field]').forEach(function (el) {
+                        el.closest('.col-md-6').style.display = 'none';
+                    });
+
+                        modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('transactionTypeModal'));
+                    modal.show();
+                }
+
+                    function saveTransactionType() {
+                       var dto = {
+                    tranTypeCode: document.getElementById('fld_TranTypeCode').value,
+                    tranTypeName: document.getElementById('fld_TranTypeName').value,
+                    inNumber: document.getElementById('fld_InNumber').value,
+                    outNumber: document.getElementById('fld_OutNumber').value,
+                    tranType: document.getElementById('fld_TranType').value,
+                    checkInNumber: document.getElementById('fld_CheckInNumber').checked,
+                    checkOutNumber: document.getElementById('fld_CheckOutNumber').checked,
+                    dataPeriod: document.getElementById('fld_DataPeriod').value
+                };
+                    if (isEdit) {
+                            var id = document.getElementById('editTransactionTypeId').value;
+                                    $.ajax({ url: '/Gate/Master/TransactionType/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                            data: JSON.stringify(dto),
+                            success: function (response) {
+                                        console.log(response)
+                                                if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                        else{
+                                            AlertBox(response.message, 'error');
+                                                    loadList();
+                                                }
+                       
+                                 modal.hide(); loadList(); },
+                                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); }
+                                });
+                    } else {
+                                    $.ajax({ url: '/Gate/Master/TransactionType/Create', method: 'POST', contentType: 'application/json',
+                            data: JSON.stringify(dto),
+                                    success: function (response) {
+                                                if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                        else {
+                                            AlertBox(response.message, 'error');
+                        loadList();
+                                                }
+                                         modal.hide(); loadList(); },
+                                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); }
+                                });
+                    }
+                }
+
+                function clearForm() {
+                    document.querySelectorAll('#transactionTypeModal input.form-control').forEach(function (i) { i.value = ''; });
+                    document.querySelectorAll('#transactionTypeModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+                }
+                function fillForm(row) {
+
+                document.getElementById('fld_TranTypeCode').value = row.tranTypeCode ?? '';
+                document.getElementById('fld_TranTypeName').value = row.tranTypeName ?? '';
+                document.getElementById('fld_InNumber').value = row.inNumber ?? '';
+                document.getElementById('fld_OutNumber').value = row.outNumber ?? '';
+                document.getElementById('fld_TranType').value = row.tranType ?? '';
+                document.getElementById('fld_DataPeriod').value = row.dataPeriod ?? '';
+
+                document.getElementById('fld_CheckInNumber').checked = row.checkInNumber ?? false;
+                document.getElementById('fld_CheckOutNumber').checked = row.checkOutNumber ?? false;
+            }
+
+                        function deleteRecord(id) {
+                            Swal.fire({
+                                title: 'Are you sure?',
+                                text: 'Delete this Plant? This cannot be undone.',
+                                icon: 'warning',
+                                showCancelButton: true,
+                                confirmButtonColor: '#d33',
+                                cancelButtonColor: '#6c757d',
+                                confirmButtonText: 'Yes, delete it!',
+                                cancelButtonText: 'Cancel'
+                            }).then((result) => {
+                                if (!result.isConfirmed) return;
+
+                                $.ajax({
+                                        url: '/Gate/Master/TransactionType/Delete?id=' + id,
+                                    method: 'DELETE',
+                                    success: function (response) {
+                                        if (response.success) { AlertBox(response.message, 'success'); }
+                                        else {
+                                            AlertBox(response.message, 'error');
+                                        }
+
+                                        loadList();
+                                    },
+                                    error: function (x) {
+                                        Swal.fire({
+                                            title: 'Error!',
+                                            text: x.responseJSON?.error || 'Delete failed.',
+                                            icon: 'error'
+                                        });
+                                    }
+                                });
+                            });
+                        }
+
+        // PDF and EXCEL
+        function ReportInExcel() {
+                window.location.href = '/Gate/Master/TransactionType/ReportExcel';
+        }
+
+        function ReportInPdf() {
+                window.location.href = '/Gate/Master/TransactionType/ReportPdf';
+        }
+        //
+    </script>
+
+}

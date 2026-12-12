@@ -1,0 +1,552 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Leave Category";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Leave Category</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_LEAVE_CATEGORY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Leave Category</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="leaveCategoryGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="leaveCategoryModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="leaveCategoryModalTitle">New Leave Category</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLeaveCategoryId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/leavecategory/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLeaveCategory()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_LEAVE_CATEGORY", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_LEAVE_CATEGORY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        
+        // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${lcCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${lcCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+            { field: 'lcCode', headerText: 'Leave Category Code', isPrimaryKey: true, width: 130 },
+            { field: 'lcName', headerText: 'Leave Category Name', width: 150 },
+            { field: 'lcSlNotAllow', headerText: 'Sick Leave Not Allowed', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+        );
+
+        var grid = new ej.grids.Grid({
+                            dataSource: [],
+                                columns: gridColumns,
+                                allowPaging: true,
+                                showColumnChooser: true,
+                                enablePersistence: true,
+                                allowSorting: true,
+                                allowFiltering: true,
+                                filterSettings: {
+                                    type: 'Excel'
+                                },
+                                            //======== Excep & PDF Download ==============
+                                            toolbar: [
+                                                'Search',
+                                                'ColumnChooser',
+                                                {
+                                                    text: 'Excel',
+                                                    prefixIcon: 'e-excelexport',
+                                                    id: 'Excel'
+                                                },
+                                                {
+                                                    text: 'PDF',
+                                                    prefixIcon: 'e-pdfexport',
+                                                    id: 'PDF'
+                                                },
+                                                {
+                                                    text: 'Refresh',
+                                                    prefixIcon: 'e-refresh',
+                                                    id: 'Refresh'
+                                                }
+                                            ],
+
+                                            toolbarClick: function (args) {
+
+                                                switch (args.item.id) {
+
+                                                    case 'Excel':
+                                                        ReportInExcel();
+                                                        break;
+
+                                                    case 'PDF':
+                                                        ReportInPdf();
+                                                        break;
+
+                                                    case 'Refresh':
+                                                        loadList();
+                                                        break;
+                                                }
+                                            },
+                                            //======== Excep & PDF Download ==============
+
+                        });
+        grid.appendTo('#leaveCategoryGrid');
+        grid.dataBound = function () {
+                    this.columns.forEach(col => {
+                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                        if (input) {
+                            input.placeholder = col.headerText;
+                        }
+                    });
+                };
+                setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/leavecategory/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+
+          //=================== Start Validation ==============================
+
+            var NAME_REGEX = /^[A-Za-z0-9 .()\-]+$/;
+            var HAS_LETTER = /[A-Za-z]/;
+            var CODE_REGEX = /^[A-Za-z0-9]+$/;
+            
+            function validateLeaveCategoryForm()
+            {
+                clearValidation();
+                var valid = true;
+            
+                var code = $('#fld_LcCode').val().trim();
+                var name = $('#fld_LcName').val().trim();
+            
+                // ---- Leave Category Code ----
+                if (!code)
+                {
+                    setError('fld_LcCode', 'err_leaveCategoryCode','Leave Category Code is required.');
+                    valid = false;
+                }
+                else if (code.length > 6)
+                {
+                    setError( 'fld_LcCode','err_leaveCategoryCode', 'Leave Category Code cannot exceed 6 characters.');
+                    valid = false;
+                }
+                else if (!CODE_REGEX.test(code))
+                {
+                    setError('fld_LcCode','err_leaveCategoryCode','Leave Category Code can contain only letters and numbers.');
+                    valid = false;
+                }
+            
+                // ---- Leave Category Name ----
+                if (!name)
+                {
+                    setError( 'fld_LcName', 'err_leaveCategoryName','Leave Category Name is required.' );
+                    valid = false;
+                }
+                else if (name.length > 30)
+                {
+                    setError( 'fld_LcName','err_leaveCategoryName', 'Leave Category Name cannot exceed 30 characters.');
+                    valid = false;
+                }
+                else if (!HAS_LETTER.test(name))
+                {
+                    setError(
+                        'fld_LcName', 'err_leaveCategoryName','Leave Category Name must contain at least one alphabet.' );
+                    valid = false;
+                }
+                else if (!NAME_REGEX.test(name))
+                {
+                    setError('fld_LcName', 'err_leaveCategoryName', 'Only alphabets, numbers, spaces, brackets, dot and hyphen are allowed.' );
+                    valid = false;
+                }
+            
+                return valid;
+            }
+            
+            //=================== End Validation ==============================
+
+  //=============== Clear individual field error when the value becomes valid =========================== Start
+
+           function validateFieldOnInput(fieldId) {
+                  const field = document.getElementById(fieldId);
+            
+                  if (!field) return;
+            
+                  field.addEventListener('input', function () {
+                      validateLeaveCategoryForm();
+                  });
+              }
+            
+              validateFieldOnInput('fld_LcCode');
+              validateFieldOnInput('fld_LcName');
+
+
+              //=============== Clear individual field error when the value becomes valid =========================== End
+
+
+
+        function openCreate() 
+        {
+            isEdit = false;
+            document.getElementById('editLeaveCategoryId').value = '';
+            document.getElementById('leaveCategoryModalTitle').textContent = 'New Leave Category';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#leaveCategoryModal [data-pk-field]').forEach(function (el) 
+            {
+                    const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('leaveCategoryModal'));
+            modal.show();
+        }
+
+        
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('leaveCategoryModalTitle').textContent = 'Edit LeaveCategory';
+
+                const response = await fetch('/hrms/master/leaveCategory/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get leaveCategory details.');
+                }
+
+                const leaveCategory = await response.json();
+
+                // Store primary key
+                document.getElementById('editLeaveCategoryId').value = leaveCategory.lcCode;
+
+                // Populate form from API response
+                fillForm(leaveCategory);
+
+                document.querySelectorAll('#leaveCategoryModal [data-pk-field]').forEach(function(el) {
+
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                    el.readOnly = true;
+                    el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('leaveCategoryModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading leaveCategory:', error);
+
+                alert(error.message || 'Unable to load leaveCategory details.');
+            }
+        }
+
+
+        function saveLeaveCategory() 
+        {
+            if (!validateLeaveCategoryForm())
+                   return;
+
+            let valid = true;
+
+            var dto = 
+            {
+                lcCode: document.getElementById('fld_LcCode').value,
+                lcName: document.getElementById('fld_LcName').value,
+                lcSlNotAllow: document.getElementById('fld_LcSlNotAllow').checked
+            };
+
+            //========= Start Validation ==========
+            // clearValidation();
+            // if (!$('#fld_LcCode').val().trim())
+            // {
+            //     setError('fld_LcCode', 'err_leaveCategoryCode', 'Leave Category Code is required.');
+            //     valid = false;
+            // }
+            // else if (!$('#fld_LcName').val().trim())
+            // {
+            //     setError('fld_LcName', 'err_leaveCategoryName', 'Leave Category Name is required.');
+            //     valid = false;
+            // }
+            // if (!valid)
+            //     return;
+
+            //========= End of Validation ==========
+            if (isEdit) 
+                 { 
+                  var id = document.getElementById('editLeaveCategoryId').value;
+                     $.ajax({
+                        url: '/hrms/master/leavecategory/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+                } 
+            else 
+               {
+                $.ajax({
+                    url: '/hrms/master/leavecategory/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                    },
+                    error: function(x) {
+                        AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                    }
+                });
+            }
+        }
+
+        function clearForm() 
+        {
+            document.querySelectorAll('#leaveCategoryModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#leaveCategoryModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) 
+        {
+            document.getElementById('fld_LcCode').value = row.lcCode ?? '';
+            document.getElementById('fld_LcName').value = row.lcName ?? '';
+            document.getElementById('fld_LcSlNotAllow').checked = !!row.lcSlNotAllow;
+        }
+
+         function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Leave Category? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/leavecategory/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Leave Category',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Leave Category deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Leave Category.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/leavecategory/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/leavecategory/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_leaveCategoryCode').text('');
+            $('#err_leaveCategoryName').text('');
+        }
+    </script>
+}

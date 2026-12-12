@@ -1,0 +1,22 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 06 Jul 2026
+//============================================================================
+Create / Edit field inputs for ServiceCategory — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Service Category Code <span class="text-danger">*</span></label>
+            <input id="fld_ScCode" class="form-control" type="number" data-pk-field="true" />
+        <div id="err_ScCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Service Category Name</label>
+            <input id="fld_ScName" class="form-control" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Service Category Percent</label>
+            <input id="fld_ScPercent" class="form-control" type="number" />
+        </div>
+</div>

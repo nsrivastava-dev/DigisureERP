@@ -1,0 +1,350 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Supplier";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Supplier</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_GATE_SUPPLIER" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Supplier</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="supplierGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="supplierModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="supplierModalTitle">New Supplier</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editSupplierId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Gate/Master/Supplier/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveSupplier()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+                var canEditPerm = @(Perms.Has("MANAGE_GATE_SUPPLIER", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+                var canDeletePerm = @(Perms.Has("MANAGE_GATE_SUPPLIER", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+          
+                var gridColumns = [];
+
+// Runtime per-user gating — each permission checked independently.
+(function () {
+    var tmpl = '';
+
+    if (canEditPerm)
+        tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${supplierCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+
+    if (canDeletePerm)
+        tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${supplierCode}&quot;)"><i class="bi bi-trash"></i></button>';
+
+    if (tmpl) {
+        gridColumns.push({
+            headerText: 'Actions',
+            width: 120,
+            textAlign: 'Center',
+            template: tmpl
+        });
+    }
+})();
+
+gridColumns.push(
+    { field: 'supplierCode', headerText: 'Supplier Code', isPrimaryKey: true, width: 130 },
+    { field: 'supplierName', headerText: 'Supplier Name', width: 150 },
+    { field: 'address', headerText: 'Address', width: 200 },
+    { field: 'city', headerText: 'City', width: 120 },
+    { field: 'state', headerText: 'State', width: 120 },
+    { field: 'phone', headerText: 'Phone', width: 130 },
+    { field: 'supplierType', headerText: 'Supplier Type', width: 130 },
+    { field: 'lock', headerText: 'Lock', width: 90, displayAsCheckBox: true, textAlign: 'Center' },
+    { field: 'companyTinNumber', headerText: 'Company Tin Number', width: 170 },
+    { field: 'supplierPinCode', headerText: 'Supplier Pin Code', width: 170 },
+    { field: 'gstin', headerText: 'GSTIN', width: 150 }
+);
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    columns: gridColumns,
+    allowPaging: true,
+    allowSorting: true,
+    allowFiltering: true,
+    filterSettings: {
+        type: 'Excel'
+    },
+    toolbar: [
+        'Search',
+        {
+            text: 'Excel',
+            prefixIcon: 'e-excelexport',
+            id: 'Excel'
+        },
+        {
+            text: 'PDF',
+            prefixIcon: 'e-pdfexport',
+            id: 'PDF'
+        },
+        {
+            text: 'Refresh',
+            prefixIcon: 'e-refresh',
+            id: 'Refresh'
+        }
+    ],
+    toolbarClick: function (args) {
+        switch (args.item.id) {
+            case 'Excel':
+                ReportInExcel();
+                break;
+
+            case 'PDF':
+                ReportInPdf();
+                break;
+
+            case 'Refresh':
+                loadList();
+                break;
+        }
+    }
+});
+
+grid.appendTo('#supplierGrid');
+
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+
+setTimeout(function () {
+    loadList();
+}, 300);
+
+        //         var gridColumns = [
+        //         { field: 'supplierCode', headerText: 'Supplier Code', isPrimaryKey: true, width: 130 },
+        //         { field: 'supplierName', headerText: 'Supplier Name', width: 150 },
+        //         { field: 'address', headerText: 'Address', width: 200 },
+        //         { field: 'city', headerText: 'City', width: 120 },
+        //         { field: 'state', headerText: 'State', width: 120 },
+        //         { field: 'phone', headerText: 'Phone', width: 130 },
+        //         { field: 'supplierType', headerText: 'Supplier Type', width: 130 },
+        //         { field: 'lock', headerText: 'Lock', width: 90, displayAsCheckBox: true, type: 'boolean' },
+        //         { field: 'companyTinNumber', headerText: 'Company Tin Number', width: 170 },
+        //         { field: 'supplierPinCode', headerText: 'Supplier Pin Code', width: 170 },
+        //         { field: 'gstin', headerText: 'GSTIN', width: 150 },
+        //             {
+        //                 headerText: 'Actions',
+        //                 width: 120,
+        //                 textAlign: 'Center',
+        //                 template: function (data) {
+
+        //                     var html = '';
+
+        //                     if (canEditPerm) {
+        //                         html += '<button class="btn btn-sm btn-outline-primary me-1" ' +
+        //                             'title="Edit" ' +
+        //                             'onclick="openEdit(\'' + data.supplierCode + '\')">' +
+        //                             '<i class="bi bi-pencil"></i></button>';
+        //                     }
+
+        //                     if (canDeletePerm) {
+        //                         html += '<button class="btn btn-sm btn-outline-danger" ' +
+        //                             'title="Delete" ' +
+        //                             'onclick="deleteRecord(\'' + data.supplierCode + '\')">' +
+        //                             '<i class="bi bi-trash"></i></button>';
+        //                     }
+
+        //                     return html;
+        //                 }
+        //             }
+        // ];
+
+        // // (function () {
+        // //     var tmpl = '';
+        // //     if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${employeeCode})"><i class="bi bi-pencil"></i></button>';
+        // //             if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${employeeCode})"><i class="bi bi-trash"></i></button>';
+        // //     if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        // // })();
+
+
+        // var grid = new ej.grids.Grid({
+        //     dataSource: [],
+        //     allowPaging: true,
+        //     allowSorting: true,
+        //     toolbar: ['Search', 'ExcelExport'],
+        //     columns: gridColumns
+        // });
+        // grid.appendTo('#supplierGrid');
+        // loadList();
+
+        function loadList() {
+                    $.get('/Gate/Master/Supplier/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editSupplierId').value = '';
+            document.getElementById('supplierModalTitle').textContent = 'New Supplier';
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#supplierModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('supplierModal'));
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+            var row = grid.dataSource.find(function (r) {
+                console.log(r)
+                return r.supplierCode === id; });
+            if (!row) return;
+            document.getElementById('editSupplierId').value = id;
+            document.getElementById('supplierModalTitle').textContent = 'Edit Supplier';
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#supplierModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('supplierModal'));
+            modal.show();
+        }
+
+    function saveSupplier() {
+      var dto = {
+                 supplierCode: document.getElementById('fld_SupplierCode').value,
+                 supplierName: document.getElementById('fld_SupplierName').value,
+                 address: document.getElementById('fld_Address').value,
+                 city: document.getElementById('fld_City').value,
+                 state: document.getElementById('fld_State').value,
+                 phone: document.getElementById('fld_Phone').value,
+                 supplierType: document.getElementById('fld_SupplierType').value,
+                 lock: document.getElementById('fld_Lock').checked,
+                 companyTinNumber: document.getElementById('fld_CompanyTinNumber').value,
+                 supplierPinCode: document.getElementById('fld_SupplierPinCode').value,
+                 gstin: document.getElementById('fld_GSTIN').value
+            };
+            if (isEdit) {
+                var id = document.getElementById('editSupplierId').value;
+                        $.ajax({ url: '/Gate/Master/Supplier/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                                //console.log(response)
+                                        if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                else{
+                                    AlertBox(response.message, 'error');
+                                            loadList();
+                                        }
+
+                         modal.hide(); loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); }
+                        });
+            } else {
+                        $.ajax({ url: '/Gate/Master/Supplier/Create', method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                            success: function (response) {
+                                        if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                else {
+                                    AlertBox(response.message, 'error');
+                loadList();
+                                        }
+                                 modal.hide(); loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); }
+                        });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#supplierModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#supplierModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+               function fillForm(row) {
+                    document.getElementById('fld_SupplierCode').value = row.supplierCode ?? '';
+                    document.getElementById('fld_SupplierName').value = row.supplierName ?? '';
+                    document.getElementById('fld_Address').value = row.address ?? '';
+                    document.getElementById('fld_City').value = row.city ?? '';
+                    document.getElementById('fld_State').value = row.state ?? '';
+                    document.getElementById('fld_Phone').value = row.phone ?? '';
+                    document.getElementById('fld_SupplierType').value = row.supplierType ?? '';
+                    document.getElementById('fld_Lock').checked = row.lock ?? false;
+                    document.getElementById('fld_CompanyTinNumber').value = row.companyTinNumber ?? '';
+                    document.getElementById('fld_SupplierPinCode').value = row.supplierPinCode ?? '';
+                    document.getElementById('fld_GSTIN').value = row.gstin ?? '';
+
+        }
+
+                function deleteRecord(id) {
+                    Swal.fire({
+                        title: 'Are you sure?',
+                        text: 'Delete this Plant? This cannot be undone.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#d33',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Yes, delete it!',
+                        cancelButtonText: 'Cancel'
+                    }).then((result) => {
+                        if (!result.isConfirmed) return;
+
+                        $.ajax({
+                            url: '/Gate/Master/Supplier/Delete?id=' + id,
+                            method: 'DELETE',
+                            success: function (response) {
+                                if (response.success) { AlertBox(response.message, 'success'); }
+                                else {
+                                    AlertBox(response.message, 'error');
+                                }
+
+                                loadList();
+                            },
+                            error: function (x) {
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: x.responseJSON?.error || 'Delete failed.',
+                                    icon: 'error'
+                                });
+                            }
+                        });
+                    });
+                }
+
+
+    ///------Report ineXCEL and PDf
+    function ReportInExcel() {
+    window.location.href = '/Gate/Master/Supplier/ReportExcel';
+}
+
+function ReportInPdf() {
+    window.location.href = '/Gate/Master/Supplier/ReportPdf';
+}
+    /////
+    </script>
+
+}

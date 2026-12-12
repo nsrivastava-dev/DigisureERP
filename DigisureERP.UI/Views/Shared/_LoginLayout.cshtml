@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - DigisureERP</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@@1.11.3/font/bootstrap-icons.min.css" />
+    <!-- Honor the saved color mode + accent on the login page too -->
+    <script>
+    (function () {
+        try {
+            var s = JSON.parse(localStorage.getItem('DigisureERP-settings') || '{}');
+            var root = document.documentElement;
+            root.setAttribute('data-bs-theme', s.theme || 'light');
+            var COLORS = { blue:'#066fd1',azure:'#4299e1',indigo:'#4263eb',purple:'#ae3ec9',
+                           pink:'#d6336c',red:'#d63939',orange:'#f76707',yellow:'#f59f00',
+                           lime:'#74b816',green:'#2fb344',teal:'#0ca678',cyan:'#17a2b8' };
+            var hex = COLORS[s.color] || COLORS.blue;
+            root.style.setProperty('--bs-primary', hex);
+            root.style.setProperty('--bs-primary-rgb',
+                parseInt(hex.slice(1,3),16)+','+parseInt(hex.slice(3,5),16)+','+parseInt(hex.slice(5,7),16));
+        } catch (e) {
+            document.documentElement.setAttribute('data-bs-theme', 'light');
+        }
+    }());
+    </script>
+</head>
+<body>
+    @RenderBody()
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

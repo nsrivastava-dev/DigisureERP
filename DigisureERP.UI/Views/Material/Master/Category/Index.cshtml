@@ -1,0 +1,616 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Category";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Category</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_CATEGORY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Category</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="categoryGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="categoryModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="categoryModalTitle">New Category</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editCategoryId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/material/master/Category/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveCategory()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_CATEGORY", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_CATEGORY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+var gridColumns = [];
+
+var accountData = [];
+var accountsCombo = createLookupCombo("#fld_CgAchead", "/finance/master/accounts/GetAll", "Account",
+            {
+                textField: "aName",
+                valueField: "aCode",
+                concatFields: true,
+                callback: function (list) {
+                    accountData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var consumptionAccountData = [];
+        var consumptionAccountCombo = createLookupCombo("#fld_CgConsumptionAcCode", "/finance/master/accounts/GetAll", "Account",
+            {
+                textField: "aName",
+                valueField: "aCode",
+                concatFields: true,
+                callback: function (list) {
+                    consumptionAccountData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+
+// var costCentreDetailData = [];
+//         var costCentreDetailCombo = createLookupCombo("#fld_CgDtlCode", "/finance/master/CostCentre/GetAll", "Cost Centre", {
+//                 textField: "costCentreDetailHead",
+//                 valueField: "costCentreDetailHead",
+//                 concatFields: true,
+//                 callback: function (list) {
+//                     costCentreDetailData.push(...list);
+//                     // console.table(accountData)
+//                     grid.refresh();   // Refresh grid after lookup loads
+//                 }
+//             }
+//     );
+//         var costCentreData = [];
+// var costCentreCombo = createLookupCombo("#fld_CgCcCode", "/finance/master/CostCentre/GetAll", "Cost Centre", {
+//             textField: "costCentreName",
+//             valueField: "costCentreCode",
+//             concatFields: true,
+//             callback: function (list) {
+//                 costCentreData.push(...list);
+//                 // console.table(accountData)
+//                 grid.refresh();   // Refresh grid after lookup loads
+//             }
+//         }
+//         );
+
+        var costCentreDetailData = [];
+        var costCentreDetailCombo = createLookupCombo("#fld_CgDtlCode", "/finance/master/DetailCostHead/GetAll", "Detail Cost Head",
+            {
+                textField: "detailCostHeadName",
+                valueField: "detailCostHeadCode",
+                concatFields: true,
+                callback: function (list) {
+                    costCentreDetailData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var costCentreData = [];
+        var costCentreCombo = createLookupCombo("#fld_CgCcCode", "/finance/master/CostCentre/GetAll", "Cost Centre",
+            {
+                textField: "costCentreName",
+                valueField: "costCentreCode",
+                concatFields: true,
+                callback: function (list) {
+                    costCentreData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+
+                    costCentreCombo.dataSource = [];
+                    costCentreCombo.dataBind();
+                }
+            }
+        );
+
+        costCentreDetailCombo.change = function (args) {
+
+            filterCostCentres(args.value);
+        };
+
+
+
+var mGroupData = [];
+        var mainGroupCombo = createLookupCombo("#fld_CgMgroup", "/material/master/MGroup/GetAll", "Main Group", {
+            textField: "mgName",
+            valueField: "mgCode",
+            concatFields: false,
+            callback: function (list) {
+                mGroupData.push(...list);
+                // console.table(accountData)
+                grid.refresh();   // Refresh grid after lookup loads
+            }
+        }
+        );
+
+
+
+(function () {
+    var tmpl = '';
+    if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${cgCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+    if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${cgCode}&quot;)"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+
+gridColumns.push
+(
+            { field: 'cgCode', headerText: 'Category Code', isPrimaryKey: true, width: 130 },
+            { field: 'cgName', headerText: 'Category Name', width: 150 },
+                { field: 'cgMgroup', headerText: 'Main Group', width: 150, valueAccessor: lookupValueAccessor(mGroupData, "mgCode", "mgName") },
+            { field: 'cgOldCode', headerText: 'Old Code', width: 150 },
+                { field: 'cgAchead', headerText: 'Account Head', width: 150, valueAccessor: lookupValueAccessor(accountData, "aCode", "aName") },
+                { field: 'cgDtlCode', headerText: 'DTL Code', width: 150, valueAccessor: lookupValueAccessor(costCentreDetailData, "detailCostHeadCode", "detailCostHeadName") },
+                { field: 'cgCcCode', headerText: 'CC Code', width: 150, textAlign: 'Right', valueAccessor: costCentreValueAccessor(costCentreData, "costCentreCode", "costCentreName") },
+                { field: 'cgConsumptionAcCode', headerText: 'Consumption Account Code', width: 150, valueAccessor: lookupValueAccessor(consumptionAccountData, "aCode", "aName") },
+);
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        showColumnChooser: true,
+        enablePersistence: true,
+        allowSorting: true,
+        allowFiltering: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+        toolbar: 
+        [
+            'Search',
+            'ColumnChooser',
+            {
+                text: 'Excel',
+                prefixIcon: 'e-excelexport',
+                id: 'Excel'
+            },
+            {
+                text: 'PDF',
+                prefixIcon: 'e-pdfexport',
+                id: 'PDF'
+            },
+            {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }
+        ],
+        toolbarClick: function (args) 
+        {
+            switch (args.item.id) 
+            {
+                case 'Excel':
+                    ReportInExcel();
+                    break;
+
+                case 'PDF':
+                    ReportInPdf();
+                    break;
+
+                case 'Refresh':
+                    loadList();
+                    break;
+            }
+        },
+        //======== Excep & PDF Download ==============
+    }
+);
+grid.appendTo('#categoryGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    $.ajax({
+        url: '/material/master/category/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }
+    });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+    document.getElementById('editCategoryId').value = '';
+    document.getElementById('categoryModalTitle').textContent = 'New Category';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#categoryModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('categoryModal'));
+    modal.show();
+}
+
+async function openEdit(id) {
+       clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('categoryModalTitle').textContent = 'Edit Category';
+
+                const response = await fetch('/Material/Master/Category/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get category details.');
+                }
+
+                const category = await response.json();
+
+                // Store primary key
+                document.getElementById('editCategoryId').value = category.cgCode;
+
+                // Populate form from API response
+                fillForm(category);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#categoryModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('categoryModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading category:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load category details.');
+            }
+        }
+function saveCategory() {
+            let valid = true;
+    var dto = {
+        cgCode: document.getElementById('fld_CgCode').value,
+        cgName: nullIfEmpty(document.getElementById('fld_CgName').value),
+        cgMgroup: mainGroupCombo.value,
+        cgOldCode: nullIfEmpty(document.getElementById('fld_CgOldCode').value),
+        cgAchead: nullIfEmpty(accountsCombo.value),
+        cgDtlCode: nullIfEmpty(costCentreDetailCombo.value),
+        cgCcCode: nullIfEmpty(document.getElementById('fld_CgCcCode').value),
+                cgConsumptionAcCode: nullIfEmpty(consumptionAccountCombo.value)
+    };
+    if (isEdit) {
+        clearValidation();
+        if (!$('#fld_CgMgroup').val().trim()) {
+            setError('fld_CgMgroup', 'err_CgMgroup', 'Main Group is required.');
+            valid = false;
+        }
+        if (!valid)
+            return;
+        var id = document.getElementById('editCategoryId').value;
+        $.ajax({ url: '/material/master/category/Update?id=' + id, method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        //console.log(response)
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+
+                        loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error'); }
+                });
+    } else {
+        clearValidation();
+            if (!$('#fld_CgCode').val().trim()) {
+            setError('fld_CgCode', 'err_CgCode', 'Code is required.');
+            valid = false;
+        }
+        if (!$('#fld_CgMgroup').val().trim()) {
+            setError('fld_CgMgroup', 'err_CgMgroup', 'Main Group is required.');
+            valid = false;
+        }
+        if (!valid)
+            return;
+        $.ajax({ url: '/material/master/category/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                         loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error'); }
+                });
+    }
+}
+
+function fillForm(row) {
+            console.log(row)
+    document.getElementById('fld_CgName').value = row.cgName ?? '';
+            document.getElementById('fld_CgCode').value = row.cgCode ?? '';
+            mainGroupCombo.value = row.cgMgroup;
+    document.getElementById('fld_CgOldCode').value = row.cgOldCode ?? '';
+            accountsCombo.value = row.cgAchead;
+            costCentreDetailCombo.value = row.cgDtlCode ;
+            filterCostCentres(row.cgDtlCode, row.cgCcCode);
+            //costCentreCombo.value = row.cgCcCode;
+            consumptionAccountCombo.value = row.cgConsumptionAcCod
+}
+
+        function deleteRecord(id) {
+
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Category? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+                    url: '/material/master/category/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function (item) {
+
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Category',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Category deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Category.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+function clearValidation() {
+
+    $('.is-invalid').removeClass('is-invalid');
+    $('#err_CgCode').text('');
+    $('#err_CgMgroup').text('');
+}
+
+
+            //=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/material/master/Category/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/material/master/Category/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+
+
+        function costCentreValueAccessor(dataSource, valueField, textField) {
+            return function (field, data) {
+
+                // First check which C Detail is selected in this row
+                var detailCode = data['cgDtlCode'];
+
+                // Filter Cost Centres based on C Detail
+                var filteredData = dataSource.filter(x =>
+                    String(x.costCentreDetailHead) === String(detailCode)
+                );
+
+                // Find selected Cost Centre
+                var item = filteredData.find(x =>
+                    String(x[valueField]) === String(data[field])
+                );
+
+                return item
+                    ? `${item[valueField]}-${item[textField]}`
+                    : '';
+            };
+        }
+
+
+        function filterCostCentres(detailCode, selectedCostCentre = null) {
+
+            var filteredData = costCentreData.filter(x =>
+                String(x.costCentreDetailHead) === String(detailCode)
+            );
+
+            costCentreCombo.dataSource = filteredData;
+            costCentreCombo.dataBind();
+
+            if (selectedCostCentre != null) {
+                costCentreCombo.value = selectedCostCentre;
+            }
+        }
+</script>
+}

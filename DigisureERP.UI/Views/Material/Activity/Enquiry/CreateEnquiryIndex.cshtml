@@ -1,0 +1,308 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+
+@{
+    ViewData["Title"] = "Create Enquiry";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="enquiry-page">
+
+    <div class="enquiry-header">
+        <div>
+            <h4 class="enquiry-title"><i class="bi bi-clipboard2-check me-2"style="color:#315db5"></i>
+                Indents For Enquiry
+            </h4>
+            <p class="enquiry-subtitle">Select an indent to create a material enquiry.</p>
+        </div>
+        <div class="header-actions">
+
+            <div class="form-check form-switch show-generated-toggle">
+                <input class="form-check-input" type="checkbox" id="chkShowGenerated">
+                <label class="form-check-label" for="chkShowGenerated">
+                    Show Enquiry Generated Indents
+                </label>
+            </div>
+
+            <a href="/MATERIAL/Activity/enquiry/Index"
+               class="see-enquiries-btn">
+                <i class="bi bi-list-ul"></i>
+                See Enquiries
+            </a>
+
+            <button type="button"
+                    id="btnCreateEnquiry"
+                    class="create-enquiry-btn"
+                    asp-permission="MANAGE_MATERIAL_ENQUIRY"
+                    asp-permission-op="Add"
+                    data-has-permission="true"
+                    disabled>
+                <i class="bi bi-plus-circle"></i>
+                Open Indent
+            </button>
+        </div>
+       @*  <button type="button"
+                id="btnSeeEnquiries"
+                class="see-enquiries-btn"
+                onclick="window.location.href='/MATERIAL/Activity/enquiry/Index'">
+            <i class="bi bi-list-check"></i>
+            See Enquiries
+        </button> *@
+
+       
+    </div>
+
+    <div class="enquiry-card">
+
+        <div class="enquiry-card-header">
+            <h5 class="enquiry-card-title">
+                <i class="bi bi-list-ul me-2"
+                   style="color:#315db5"></i>
+                Available Indents
+            </h5>
+
+            <span class="enquiry-count" id="indentCount">
+                0 Indents
+            </span>
+        </div>
+
+        <div class="enquiry-grid-container">
+            <div id="indentGrid">
+                <div class="loading-message">
+                    <i class="bi bi-arrow-repeat me-2"></i>
+                    Loading indents...
+                </div>
+            </div>
+        </div>
+
+        <div class="enquiry-footer">
+            <span class="selection-info" id="selectionInfo">
+                No indent selected
+            </span>
+
+            <button type="button" id="btnClearSelection" class="clear-selection-btn" disabled>
+                <i class="bi bi-x-circle me-1"></i>
+                Clear Selection
+            </button>
+
+        
+        </div>
+
+    </div>
+</div>
+
+
+<!-- Custom Enquiry Dialog -->
+<div id="enquiryDialog" class="enquiry-dialog-overlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="enquiryDialogTitle"
+     aria-hidden="true"
+     style="display:none;">
+
+    <div class="enquiry-dialog">
+
+        <div class="enquiry-dialog-header">
+            <div>
+                <h4 id="enquiryDialogTitle">
+                    <i class="bi bi-file-earmark-text me-2"></i>
+                    Choose Supplier For Material Enquiry
+                </h4>
+                <p>Review indent information and select a supplier.</p>
+            </div>
+
+            <button type="button"
+                    id="btnCloseEnquiryDialog"
+                    class="enquiry-dialog-close"
+                    aria-label="Close dialog">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <div class="enquiry-dialog-body">
+
+            <!-- Master Information -->
+            <section class="enquiry-section">
+                <div class="enquiry-section-heading">
+                    <i class="bi bi-card-list"></i>
+                    <h5>Indent Master Details</h5>
+                </div>
+
+                <div id="enquiryMasterDetails"
+                     class="enquiry-master-grid">
+                    <!-- Populated from selected master row -->
+                </div>
+            </section>
+
+            <!-- Supplier Placeholder -->
+            <section class="enquiry-section supplier-section">
+                <div class="enquiry-section-heading">
+                    <i class="bi bi-building"></i>
+                    <h5>Supplier</h5>
+                </div>
+
+                <div class="supplier-placeholder">
+                    <div class="supplier-placeholder-text">
+                        <i class="bi bi-person-lines-fill"></i>
+                        <div>
+                            <strong id="selectedSupplierName">
+                                No supplier selected
+                            </strong>
+                            <p id="selectedSupplierDescription">
+                                Choose a supplier to continue.
+                            </p>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            id="btnChooseSupplier"
+                            class="choose-supplier-btn">
+                        <i class="bi bi-search me-1"></i>
+                        Choose Supplier
+                    </button>
+                </div>
+            </section>
+
+            <!-- Indent Detail -->
+            <section class="enquiry-section">
+                <div class="enquiry-section-heading detail-heading">
+                    <div class="detail-title">
+                        <i class="bi bi-list-check"></i>
+                        <h5>Indent Item Details</h5>
+                    </div>
+
+                    <span id="enquiryDetailCount"
+                          class="detail-count">0 Items</span>
+                </div>
+
+                <div id="enquiryDetailLoading"
+                     class="enquiry-detail-loading"
+                     style="display:none;">
+                    <span class="spinner-border spinner-border-sm"
+                          role="status"></span>
+                    Loading indent details...
+                </div>
+
+                <div id="enquiryDetailError"
+                     class="enquiry-detail-error"
+                     style="display:none;">
+                </div>
+
+                <div class="enquiry-detail-grid-container">
+                    <div id="enquiryDetailGrid"></div>
+                </div>
+            </section>
+        </div>
+
+        <div class="enquiry-dialog-footer">
+            <span class="dialog-footer-note">
+                <i class="bi bi-info-circle me-1"></i>
+                Review the items before proceeding.
+            </span>
+
+            <button type="button"
+                    id="btnCancelEnquiryDialog"
+                    class="dialog-cancel-btn">
+                Close
+            </button>
+        </div>
+
+    </div>
+</div>
+
+
+<!-- Supplier Selection Dialog -->
+<div id="supplierDialog"
+     class="enquiry-dialog-overlay supplier-dialog-overlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="supplierDialogTitle"
+     aria-hidden="true"
+     style="display:none;">
+
+    <div class="enquiry-dialog supplier-dialog">
+
+        <div class="enquiry-dialog-header">
+            <div>
+                <h4 id="supplierDialogTitle">
+                    <i class="bi bi-building me-2"></i>
+                    Select Suppliers
+                </h4>
+                <p>Select multiple suppliers and add them to the list.</p>
+                
+            </div>
+
+            <button type="button"
+                    id="btnCloseSupplierDialog"
+                    class="enquiry-dialog-close"
+                    aria-label="Close supplier dialog">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <div class="enquiry-dialog-body">
+            <button type="button" id="btnRefreshSuppliers" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-arrow-clockwise me-1"></i>
+                Refresh Suppliers
+            </button>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">
+                    Suppliers
+                </label>
+
+                <input type="text"
+                       id="supplierMultiSelect"
+                       placeholder="Select suppliers" />
+            </div>
+
+            <div class="d-flex justify-content-end mb-3">
+                <button type="button"
+                        id="btnAddSuppliers"
+                        class="create-enquiry-btn">
+                    <i class="bi bi-plus-circle me-1"></i>
+                    Add Suppliers
+                </button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:70px;">S.No.</th>
+                            <th style="width:180px;">Supplier Code</th>
+                            <th>Supplier Name</th>
+                            <th style="width:160px;">City</th>
+                            <th style="width:100px;">Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="selectedSupplierTable">
+                        <tr id="noSupplierRow">
+                            <td colspan="5" class="text-center text-muted py-3">
+                                No suppliers added
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+
+        <div class="enquiry-dialog-footer">
+            <span class="dialog-footer-note">
+                <i class="bi bi-info-circle me-1"></i>
+                Add the required suppliers to continue.
+            </span>
+
+            <button type="button"
+                    id="btnDoneSupplierSelection"
+                    class="create-enquiry-btn">
+                Create Enquiry
+            </button>
+        </div>
+
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/Material/activities/EnquiryCreation.js" asp-append-version="true"></script>
+}
+

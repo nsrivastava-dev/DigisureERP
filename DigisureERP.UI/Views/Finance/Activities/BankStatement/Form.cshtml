@@ -1,0 +1,59 @@
+<div class="row gx-3">
+    <div class="col-md-4 mb-2">
+        <label class="form-label">Bank <span class="text-danger">*</span></label>
+        <input id="fld_BsBank" class="form-control form-control-sm sync-clear" type="text" data-pk-field="true" />
+    </div>
+    <div class="col-md-4 mb-2">
+        <label class="form-label">Date <span class="text-danger">*</span></label>
+        <input id="fld_BsDate" class="form-control form-control-sm" type="date" data-pk-field="true" />
+    </div>
+    <div class="col-md-4 mb-2">
+        <label class="form-label">Serial No. <span class="text-danger">*</span></label>
+        <input id="fld_BsSrNo" class="form-control form-control-sm" type="number" data-pk-field="true" />
+    </div>
+</div>
+
+<fieldset class="border rounded p-2 mb-3">
+    <legend class="float-none w-auto px-2 fs-6 mb-2">Entry</legend>
+    <div class="row gx-3">
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Amount <span class="text-danger">*</span></label>
+            <input id="fld_BsAmount" class="form-control form-control-sm" type="number" step="0.01" />
+        </div>
+        <div class="col-md-2 mb-2">
+            <label class="form-label d-block">Dr/Cr</label>
+            <div class="form-check mt-1">
+                <input id="fld_BsDbCr" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_BsDbCr">Debit</label>
+            </div>
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Cheque No.</label>
+            <input id="fld_BsChqNo" class="form-control form-control-sm" type="text" maxlength="16" />
+        </div>
+        <div class="col-md-4 mb-2">
+            <label class="form-label">Value Dt</label>
+            <input id="fld_BsValueDt" class="form-control form-control-sm" type="date" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label">Tag</label>
+            <input id="fld_BsTag" class="form-control form-control-sm" type="number" />
+        </div>
+        <div class="col-md-9 mb-2">
+            <label class="form-label">Description</label>
+            <input id="fld_BsDescription" class="form-control form-control-sm" type="text" maxlength="80" />
+        </div>
+        <div class="col-md-3 mb-2">
+            <label class="form-label d-block">Interest</label>
+            <div class="form-check mt-1">
+                <input id="fld_BsIntrest" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+        <div class="col-md-6 mb-2">
+            <label class="form-label d-block">Contra</label>
+            <div class="form-check mt-1">
+                <input id="fld_BsContra" class="form-check-input" type="checkbox" />
+            </div>
+        </div>
+    </div>
+</fieldset>

@@ -1,0 +1,591 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Out Duty";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Out Duty</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_OUT_DUTY" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Out Duty</button>
+
+</div>
+<div class="card">
+    <div class="card-body p-0">
+        <div id="outDutyGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="outDutyModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="outDutyModalTitle">New Out Duty</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editOutDutyId" />
+                @await Html.PartialAsync("~/Views/hrms/activities/outDuty/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveOutDuty()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+    <script>
+
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_HRMS_OUT_DUTY", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_OUT_DUTY", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        var gridColumns = [];
+        var employeeLookup = [];
+        var approverLookup = [];
+
+        var employeeCombo = createLookupCombo("#fld_OdEmployee", "/hrms/Master/employee/GetLookup", "Employee",
+            {
+                textField: "name",
+                valueField: "id", concatFields: true, enableVirtualization: false,
+                placeholder: "Select Employee Type",
+                callback: function(list) { employeeLookup.push.apply(employeeLookup, list); grid.refresh(); }
+            }
+        );
+
+        var approverCombo = createLookupCombo("#fld_OdAppRover", "/hrms/Master/employee/GetLookup", "Employee",
+            {
+                textField: "name",
+                valueField: "id", concatFields: true, enableVirtualization: false,
+                placeholder: "Select Employee Type",
+                callback: function(list) { approverLookup.push.apply(approverLookup, list); grid.refresh(); }
+            }
+        );
+
+        function employeeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = employeeLookup.find(function(r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function approverDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = approverLookup.find(function(r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        (function() {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${odNumber}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${odNumber}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        
+        gridColumns.push
+            (
+                { field: 'odNumber', headerText: 'Out Duty Number', isPrimaryKey: true, width: 140 },
+                { field: 'odEmployee', headerText: 'Employee Name', width: 180, valueAccessor: function(field, data) { return employeeDisplay(data[field]); } },
+                { field: 'odStastDate', headerText: 'Out Duty Start Date', width: 160, format: 'dd-MM-yyyy' },
+                { field: 'odDuration', headerText: 'Out Duty Duration', width: 150, format: 'N2', textAlign: 'Right' },
+                { field: 'odAppRover', headerText: 'Approved By', width: 180, valueAccessor: function(field, data) { return approverDisplay(data[field]); } },
+                { field: 'odFsHalf', headerText: 'F/S Half', width: 100, displayAsCheckBox: true, type: 'boolean' },
+                { field: 'odCancle', headerText: 'Cancelled', width: 110, displayAsCheckBox: true, type: 'boolean' }
+            );
+
+        var grid = new ej.grids.Grid
+            (
+                {
+                    dataSource: [],
+                    columns: gridColumns,
+                    allowPaging: true,
+                    showColumnChooser: true,
+                    enablePersistence: false,
+                    allowSorting: true,
+                    allowResizing: true,
+                    allowFiltering: true,
+                    filterSettings: {
+                        type: 'Excel'
+                    },
+                    allowExcelExport: true,
+                    allowPdfExport: true,
+                    toolbar: ['Search', 'ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                    toolbarClick: function(args) {
+                        if (args.item.id === 'Refresh') { loadList(); return; }
+
+                        if (args.item.id === 'outDutyGrid_excelexport') {
+                            var actionsColIndex = grid.columns.findIndex(function(c) { return c.headerText === 'Actions'; });
+                            grid.columns[actionsColIndex].visible = false;
+                            grid.refreshColumns();
+
+                            var excelExportProperties = {
+                                fileName: "Out Duty Report.xlsx",
+                                theme: {
+                                    header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                    record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                                },
+                                header: {
+                                    headerRows: 2,
+                                    rows: [
+                                        { cells: [{ colSpan: grid.columns.length - 1, value: "OUT DUTY REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                        { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                    ]
+                                }
+                            };
+
+                            grid.excelExport(excelExportProperties).then(function() {
+                                grid.columns[actionsColIndex].visible = true;
+                                grid.refreshColumns();
+                            }).catch(function(err) {
+                                grid.columns[actionsColIndex].visible = true;
+                                grid.refreshColumns();
+                                console.error('Excel export failed:', err);
+                                AlertBox('Excel export failed. See browser console for details.', 'error');
+                            });
+                        }
+
+                        if (args.item.id === 'outDutyGrid_pdfexport') {
+                            window.location.href = '/hrms/activities/outDuty/ReportPdf';
+                        }
+                    },
+                }
+            );
+        grid.appendTo('#outDutyGrid');
+        grid.dataBound = function() {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function() { loadList(); }, 300);
+
+        function loadList() {
+            grid.showSpinner();
+            $.ajax
+                ({
+                    url: '/hrms/activities/outduty/GetAll?_=' + new Date().getTime(),
+                    type: 'GET',
+                    cache: false,
+                    success: function(r) {
+                        grid.dataSource = r.result || [];
+                        grid.refresh();
+                    },
+                    complete: function() {
+                        grid.hideSpinner();
+                    }
+                });
+        }
+     
+         // =================================== Start Out Duty Validation ===================================
+         
+         var OUT_DUTY_INT_REGEX = /^-?\d+$/;
+         var OUT_DUTY_DURATION_REGEX = /^\d{1,2}(\.\d{1,2})?$/;
+         
+         function setOutDutyError(fieldId, errorId, message) {
+             $('#' + fieldId).addClass('is-invalid');
+             $('#' + errorId).text(message);
+         }
+         
+         function clearValidation() {
+             $('#outDutyModal .is-invalid').removeClass('is-invalid');
+         
+             $('#err_OdNumber').text('');
+             $('#err_OdEmployee').text('');
+             $('#err_OdStastDate').text('');
+             $('#err_OdDuration').text('');
+             $('#err_OdAppRover').text('');
+         }
+         
+         function validateOutDutyForm() {
+             clearValidation();
+         
+             var valid = true;
+         
+             var odNumber = $('#fld_OdNumber').val().trim();
+             var odEmployee = String(employeeCombo.value ?? '').trim();
+             var odStartDate = $('#fld_OdStastDate').val().trim();
+             var odDuration = $('#fld_OdDuration').val().trim();
+             var odApprover = String(approverCombo.value ?? '').trim();
+         
+             if (!isEdit) {
+                 if (!odNumber) {
+                     setOutDutyError('fld_OdNumber', 'err_OdNumber', 'Out Duty Number is required.');
+                     valid = false;
+                 }
+                 else if (!OUT_DUTY_INT_REGEX.test(odNumber)) {
+                     setOutDutyError('fld_OdNumber', 'err_OdNumber', 'Out Duty Number must be a whole number.');
+                     valid = false;
+                 }
+                 else if (Number(odNumber) < -2147483648 || Number(odNumber) > 2147483647) {
+                     setOutDutyError('fld_OdNumber', 'err_OdNumber', 'Out Duty Number must be within the valid INT range.');
+                     valid = false;
+                 }
+             }
+         
+             if (!odEmployee) {
+                 setOutDutyError('fld_OdEmployee', 'err_OdEmployee', 'Employee Name is required.');
+                 valid = false;
+             }
+         
+             if (!odStartDate) {
+                 setOutDutyError('fld_OdStastDate', 'err_OdStastDate', 'Out Duty Start Date is required.');
+                 valid = false;
+             }
+             else {
+                 var parsedDate = new Date(odStartDate + 'T00:00:00');
+         
+                 if (isNaN(parsedDate.getTime())) {
+                     setOutDutyError('fld_OdStastDate', 'err_OdStastDate', 'Please enter a valid Start Date.');
+                     valid = false;
+                 }
+             }
+         
+             if (odDuration) {
+                 if (!OUT_DUTY_DURATION_REGEX.test(odDuration)) {
+                     setOutDutyError('fld_OdDuration', 'err_OdDuration',
+                         'Duration allows up to 2 integer digits and 2 decimal places.');
+                     valid = false;
+                 }
+             }
+         
+             var approverText = $('#fld_OdAppRover').val().trim();
+         
+             if (approverText && !odApprover) {
+                 setOutDutyError('fld_OdAppRover', 'err_OdAppRover',
+                     'Please select a valid Approver.');
+                 valid = false;
+             }
+         
+             return valid;
+         }
+         
+         function validateFieldOnInput(fieldId) {
+             var field = document.getElementById(fieldId);
+             if (!field) return;
+         
+             field.addEventListener('input', function() {
+                 validateOutDutyForm();
+             });
+         
+             field.addEventListener('change', function() {
+                 validateOutDutyForm();
+             });
+         
+             field.addEventListener('blur', function() {
+                 validateOutDutyForm();
+             });
+         }
+         
+         validateFieldOnInput('fld_OdNumber');
+         validateFieldOnInput('fld_OdEmployee');
+         validateFieldOnInput('fld_OdStastDate');
+         validateFieldOnInput('fld_OdDuration');
+         validateFieldOnInput('fld_OdAppRover');
+         
+         // =================================== End Out Duty Validation ===================================
+
+
+
+
+         function openCreate() {
+               console.log("openCreate() function called");
+               isEdit = false;
+               document.getElementById('editOutDutyId').value = '';
+               document.getElementById('outDutyModalTitle').textContent = 'New Out Duty';
+               clearForm();
+               clearValidation();
+               document.querySelectorAll('#outDutyModal [data-pk-field]').forEach(function (el) {
+                     const col = el.closest('.col-md-6');
+                              if (col) {
+                                  col.style.display = '';
+                              }
+                      
+                              el.readOnly = false;
+                              el.disabled = false;
+               });
+
+               modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('outDutyModal'));
+               modal.show();
+           }
+
+        async function openEdit(odNumber) {
+            clearValidation();
+               isEdit = true;
+           
+               try {
+                   document.getElementById('outDutyModalTitle').textContent = 'Edit Out Duty';
+           
+                   const response = await fetch('/hrms/activities/outDuty/GetById?odNumber='+ encodeURIComponent(odNumber),{
+                           method: 'GET',
+                           headers: {'Accept': 'application/json'}
+                       });
+           
+                   if (!response.ok) {
+                       const error = await response.json().catch(() => null);
+                        throw new Error(error?.error || 'Failed to get out duty details.');
+                   }
+           
+                   const outDuty = await response.json();
+           
+                   document.getElementById('editOutDutyId').value = odNumber;
+           
+                   fillForm(outDuty);
+           
+                   // Hide primary key fields while editing
+                   document.querySelectorAll('#outDutyModal [data-pk-field]').forEach(function (el) {
+                     const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                       el.disabled = true;
+                       
+                   });
+           
+                   modal = bootstrap.Modal.getOrCreateInstance(
+                       document.getElementById('outDutyModal')
+                   );
+           
+                   modal.show();
+               }
+               catch (error) {
+                   console.error('Error loading out duty:', error);
+           
+                   alert(
+                       error.message ||
+                       'Unable to load out duty details.');
+               }
+           }
+
+             function saveOutDuty() {
+               if (!validateOutDutyForm()) {  return;  }
+
+              var dto = {
+                        OdNumber: parseInt(document.getElementById('fld_OdNumber').value) || 0,
+                        OdEmployee: employeeCombo.value || null,
+                        OdStastDate: document.getElementById('fld_OdStastDate').value,
+                        OdDuration: parseFloat(document.getElementById('fld_OdDuration').value) || null,
+                        OdAppRover: approverCombo.value || null,
+                        OdCancle: document.getElementById('fld_OdCancle').checked,
+                        OdFsHalf: document.getElementById('fld_OdFsHalf').checked
+                    };
+
+
+             
+                 if (isEdit) {  
+                 $.ajax({
+                     url: '/HRMS/Activities/outDuty/Update?odNumber=' + dto.OdNumber,
+                     method: 'POST',
+                     contentType: 'application/json',
+                     data: JSON.stringify(dto),
+             
+                     success: function (response) {
+                         if (response.success) {
+                             AlertBox(response.message, 'success');
+                         } else {
+                             AlertBox(response.message, 'error');
+                         }
+             
+                         modal.hide();
+                         loadList();
+                     },
+             
+                     error: function (x) {
+                         AlertBox(
+                             x.responseJSON && x.responseJSON.error
+                                 || 'Update failed.',
+                             'error'
+                         );
+                     }
+                 });
+             
+             } 
+             else {
+                 $.ajax({
+                     url: '/HRMS/Activities/outDuty/Create',
+                     method: 'POST',
+                     contentType: 'application/json',
+                     data: JSON.stringify(dto),
+             
+                  success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                     },
+             
+                     error: function (x) {
+                         AlertBox(
+                             x.responseJSON && x.responseJSON.error
+                                 || 'Create failed.',
+                             'error'
+                              );
+                         }
+                    });
+                  }
+                }
+
+
+                function fillForm(data) {
+                         document.getElementById('fld_OdNumber').value = data.odNumber ?? '';
+                         employeeCombo.value = (data.odEmployee !== null && data.odEmployee !== undefined && data.odEmployee !== '') ? String(data.odEmployee) : null;
+                         document.getElementById('fld_OdStastDate').value = data.odStastDate ? data.odStastDate.substring(0, 10) : '';
+                         document.getElementById('fld_OdDuration').value = data.odDuration ?? '';
+                         approverCombo.value = (data.odAppRover !== null && data.odAppRover !== undefined && data.odAppRover !== '') ? String(data.odAppRover) : null;
+                         document.getElementById('fld_OdFsHalf').checked = data.odFsHalf ?? false;
+                         document.getElementById('fld_OdCancle').checked = data.odCancle ?? false;
+                     }
+
+
+
+          function deleteRecord(OdNumber) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this OutDuty? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                     url: '/hrms/activities/outduty/Delete?OdNumber=' + encodeURIComponent(OdNumber),
+                    method: 'DELETE',
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+                            const html = `
+                                <div class="text-start">
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `;
+                            Swal.fire({
+                                title: 'Cannot Delete Out Duty',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Out Duty deleted successfully.',
+                                'success'
+                            );
+                            loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Out Duty.',
+                            'error'
+                        );
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+    </script>
+}
+
+

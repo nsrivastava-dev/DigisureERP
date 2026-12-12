@@ -1,0 +1,77 @@
+﻿@* Partial: ~/Views/sales/activities/saleorder/Form.cshtml *@
+<div class="row g-3">
+    <div class="col-md-3">
+        <label class="form-label">Sale Order No <span class="text-danger">*</span></label>
+        <input type="number" id="fld_SaleOrderNumber" class="form-control" data-pk-field readonly />
+        <div class="invalid-feedback" id="err_SaleOrderNumber"></div>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Order Date</label>
+        <input type="date" id="fld_OrderDate" class="form-control" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Valid From <span class="text-danger">*</span></label>
+        <input type="date" id="fld_ValidFromDate" class="form-control" />
+        <div class="invalid-feedback" id="err_ValidFromDate"></div>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Valid Till <span class="text-danger">*</span></label>
+        <input type="date" id="fld_ValidTillDate" class="form-control" />
+        <div class="invalid-feedback" id="err_ValidTillDate"></div>
+    </div>
+
+    <div class="col-md-5">
+        <label class="form-label">Party <span class="text-danger">*</span></label>
+        <input type="text" id="fld_PartyCode" />
+        <div class="text-danger small" id="err_PartyCode"></div>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Party Ref. No</label>
+        <input type="text" id="fld_PartyOrderNumber" class="form-control" maxlength="25" />
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Total Quantity</label>
+        <input type="number" id="fld_TotalQuantity" class="form-control" readonly />
+    </div>
+
+    <div class="col-md-3">
+    <label class="form-label">Approved By</label>
+    <input type="text" id="fld_ApprovedBy" class="form-control" readonly
+           style="background-color:#e9ecef; color:#6c757d; opacity:1;" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Approved Date</label>
+        <input type="date" id="fld_ApprovedDate" class="form-control" readonly
+               style="background-color:#e9ecef; color:#6c757d; opacity:1;" />
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+    <h6 class="mb-0">Order Details</h6>
+    <button type="button" id="btnAddSaleOrderDetail" class="btn btn-sm btn-outline-primary">
+        <i class="bi bi-plus-lg me-1"></i>Add Row
+    </button>
+</div>
+<div class="table-responsive">
+    <table class="table table-sm table-bordered align-middle">
+        <thead class="table-light">
+            <tr>
+                <th style="width:70px">Sr</th>
+                <th style="min-width:200px">Product</th>
+                <th style="min-width:200px">Grade</th>
+                <th style="width:140px">Quantity</th>
+                <th style="width:140px">Rate</th>
+                <th style="min-width:140px">Season</th>
+                <th style="width:60px"></th>
+            </tr>
+        </thead>
+        <tbody id="saleOrderDetailBody"></tbody>
+    </table>
+</div>
+
+<div class="row mt-3">
+    <div class="col-md-12">
+        <label class="form-label">Remarks</label>
+        <textarea id="fld_Remarks" class="form-control" rows="2"></textarea>
+    </div>
+</div>

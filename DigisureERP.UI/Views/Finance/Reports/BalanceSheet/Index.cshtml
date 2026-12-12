@@ -1,0 +1,296 @@
+@{
+    ViewData["Title"] = "Balance Sheet";
+    var asOnDate     = (string)(ViewBag.AsOnDate     ?? "");
+    var prevAsOnDate = (string)(ViewBag.PrevAsOnDate ?? "");
+}
+
+<style>
+    /* ── Balance Sheet Report Styles ── */
+    .bs-report-wrap { font-family: 'Times New Roman', Times, serif; font-size: 13px; }
+    .bs-report-title { text-align: center; font-size: 16px; font-weight: bold; letter-spacing: 1px; padding: 8px 0 2px; }
+    .bs-report-subtitle { text-align: center; font-size: 13px; color: #555; margin-bottom: 10px; }
+    .bs-table { width: 100%; border-collapse: collapse; }
+    .bs-table th { background: #f0f4f8; font-weight: 700; font-size: 12px; text-align: center; padding: 6px 8px; border: 1px solid #ccc; }
+    .bs-table td { padding: 3px 8px; border: 1px solid #ddd; vertical-align: middle; }
+    .bs-table td.amt { text-align: right; white-space: nowrap; width: 140px; font-variant-numeric: tabular-nums; }
+    .bs-table td.note { text-align: center; width: 50px; font-size: 11px; color: #333; }
+    .bs-section-header td { background: #e8eef4; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; border-top: 2px solid #9ab; padding: 5px 8px; }
+    .bs-subsection td { font-weight: 600; padding-left: 18px; background: #f8f9fa; }
+    .bs-item td { padding-left: 32px; }
+    .bs-total td { font-weight: 700; border-top: 2px solid #9ab; border-bottom: 3px double #9ab; background: #f5f7fa; }
+    .bs-divider td { border: none; padding: 4px 0; background: transparent; }
+    .text-zero { color: #bbb; }
+
+    @@media print {
+        .no-print { display: none !important; }
+        .bs-report-wrap { font-size: 11px; }
+        .bs-table th, .bs-table td { padding: 2px 5px; }
+        .card { box-shadow: none !important; border: none !important; }
+        body { background: white; }
+    }
+</style>
+
+<!-- Filter Card -->
+<div class="card shadow-sm border-0 mb-3 no-print">
+    <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <div>
+                <h4 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-graph-up text-primary"></i>
+                    <span>Balance Sheet</span>
+                </h4>
+                <div class="text-muted small mt-1">Schedule III Vertical — Companies Act 2013</div>
+            </div>
+        </div>
+        <div class="row g-2 align-items-end">
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">As On Date</label>
+                <input type="date" id="txtAsOnDate" class="form-control form-control-sm" value="@asOnDate">
+            </div>
+            <div class="col-lg-2 col-md-4 col-6">
+                <label class="form-label small fw-semibold text-secondary mb-1">Prev Year Date</label>
+                <input type="date" id="txtPrevDate" class="form-control form-control-sm" value="@prevAsOnDate">
+            </div>
+            <div class="col-lg-4 col-md-8 col-12 d-flex gap-2">
+                <button id="btnView" class="btn btn-primary btn-sm flex-grow-1 fw-semibold d-flex align-items-center justify-content-center gap-1">
+                    <i id="viewSpinner" class="bi bi-arrow-clockwise"></i>
+                    <span>View</span>
+                </button>
+                <button id="btnPrint" class="btn btn-outline-secondary btn-sm px-2" title="Print">
+                    <i class="bi bi-printer-fill"></i>
+                </button>
+                <button id="btnExcel" class="btn btn-outline-success btn-sm px-2" title="Download Excel">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Report Output -->
+<div class="card shadow-sm border-0" id="reportCard" style="display:none">
+    <div class="card-body p-3 bs-report-wrap" id="reportBody">
+        <div class="bs-report-title" id="rptTitle">BALANCE SHEET</div>
+        <div class="bs-report-subtitle" id="rptSubtitle"></div>
+        <div id="rptTableContainer"></div>
+    </div>
+</div>
+
+<!-- Loading / Error -->
+<div id="reportLoading" class="text-center py-5" style="display:none">
+    <div class="spinner-border text-primary" role="status"></div>
+    <div class="mt-2 text-muted small">Loading Balance Sheet…</div>
+</div>
+<div id="reportError" class="alert alert-danger" style="display:none"></div>
+
+@section Scripts {
+<script>
+// ── Indian number format ──────────────────────────────────────────────────
+function toIndian(n) {
+    if (n === null || n === undefined) return '-';
+    const abs = Math.abs(n);
+    const neg = n < 0;
+    const fixed = abs.toFixed(2);
+    const [intPart, dec] = fixed.split('.');
+    let s = intPart;
+    if (s.length > 3) {
+        const last3 = s.slice(-3);
+        const rest = s.slice(0, -3);
+        const groups = [];
+        for (let i = rest.length; i > 0; i -= 2) groups.unshift(rest.slice(Math.max(0, i - 2), i));
+        s = groups.join(',') + ',' + last3;
+    }
+    return (neg ? '(' : '') + s + '.' + dec + (neg ? ')' : '');
+}
+
+function fmtDate(d) {
+    if (!d) return '';
+    const dt = new Date(d);
+    return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+// ── Build tree map ───────────────────────────────────────────────────────
+function buildTree(rows) {
+    const map = {};
+    rows.forEach(r => { map[r.bsCode] = r; r._children = []; });
+    const roots = [];
+    rows.forEach(r => {
+        if (r.parentCode && map[r.parentCode]) {
+            map[r.parentCode]._children.push(r);
+        } else {
+            roots.push(r);
+        }
+    });
+    roots.sort((a, b) => a.printOrder - b.printOrder);
+    function sortChildren(node) {
+        node._children.sort((a, b) => a.printOrder - b.printOrder);
+        node._children.forEach(sortChildren);
+    }
+    roots.forEach(sortChildren);
+    return { roots, map };
+}
+
+// ── Render one side (Equity & Liabilities or Assets) ─────────────────────
+function renderSide(roots, currDate, prevDate) {
+    let html = '';
+    let sideNet = 0, sidePrev = 0;
+
+    function row(depth, label, note, amt, prevAmt, cssClass, colspan) {
+        const indent = depth * 14;
+        const amtHtml = amt === null ? '<td class="amt">-</td><td class="amt">-</td>'
+            : `<td class="amt">${toIndian(amt)}</td><td class="amt">${toIndian(prevAmt)}</td>`;
+        const noteCell = note
+            ? `<td class="note">${note}</td>`
+            : `<td class="note"></td>`;
+        if (colspan) {
+            return `<tr class="${cssClass}"><td colspan="4" style="padding-left:${indent}px">${label}</td></tr>`;
+        }
+        return `<tr class="${cssClass}"><td style="padding-left:${indent}px">${label}</td>${noteCell}${amtHtml}</tr>`;
+    }
+
+    function renderNode(node, depth) {
+        const isSection  = !node.parentCode; // top-level
+        const isSub      = node.parentCode && !node.isMain;
+        const isItem     = node.isMain;
+
+        if (isSection) {
+            html += row(0, node.bsName, '', null, null, 'bs-section-header', true);
+        } else if (isSub) {
+            html += row(depth, node.bsName, '', null, null, 'bs-subsection', false);
+        } else if (isItem) {
+            // show amount at line item level; sub-total computed below
+            html += row(depth, node.bsName, node.noteNumber || '', node.amount, node.prevAmount, 'bs-item', false);
+        }
+
+        node._children.forEach(c => renderNode(c, depth + 1));
+
+        // Sub-total for sections and sub-sections that have children
+        if ((isSection || isSub) && node._children.length > 0) {
+            const subNet  = node.amount;
+            const subPrev = node.prevAmount;
+            if (isSection) {
+                sideNet  += subNet;
+                sidePrev += subPrev;
+                html += row(1, `Total — ${node.bsName}`, '', subNet, subPrev, 'bs-total', false);
+                html += `<tr class="bs-divider"><td colspan="4"></td></tr>`;
+            } else {
+                html += row(depth + 1, '', '', subNet, subPrev, 'bs-total', false);
+            }
+        }
+    }
+
+    roots.forEach(r => renderNode(r, 0));
+    return { html, sideNet, sidePrev };
+}
+
+// ── Main render ───────────────────────────────────────────────────────────
+function renderBalanceSheet(data) {
+    const { rows, meta } = data;
+    const currLabel = fmtDate(meta.asOnDate);
+    const prevLabel = fmtDate(meta.prevAsOnDate);
+
+    document.getElementById('rptSubtitle').textContent = `As at ${currLabel}`;
+
+    const { roots } = buildTree(rows);
+
+    // Split roots by nature: 1=Asset, 2=Liability/Equity; unknown goes to liabilities
+    const liabRoots   = roots.filter(r => r.bsNature !== 1);
+    const assetRoots  = roots.filter(r => r.bsNature === 1);
+
+    let html = `
+    <table class="bs-table">
+      <thead>
+        <tr>
+          <th style="text-align:left">Particulars</th>
+          <th style="width:50px">Note</th>
+          <th style="width:140px">As at<br>${currLabel}</th>
+          <th style="width:140px">As at<br>${prevLabel}</th>
+        </tr>
+      </thead>
+      <tbody>`;
+
+    const liab = renderSide(liabRoots, currLabel, prevLabel);
+    html += liab.html;
+    html += `<tr class="bs-total"><td><strong>TOTAL EQUITY &amp; LIABILITIES</strong></td>
+               <td class="note"></td>
+               <td class="amt"><strong>${toIndian(liab.sideNet)}</strong></td>
+               <td class="amt"><strong>${toIndian(liab.sidePrev)}</strong></td></tr>`;
+    html += `<tr class="bs-divider"><td colspan="4" style="height:12px"></td></tr>`;
+
+    const assets = renderSide(assetRoots, currLabel, prevLabel);
+    html += assets.html;
+    html += `<tr class="bs-total"><td><strong>TOTAL ASSETS</strong></td>
+               <td class="note"></td>
+               <td class="amt"><strong>${toIndian(assets.sideNet)}</strong></td>
+               <td class="amt"><strong>${toIndian(assets.sidePrev)}</strong></td></tr>`;
+
+    html += '</tbody></table>';
+    document.getElementById('rptTableContainer').innerHTML = html;
+}
+
+// ── Excel Export ──────────────────────────────────────────────────────────
+function exportToCSV(rows, meta) {
+    const currLabel = fmtDate(meta.asOnDate);
+    const prevLabel = fmtDate(meta.prevAsOnDate);
+    let csv = `"BALANCE SHEET"\n"As at ${currLabel}"\n\n`;
+    csv += `"Particulars","Note","${currLabel}","${prevLabel}"\n`;
+    rows.forEach(r => {
+        csv += `"${r.bsName}","${r.noteNumber || ''}",${r.amount},${r.prevAmount}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BalanceSheet_${meta.asOnDate?.substring(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// ── Load Data ─────────────────────────────────────────────────────────────
+let lastData = null;
+
+async function loadReport() {
+    const asOn = document.getElementById('txtAsOnDate').value;
+    const prev = document.getElementById('txtPrevDate').value;
+    if (!asOn) { alert('Please select the As On Date.'); return; }
+
+    document.getElementById('reportCard').style.display    = 'none';
+    document.getElementById('reportError').style.display   = 'none';
+    document.getElementById('reportLoading').style.display = 'block';
+    document.getElementById('viewSpinner').classList.add('spin-active');
+
+    try {
+        let url = `/finance/reports/balancesheet/GetData?asOnDate=${asOn}`;
+        if (prev) url += `&prevAsOnDate=${prev}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        document.getElementById('reportLoading').style.display = 'none';
+        document.getElementById('viewSpinner').classList.remove('spin-active');
+        if (!data.success) {
+            document.getElementById('reportError').textContent = data.message || 'Error loading report.';
+            document.getElementById('reportError').style.display = 'block';
+            return;
+        }
+        lastData = data;
+        renderBalanceSheet(data);
+        document.getElementById('reportCard').style.display = 'block';
+    } catch (err) {
+        document.getElementById('reportLoading').style.display = 'none';
+        document.getElementById('viewSpinner').classList.remove('spin-active');
+        document.getElementById('reportError').textContent = 'Network error: ' + err.message;
+        document.getElementById('reportError').style.display = 'block';
+    }
+}
+
+document.getElementById('btnView').addEventListener('click', loadReport);
+document.getElementById('btnPrint').addEventListener('click', () => window.print());
+document.getElementById('btnExcel').addEventListener('click', () => {
+    if (lastData) exportToCSV(lastData.rows, lastData.meta);
+    else alert('Load the report first.');
+});
+</script>
+<style>
+    @@keyframes spin { to { transform: rotate(360deg); } }
+    .spin-active { display: inline-block; animation: spin 0.8s linear infinite; }
+</style>
+}

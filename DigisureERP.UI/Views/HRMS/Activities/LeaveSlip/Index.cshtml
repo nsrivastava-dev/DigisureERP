@@ -1,0 +1,633 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Leave Slip";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Leave Slip</h4>
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_LEAVE_SLIP" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Leave Slip</button>
+</div>
+
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="leaveSlipGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="leaveSlipModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="leaveSlipModalTitle">New Leave Slip</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLeaveSlipId" />
+                @await Html.PartialAsync("~/Views/hrms/activities/leaveslip/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLeaveSlip()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+ @section Scripts {
+    <script>
+
+        var modal = null; var isEdit = false;
+
+        var canEditPerm = @(Perms.Has("MANAGE_HRMS_LEAVE_SLIP", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_LEAVE_SLIP", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+      
+        
+            // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+
+        var gridColumns = [];
+
+        var leaveLookup = [];
+        var employeeLookup = [];
+        var approverLookup = [];
+
+        // Lookup
+        var leaveCodeCombo = createLookupCombo("#fld_LsLhCode", "/HRMS/Master/LHeads/GetLookup", "Leave Code",
+            {
+                textField: "name",
+                valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Leave Heade",
+                callback: function(list) { leaveLookup.push.apply(leaveLookup, list); grid.refresh(); }
+            }
+        );
+
+        var employeeCombo = createLookupCombo("#fld_LsEmployee", "/HRMS/Master/Employee/GetLookup", "Employee",
+            {
+                textField: "name",
+                valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Employee Name",
+                callback: function(list) { employeeLookup.push.apply(employeeLookup, list); grid.refresh(); }
+            }
+        );
+
+        var approverCombo = createLookupCombo("#fld_LsApprover", "/HRMS/Master/Employee/GetLookup", "Approver",
+            {
+                textField: "name",
+                valueField: "id", concatFields: true, enableVirtualization: false,
+                placeholder: "Select Approver Name",
+                callback: function(list) { approverLookup.push.apply(approverLookup, list); grid.refresh(); }
+            }
+        );
+
+
+        function LeaveHeadDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = leaveLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function employeeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = employeeLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function approverDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = approverLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+
+        (function() {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(${lsNumber})">' + '<i class="bi bi-pencil"></i>' + '</button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(${lsNumber})">' + '<i class="bi bi-trash"></i>' + '</button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'center', template: tmpl });
+        })();
+
+         gridColumns.push(
+             { field: 'lsNumber', headerText: 'Leave Slip Number', isPrimaryKey: true, width: 100 },
+             { field: 'lsLhCode', headerText: 'Leave Head', width: 170, valueAccessor: function (field, data) { return LeaveHeadDisplay(data[field]); } },
+             { field: 'lsEmployee', headerText: 'Employee', width: 170, valueAccessor: function (field, data) { return employeeDisplay(data[field]); }  },
+             { field: 'lsStartDate', headerText: 'Leave Start Date', width: 150, type: 'date', format: 'dd MMM yyyy' },
+             { field: 'lsDuration', headerText: 'Leave Duration', width: 100 },
+             { field: 'lsApprover', headerText: 'Leave Approver', width: 170 , valueAccessor: function (field, data) { return approverDisplay(data[field]); }  },
+             { field: 'lsExcess', headerText: 'Excess Leave', width: 130, type: 'boolean', displayAsCheckBox: true },
+             { field: 'lsFsHalf', headerText: 'First Half', width: 130, type: 'boolean', displayAsCheckBox: true },
+             { field: 'lsCancel', headerText: 'Cancel', width: 130, type: 'boolean', displayAsCheckBox: true },
+             { field: 'lsLeaveAsAbsent', headerText: 'Leave As Absent', width: 150, type: 'boolean', displayAsCheckBox: true }
+         );
+
+         var grid = new ej.grids.Grid
+           (
+               {
+                   dataSource: [],
+                   columns: gridColumns,
+                   allowPaging: true,
+                   showColumnChooser: true,
+                   enablePersistence: false,
+                   allowSorting: true,
+                   allowResizing: true,
+                   allowFiltering: true,
+                   filterSettings: {
+                       type: 'Excel'
+                   },
+                   allowExcelExport: true,
+                   allowPdfExport: true,
+                   toolbar: ['Search' ,'ColumnChooser','ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                   toolbarClick: function (args) {
+                       if (args.item.id === 'Refresh') { loadList(); return; }
+
+                       if (args.item.id === 'leaveSlipGrid_excelexport') {
+                           var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                           grid.columns[actionsColIndex].visible = false;
+                             grid.refreshColumns();
+            
+                             var excelExportProperties = {
+                                 fileName: "Leave Slip Activities Report.xlsx",
+                                 theme: {
+                                     header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                     record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                                 },
+                                 header: {
+                                     headerRows: 2,
+                                     rows: [
+                                         { cells: [{ colSpan: grid.columns.length - 1, value: "LEAVE SLIP ACTIVITIES REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                         { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                     ]
+                                 }
+                             };
+            
+                             grid.excelExport(excelExportProperties).then(function () {
+                                 grid.columns[actionsColIndex].visible = true;
+                                 grid.refreshColumns();
+                             }).catch(function (err) {
+                                 grid.columns[actionsColIndex].visible = true;
+                                 grid.refreshColumns();
+                                 console.error('Excel export failed:', err);
+                                 AlertBox('Excel export failed. See browser console for details.', 'error');
+                             });
+                         }
+            
+                         if (args.item.id === 'leaveSlipGrid_pdfexport') {
+                             window.location.href = '/hrms/activities/leaveslip/ReportPdf';
+                         }
+                     },
+                 }
+             );
+            
+              grid.appendTo('#leaveSlipGrid');
+             grid.dataBound = function () {
+                 this.columns.forEach(col => {
+                     const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                     if (input) {
+                         input.placeholder = col.headerText;
+                     }
+                 });
+             };
+             setTimeout(function () { loadList(); }, 300);
+            
+             function loadList()
+             {
+                 grid.showSpinner();
+                 $.ajax
+                 ({
+                     url: '/hrms/activities/leaveslip/GetAll?_=' + new Date().getTime(),
+                     type: 'GET',
+                     cache: false,
+                     success: function (r)
+                     {
+                         grid.dataSource = r.result || [];
+                         grid.refresh();
+                     },
+                     complete: function ()
+                     {
+                         grid.hideSpinner();
+                     }
+                 });
+             }
+
+             
+        
+           // =================================== Start Validation ===================================
+           
+            const integerRegex = /^-?\d+$/;
+            const codeRegex = /^[A-Za-z0-9]{1,6}$/;
+            const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+            const durationRegex = /^-?\d{1,2}(?:\.\d)?$/;
+        
+
+            function validateLeaveSlipForm() {
+            clearValidation();
+        
+            let valid = true;
+        
+            const numberField = document.getElementById('fld_LsNumber');
+            const dateField = document.getElementById('fld_LsStartDate');
+            const durationField = document.getElementById('fld_LsDuration');
+        
+            const number = numberField.value.trim();
+            const leaveCode = String(leaveCodeCombo?.value ?? '').trim();
+            const employee = String(employeeCombo?.value ?? '').trim();
+            const startDate = dateField.value.trim();
+            const duration = durationField ? durationField.value.trim() : '';
+        
+            // 1. Leave Slip Number
+            if (!isEdit) {
+                if (!number) {
+                    setError('fld_LsNumber', 'err_LsNumber', 'Leave Slip Number is required');
+                    valid = false;
+                } 
+                else if (!integerRegex.test(number) || !Number.isInteger(Number(number)) || Number(number) < 0 || Number(number) > 2147483647) {
+                    setError('fld_LsNumber', 'err_LsNumber', 'Enter a valid integer number');
+                    valid = false;
+                }
+            }
+        
+            // 2. Leave Head Code
+            if (!leaveCode) {
+                setError('fld_LsLhCode', 'err_LsLhCode', 'Leave Head is required');
+                valid = false;
+            }
+            else if (!codeRegex.test(leaveCode)) {
+                setError('fld_LsLhCode',  'err_LsLhCode', 'Leave Head code must be 1–6 alphanumeric characters');
+                valid = false;
+            }
+        
+            // 3. Employee Code
+            if (!employee) {
+                setError('fld_LsEmployee', 'err_LsEmployee', 'Employee is required');
+                valid = false;
+            } 
+            else if (!codeRegex.test(employee)) {
+                setError('fld_LsEmployee', 'err_LsEmployee', 'Employee code must be 1–6 alphanumeric characters'
+                );
+                valid = false;
+            }
+        
+            // 4. Start Date
+            if (!startDate) {
+                setError('fld_LsStartDate', 'err_LsStartDate', 'Start Date is required');
+                valid = false;
+            } 
+            else if (!dateRegex.test(startDate)) {
+                setError('fld_LsStartDate', 'err_LsStartDate', 'Enter the date in a valid format');
+                valid = false;
+            } else {
+                const parsedDate = new Date(startDate + 'T00:00:00');
+        
+                if (
+                    Number.isNaN(parsedDate.getTime()) ||
+                    parsedDate.getFullYear() !== Number(startDate.slice(0, 4)) ||
+                    parsedDate.getMonth() + 1 !== Number(startDate.slice(5, 7)) ||
+                    parsedDate.getDate() !== Number(startDate.slice(8, 10))
+                ) {
+                    setError('fld_LsStartDate', 'err_LsStartDate', 'Enter a valid calendar date' );
+                    valid = false;
+                }
+            }
+        
+            // 5. Duration (nullable numeric(18,1))
+            if (duration !== '') {
+                if (!durationRegex.test(duration)) {
+                    setError('fld_LsDuration', 'err_LsDuration', 'Duration must be numeric with up to 1 decimal place' );
+                    valid = false;
+                }
+            }
+        
+            return valid;
+        }     
+
+
+            function validateFieldOnInput(fieldId) {
+            const field = document.getElementById(fieldId);
+            if (!field) return;
+        
+            field.addEventListener('input', function () {
+                validateLeaveSlipForm();
+            });
+        
+            field.addEventListener('change', function () {
+                validateLeaveSlipForm();
+            });
+        }
+        
+        validateFieldOnInput('fld_LsNumber');
+        validateFieldOnInput('fld_LsStartDate');
+        validateFieldOnInput('fld_LsDuration');
+        validateFieldOnInput('fld_LsLhCode');
+        validateFieldOnInput('fld_LsEmployee');
+
+           // =================================== End Validation ===================================
+
+             
+            function openCreate() {
+                console.log("openCreate() function called");
+                isEdit = false;
+                document.getElementById('editLeaveSlipId').value = '';
+                document.getElementById('leaveSlipModalTitle').textContent = 'New Leave Slip';
+                clearForm();
+                clearValidation();
+                document.querySelectorAll('#leaveSlipModal [data-pk-field]').forEach(function(el) {
+                     const col = el.closest('.col-md-6');
+                              if (col) {
+                                  col.style.display = '';
+                              }
+                      
+                              el.readOnly = false;
+                              el.disabled = false;
+                });
+            
+                modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('leaveSlipModal'));
+                modal.show();
+            }
+
+
+        async function openEdit(LsNumber) {
+               isEdit = true;
+               clearValidation();
+               try {
+                   document.getElementById('leaveSlipModalTitle').textContent = 'Edit Leave Slip';
+           
+                   const response = await fetch('/hrms/activities/leaveSlip/GetById?LsNumber='+ encodeURIComponent(LsNumber),{
+                           method: 'GET',
+                           headers: {'Accept': 'application/json'}
+                       });
+           
+                   if (!response.ok) {
+                       const error = await response.json().catch(() => null);
+                        throw new Error(error?.error || 'Failed to get leave slip details.');
+                   }
+           
+                   const leaveSlip = await response.json();          
+                   document.getElementById('editLeaveSlipId').value = LsNumber + '/' + LsNumber;         
+                   fillForm(leaveSlip);
+           
+                   document.querySelectorAll('#leaveSlipModal [data-pk-field]').forEach(function (el) {
+                      
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                       
+                   });
+           
+                   modal = bootstrap.Modal.getOrCreateInstance(
+                       document.getElementById('leaveSlipModal')
+                   );
+           
+                   modal.show();
+               }
+               catch (error) {
+                   console.error('Error loading leave slip:', error);
+           
+                   alert(
+                       error.message ||
+                       'Unable to load leave slip details.');
+               }
+           }
+
+
+           function saveLeaveSlip() {
+              if (!validateLeaveSlipForm()) { return;}
+              var dto = {
+                          lsNumber: parseInt(document.getElementById('fld_LsNumber').value),
+                          lsLhCode: leaveCodeCombo.value,
+                          lsEmployee: employeeCombo.value,
+                          lsStartDate: document.getElementById('fld_LsStartDate').value,
+                          lsDuration: parseFloat(document.getElementById('fld_LsDuration').value) || 0,
+                          lsApprover:  approverCombo.value || '',
+                          lsExcess: document.getElementById('fld_LsExcess').checked,
+                          lsFsHalf: document.getElementById('fld_LsFsHalf').checked,
+                          lsCancel: document.getElementById('fld_LsCancel').checked,
+                          lsLeaveAsAbsent: document.getElementById('fld_LsLeaveAsAbsent').checked,
+              };
+
+              if (isEdit) {  
+                 $.ajax({
+                     url: '/HRMS/Activities/leaveslip/Update?LsNumber=' + dto.lsNumber,
+                     method: 'POST',
+                     contentType: 'application/json',
+                     data: JSON.stringify(dto),
+             
+                     success: function (response) {
+                         if (response.success) {
+                             AlertBox(response.message, 'success');
+                         } else {
+                             AlertBox(response.message, 'error');
+                         }
+             
+                         modal.hide();
+                         loadList();
+                     },
+             
+                     error: function (x) {
+                         AlertBox(
+                             x.responseJSON && x.responseJSON.error
+                                 || 'Update failed.',
+                             'error'
+                         );
+                     }
+                 });
+             
+             } 
+
+             else {
+                 $.ajax({
+                     url: '/HRMS/Activities/LeaveSlip/Create',
+                     method: 'POST',
+                     contentType: 'application/json',
+                     data: JSON.stringify(dto),
+             
+                    success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                     },
+             
+                     error: function (x) {
+                         AlertBox(
+                             x.responseJSON && x.responseJSON.error
+                                 || 'Create failed.',
+                             'error'
+                              );
+                         }
+                    });
+                  }
+                }
+
+                function fillForm(row) {
+                        setValue('fld_LsNumber', row.lsNumber);
+                        const startDate = row.lsStartDate ? String(row.lsStartDate).substring(0, 10) : '';
+                        setValue('fld_LsStartDate', startDate);
+                        setValue('fld_LsDuration', row.lsDuration);
+                        leaveCodeCombo.value = row.lsLhCode;
+                        employeeCombo.value = row.lsEmployee;
+                        approverCombo.value = row.lsApprover || '';
+                        setChecked('fld_LsExcess', row.lsExcess);
+                        setChecked('fld_LsFsHalf', row.lsFsHalf);
+                        setChecked('fld_LsCancel', row.lsCancel);
+                        setChecked('fld_LsLeaveAsAbsent', row.lsLeaveAsAbsent);
+                    }
+
+             
+        function deleteRecord(LsNumber) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Leave Slip? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/activities/leaveslip/Delete?LsNumber=' + encodeURIComponent(LsNumber),
+                    method: 'DELETE',
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+                            const html = `
+                                <div class="text-start">
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `;
+                            Swal.fire({
+                                title: 'Cannot Delete Leave Slip',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Leave Slip Delete successfully.',
+                                'success'
+                            );
+                            loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Leave Slip.',
+                            'error'
+                        );
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+
+
+             
+              function clearValidation() {
+               $('.is-invalid').removeClass('is-invalid');
+               $('#err_LsNumber').text('');
+               $('#err_LsLhCode').text('');
+               $('#err_LsEmployee').text('');
+               $('#err_LsStartDate').text('');
+         }      
+
+
+
+
+    </script>
+ }

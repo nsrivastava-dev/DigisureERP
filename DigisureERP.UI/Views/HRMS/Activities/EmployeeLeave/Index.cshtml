@@ -1,0 +1,653 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Employee Leave";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Employee Leave</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_EMPLOYEE_LEAVE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Employee Leave</button>
+
+</div>
+<div class="card">
+    <div class="card-body p-0">
+        <div id="employeeLeaveGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="employeeLeaveModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="employeeLeaveModalTitle">New Employee Leave</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editEmployeeLeaveId" />
+                @await Html.PartialAsync("~/Views/hrms/activities/employeeLeave/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveEmployeeLeave()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+
+        var modal = null, isEdit = false;
+
+        var canEditPerm = @(Perms.Has("MANAGE_HRMS_EMPLOYEE_LEAVE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_EMPLOYEE_LEAVE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+         // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+
+        var gridColumns = [];
+        var employeeLookup = [];
+        var leaveCodeLookup = [];
+
+
+        // LookUp
+        var EmployeeCombo = createLookupCombo("#fld_ElCode", "/HRMS/Master/Employee/GetLookup", "Employee",
+            {
+                textField: "name",
+                valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Employee Code",
+                callback: function(list) {employeeLookup.push.apply(employeeLookup, list);grid.refresh();}
+            }
+        );
+
+        var LeaveCodecombo = createLookupCombo("#fld_ElLhHead", "/HRMS/Master/LHeads/GetLookup", "Leave Code",
+            {
+                textField: "name",
+                valueField: "id",concatFields: true, enableVirtualization: false,
+                placeholder: "Select Leave Code",
+                callback: function(list) {leaveCodeLookup.push.apply(leaveCodeLookup, list);grid.refresh();}
+            }
+        );
+
+
+        function employeeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = employeeLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function leaveCodeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = leaveCodeLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        (function () {
+            var tmpl = '';
+        
+            if (canEditPerm) {
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" ' + 'title="Edit" ' +
+                    'onclick="openEdit(&quot;${elCode}&quot;, &quot;${elLhHead}&quot;, &quot;${elDataperiod}&quot;)">' +
+                    '<i class="bi bi-pencil"></i></button>';
+            }
+        
+            if (canDeletePerm) {
+                tmpl += '<button class="btn btn-sm btn-outline-danger" ' + 'title="Delete" ' +
+                    'onclick="deleteRecord(&quot;${elCode}&quot;, &quot;${elLhHead}&quot;, &quot;${elDataperiod}&quot;)">' +
+                    '<i class="bi bi-trash"></i></button>';
+            }
+        
+            if (tmpl) {
+                gridColumns.push({headerText: 'Actions',width: 120, textAlign: 'Center',template: tmpl});}
+        })();
+        
+
+        gridColumns.push
+            (
+               { field: 'elCode', headerText: 'Employee', isPrimaryKey: true, width: 130,
+                    valueAccessor: function (field, data) { return employeeDisplay(data[field]); } },
+                
+                { field: 'elLhHead', headerText: 'Leave Head', isPrimaryKey: true, width: 150,
+                    valueAccessor: function (field, data) { return leaveCodeDisplay(data[field]); } },
+                { field: 'elDataperiod', headerText: 'Data Period', isPrimaryKey: true, width: 150 },
+                { field: 'elOpening', headerText: 'Leave Opening', width: 150 },
+                { field: 'elUsed', headerText: 'Leave Used', width: 150 },
+                { field: 'elEncashed', headerText: ' Leave Encashed', width: 110 },
+                { field: 'elLapsed', headerText: 'Employee Leave', width: 110 }
+           );
+
+
+             var grid = new ej.grids.Grid
+        (
+            {
+                dataSource: [],
+                columns: gridColumns,
+                allowPaging: true,
+                showColumnChooser: true,
+                enablePersistence: false,
+                allowSorting: true,
+                allowResizing: true,
+                allowFiltering: true,
+                filterSettings: {
+                    type: 'Excel'
+                },
+                allowExcelExport: true,
+                allowPdfExport: true,
+                toolbar: ['Search','ColumnChooser', 'ExcelExport', 'PdfExport', { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+                toolbarClick: function (args) {
+                    if (args.item.id === 'Refresh') { loadList(); return; }
+
+                    if (args.item.id === 'employeeLeaveGrid_excelexport') {
+                        var actionsColIndex = grid.columns.findIndex(function (c) { return c.headerText === 'Actions'; });
+                        grid.columns[actionsColIndex].visible = false;
+                        grid.refreshColumns();
+
+                        var excelExportProperties = {
+                            fileName: "Employee Leave Report.xlsx",
+                            theme: {
+                                header: { fontName: "Calibri", fontSize: 12, bold: true, borders: { color: "#000000", lineStyle: "Thin" } },
+                                record: { borders: { color: "#000000", lineStyle: "Thin" } }
+                            },
+                            header: {
+                                headerRows: 2,
+                                rows: [
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "EMPLOYEE lEAVE REPORT", style: { bold: true, fontSize: 18, hAlign: "Center", backColor: "#D9EAD3", borders: { color: "#000000", lineStyle: "Thin" } } }] },
+                                    { cells: [{ colSpan: grid.columns.length - 1, value: "Generated On : " + new Date().toLocaleDateString(), style: { italic: true, fontSize: 11, hAlign: "Center", borders: { color: "#000000", lineStyle: "Thin" } } }] }
+                                ]
+                            }
+                        };
+
+                        grid.excelExport(excelExportProperties).then(function () {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                        }).catch(function (err) {
+                            grid.columns[actionsColIndex].visible = true;
+                            grid.refreshColumns();
+                            console.error('Excel export failed:', err);
+                            AlertBox('Excel export failed. See browser console for details.', 'error');
+                        });
+                    }
+
+                    if (args.item.id === 'employeeLeaveGrid_pdfexport') {
+                        window.location.href = '/hrms/activities/employeeLeave/ReportPdf';
+                    }
+                },
+            }
+        );
+        grid.appendTo('#employeeLeaveGrid');
+        grid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) {
+                    input.placeholder = col.headerText;
+                }
+            });
+        };
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            grid.showSpinner();
+            $.ajax
+            ({
+                url: '/hrms/activities/employeeleave/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r)
+                {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                },
+                complete: function ()
+                {
+                    grid.hideSpinner();
+                }
+            });
+        }
+
+
+        
+        
+           // =================================== Start Validation ===================================
+
+               var EMPLOYEE_LEAVE_CODE_REGEX = /^[A-Za-z0-9]{1,6}$/;
+               var EMPLOYEE_LEAVE_PERIOD_REGEX = /^-?\d{1,5}$/;
+               var EMPLOYEE_LEAVE_OPENING_REGEX = /^-?\d{1,5}(\.\d{1,2})?$/;
+               var EMPLOYEE_LEAVE_AMOUNT_REGEX = /^-?\d{1,17}(\.\d)?$/;
+            
+               function validateEmployeeLeaveForm() {
+                   clearValidation();
+                   var valid = true;
+            
+                   var elCode = String(EmployeeCombo.value ?? '').trim();
+                   var elLhHead = String(LeaveCodecombo.value ?? '').trim();
+                   var elDataPeriod = $('#fld_ElDataPeriod').val().trim();
+                   var elOpening = $('#fld_ElOpening').val().trim();
+                   var elUsed = $('#fld_ElUsed').val().trim();
+                   var elEncashed = $('#fld_ElEncashed').val().trim();
+                   var elLapsed = $('#fld_ElLapsed').val().trim();
+            
+                   // Employee Code
+                   if (!elCode) {
+                       setError('fld_ElCode', 'err_ElCode', 'Employee Code is required.');
+                       valid = false;
+                   }
+                   else if (!EMPLOYEE_LEAVE_CODE_REGEX.test(elCode)) {
+                       setError('fld_ElCode', 'err_ElCode', 'Employee Code must contain 1–6 letters or digits.');
+                       valid = false;
+                   }
+            
+                   // Leave Code
+                   if (!elLhHead) {
+                       setError('fld_ElLhHead', 'err_ElLhHead', 'Leave Code is required.');
+                       valid = false;
+                   }
+                   else if (!EMPLOYEE_LEAVE_CODE_REGEX.test(elLhHead)) {
+                       setError('fld_ElLhHead', 'err_ElLhHead',
+                           'Leave Code must contain 1–6 letters or digits.');
+                       valid = false;
+                   }
+            
+                   // Data Period
+                   if (!elDataPeriod) {
+                       setError('fld_ElDataPeriod', 'err_ElDataPeriod',
+                           'Data Period is required.');
+                       valid = false;
+                   }
+                   else if (!EMPLOYEE_LEAVE_PERIOD_REGEX.test(elDataPeriod)) {
+                       setError('fld_ElDataPeriod', 'err_ElDataPeriod',
+                           'Enter a valid whole number for Data Period.');
+                       valid = false;
+                   }
+                   else if (Number(elDataPeriod) < 0 ||
+                       Number(elDataPeriod) > 32767) {
+                       setError('fld_ElDataPeriod', 'err_ElDataPeriod', 'Data Period must be between 0 and 32767.');
+                       valid = false;
+                   }
+            
+                   // Leave Opening
+                   if (elOpening && !EMPLOYEE_LEAVE_OPENING_REGEX.test(elOpening)) {
+                       setError('fld_ElOpening', 'err_ElOpening',
+                           'Opening allows up to 5 integer digits and 2 decimal places.');
+                       valid = false;
+                   }
+            
+                   // Leaves Used
+                   if (elUsed && !EMPLOYEE_LEAVE_AMOUNT_REGEX.test(elUsed)) {
+                       setError('fld_ElUsed', 'err_ElUsed',
+                           'Leaves Used must have up to 17 integer digits and 1 decimal place.');
+                       valid = false;
+                   }
+            
+                   // Leaves Encashed
+                   if (elEncashed && !EMPLOYEE_LEAVE_AMOUNT_REGEX.test(elEncashed)) {
+                       setError('fld_ElEncashed', 'err_ElEncashed',
+                           'Leaves Encashed must have up to 17 integer digits and 1 decimal place.');
+                       valid = false;
+                   }
+            
+                   // Lapsed Leaves
+                   if (elLapsed && !EMPLOYEE_LEAVE_AMOUNT_REGEX.test(elLapsed)) {
+                       setError('fld_ElLapsed', 'err_ElLapsed',
+                           'Lapsed Leaves must have up to 17 integer digits and 1 decimal place.');
+                       valid = false;
+                   }
+            
+                   return valid;
+               }
+            
+               // Live validation
+               function validateFieldOnInput(fieldId) {
+                   const field = document.getElementById(fieldId);
+                   if (!field) return;
+            
+                   field.addEventListener('input', function() {
+                       validateEmployeeLeaveForm();
+                   });
+            
+                   field.addEventListener('blur', function() {
+                       validateEmployeeLeaveForm();
+                   });
+               }
+            
+               validateFieldOnInput('fld_ElDataPeriod');
+               validateFieldOnInput('fld_ElOpening');
+               validateFieldOnInput('fld_ElUsed');
+               validateFieldOnInput('fld_ElEncashed');
+               validateFieldOnInput('fld_ElLapsed');
+
+
+
+           // =================================== End Validation ===================================
+
+
+         function openCreate() {             
+               isEdit = false;
+               EmployeeCombo.readonly = false;     // edit ke baad create me wapas editable
+               LeaveCodecombo.readonly = false;
+               document.getElementById('fld_ElDataPeriod').readOnly = false;
+               document.getElementById('editEmployeeLeaveId').value = '';
+               document.getElementById('employeeLeaveModalTitle').textContent = 'New Employee Leave';
+               clearForm();
+               clearValidation();
+               EmployeeCombo.value = null;
+               LeaveCodecombo.value = null;
+               document.querySelectorAll('#employeeLeaveModal [data-pk-field]').forEach(function (el) {el.closest('.col-md-6').style.display = '';el.readOnly = false;});
+               modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeLeaveModal'));
+               modal.show();
+           }
+
+
+             async function openEdit(ElCode, ElLhHead, ElDataperiod) {
+                 clearValidation();
+                 isEdit = true;
+             
+                 try {
+                     document.getElementById('employeeLeaveModalTitle').textContent ='Edit Employee Leave';
+                     const response = await fetch('/hrms/activities/employeeleave/GetById?ElCode=' +
+                         encodeURIComponent(ElCode) +
+                         '&ElLhHead=' + encodeURIComponent(ElLhHead) +
+                         '&ElDataperiod=' + encodeURIComponent(ElDataperiod),
+                         {
+                             method: 'GET',
+                             headers: { 'Accept': 'application/json' }
+                         }
+                     );
+             
+                     if (!response.ok) {
+                         const error = await response.json().catch(() => null);
+                         throw new Error(
+                             error?.error || 'Failed to get employee leave details.'
+                         );
+                     }
+             
+                     const employeeLeave = await response.json();
+             
+                     document.getElementById('editEmployeeLeaveId').value =
+                         ElCode + '/' + ElLhHead + '/' + ElDataperiod;
+             
+                     fillForm(employeeLeave);
+             
+                     // Key fields dikhao, lekin read-only
+                     document.querySelectorAll('#employeeLeaveModal [data-pk-field]').forEach(function (el) {
+                         const col = el.closest('.col-md-6');
+                         if (col) {col.style.display = '';}
+                     });
+
+                     EmployeeCombo.enabled = false;
+                     LeaveCodecombo.enabled = false;
+                     document.getElementById('fld_ElDataPeriod').readOnly = true;
+             
+                     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeLeaveModal'));
+                     modal.show();
+                 }
+                 catch (error) {
+                           console.error('Error loading employee leave:', error);
+                   
+                           alert(
+                               error.message ||
+                               'Unable to load employee leave details.'
+                           );
+                       }
+                   }
+
+             
+          function saveEmployeeLeave() {
+            if (!validateEmployeeLeaveForm())
+                return;
+
+                     clearValidation();                 
+
+                     var ElCode;
+                     var ElLhHead;
+                     var ElDataperiod;                 
+
+                     if (isEdit) {                 
+                         var key = document.getElementById('editEmployeeLeaveId').value;
+                         var parts = key.split('/');                 
+                         ElCode = parts[0];
+                         ElLhHead = parts[1];
+                         ElDataperiod = parts[2];} 
+                         else {                 
+                         ElCode = EmployeeCombo.value;
+                         ElLhHead = LeaveCodecombo.value;
+                         ElDataperiod = document.getElementById('fld_ElDataPeriod').value;
+                     }                                   
+                 
+                     var dto = {
+                         ElCode: ElCode,
+                         ElLhHead: ElLhHead,
+                         ElDataperiod: parseInt(ElDataperiod),
+                         ElOpening: parseFloat(document.getElementById('fld_ElOpening').value) || 0,
+                         ElUsed: parseFloat(document.getElementById('fld_ElUsed').value) || 0,
+                         ElEncashed: parseFloat(document.getElementById('fld_ElEncashed').value) || 0,
+                         ElLapsed: parseFloat(document.getElementById('fld_ElLapsed').value) || 0
+                     };                 
+
+                     console.log("Employee Leave DTO:", dto);                 
+                 
+
+                     if (isEdit) {                 
+
+                         $.ajax({
+                             url: '/hrms/activities/employeeleave/Update?ElCode='
+                                 + encodeURIComponent(ElCode)
+                                 + '&ElLhHead=' + encodeURIComponent(ElLhHead)
+                                 + '&ElDataperiod=' + encodeURIComponent(ElDataperiod),                 
+
+                             method: 'POST',
+                             contentType: 'application/json',
+                             data: JSON.stringify(dto),                 
+
+                             success: function (response) {
+                                 if (response.success) {
+                                     AlertBox(response.message, 'success');
+                                     modal.hide();
+                                     loadList();
+                                 } else {
+                                     AlertBox(response.message, 'error');
+                                 }
+                             },                 
+
+                             error: function (x) {
+                                 console.error("Update Error:", x.responseText);                 
+
+                                 AlertBox(
+                                     x.responseJSON?.error || 'Update failed.',
+                                     'error'
+                                 );
+                             }
+                         });                 
+
+                     } else {                 
+
+                         $.ajax({
+                             url: '/HRMS/Activities/EmployeeLeave/Create',
+                             method: 'POST',
+                             contentType: 'application/json',
+                             data: JSON.stringify(dto),                 
+
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                             },                 
+
+                             error: function (x) {
+                                 console.error("Create Error:", x.responseText);                 
+
+                                 AlertBox(
+                                     x.responseJSON?.error || 'Create failed.',
+                                     'error'
+                                 );
+                             }
+                         });
+                     }
+                 }                 
+                 
+
+                 function fillForm(data) {
+                     EmployeeCombo.value = data.elCode != null ? String(data.elCode) : null;
+                     LeaveCodecombo.value = data.elLhHead != null ? String(data.elLhHead) : null;
+                     document.getElementById('fld_ElDataPeriod').value = data.elDataperiod ?? '';
+                     document.getElementById('fld_ElOpening').value = data.elOpening ?? '';
+                     document.getElementById('fld_ElUsed').value = data.elUsed ?? '';
+                    document.getElementById('fld_ElEncashed').value = data.elEncashed ?? '';
+                    document.getElementById('fld_ElLapsed').value = data.elLapsed ?? '';
+                 }
+
+
+          function deleteRecord(ElCode, ElLhHead, ElDataperiod) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this EmployeeLeave? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/activities/employeeleave/Delete?ElCode=' + encodeURIComponent(ElCode) + '&ElLhHead=' + ElLhHead+ '&ElDataperiod=' + encodeURIComponent(ElDataperiod), 
+                    method: 'DELETE',
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+                            const html = `
+                                <div class="text-start">
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `;
+                            Swal.fire({
+                                title: 'Cannot Delete Employee Leave',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Employee Leave deleted successfully.',
+                                'success'
+                            );
+                            loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Employee Leave.',
+                            'error'
+                        );
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+
+                    }
+                });
+            });
+        }
+
+
+        function clearValidation() {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_ElCode').text('');
+            $('#err_ElLhHead').text('');
+            $('#err_ElDataPeriod').text('');
+            $('#err_ElOpening').text('');
+            $('#err_ElUsed').text('');
+            $('#err_ElEncashed').text('');
+            $('#err_ElLapsed').text('');
+        }
+</script>
+}

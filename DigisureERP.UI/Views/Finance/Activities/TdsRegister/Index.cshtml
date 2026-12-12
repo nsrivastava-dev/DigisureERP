@@ -1,0 +1,472 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "TDS Register";
+}
+<div class="view-header">
+    <h4><i class="bi bi-receipt me-2 text-primary"></i>TDS Register</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_TDS_REGISTER" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Entry</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="tdsRegisterGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="tdsRegisterModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="tdsRegisterModalTitle">New Entry</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editTdsRegisterId" />
+                @await Html.PartialAsync("~/Views/Finance/Activities/TdsRegister/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveTdsRegister()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+        var tdsRegisterList = [];
+        var partyLookup = [];
+        var accountsLookup = [];
+        var voucherTypesLookup = [];
+        var detailCostHeadsLookup = [];
+        var costCentresLookup = [];
+        var suppressCascade = false;
+
+        // Local fix: prevent shared app.js from overwriting the formatted date.
+        function setDateValue(id, value) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.value = value ? value.substring(0, 10) : '';
+        }
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_TDS_REGISTER", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_TDS_REGISTER", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var partyCombo = createLookupCombo("#fld_TrParty", "/Finance/Activities/Party/GetLookup", "Party",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { partyLookup.push.apply(partyLookup, list); grid.refresh(); }
+            }
+        );
+        var tdsCombo = createLookupCombo("#fld_TrTdsCode", "/finance/master/accounts/GetLookup", "TDS A/c",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { accountsLookup.push.apply(accountsLookup, list); grid.refresh(); }
+            }
+        );
+        var accountCombo = createLookupCombo("#fld_TrAccount", "/finance/master/accounts/GetLookup", "Debit A/c",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var vdTypeCombo = createLookupCombo("#fld_TrVdType", "/finance/Master/vouchertype/GetLookup", "Vch. Type",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { voucherTypesLookup.push.apply(voucherTypesLookup, list); grid.refresh(); }
+            }
+        );
+        var chalanVTypeCombo = createLookupCombo("#fld_TrChalanVType", "/finance/Master/vouchertype/GetLookup", "Vch. Type",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var returnVdTypeCombo = createLookupCombo("#fld_TrReturnVdType", "/finance/Master/vouchertype/GetLookup", "Type",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var ccDetailCombo = createLookupCombo("#fld_TrDebitCcDetail", "/Finance/Master/DetailCostHead/GetLookup", "CC Detail",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { detailCostHeadsLookup.push.apply(detailCostHeadsLookup, list); grid.refresh(); },
+                change: function () {
+                    if (suppressCascade) return;
+                    populateCcCodeDropdown(ccDetailCombo.value);
+                }
+            }
+        );
+        var ccCodeCombo = createLookupCombo("#fld_TrDebitCcCode", [], "CC Code",
+            {
+                textField: "displayText",
+                valueField: "costCentreCode"
+            }
+        );
+
+        function loadCostCentresLookup() {
+            $.get('/Finance/Master/CostCentre/GetAll', function (r) { costCentresLookup = (r && r.result) || r || []; grid.refresh(); });
+        }
+        loadCostCentresLookup();
+
+        function populateCcCodeDropdown(detailHead, keepValue) {
+            var matches = costCentresLookup
+                .filter(function (r) { return String(r.costCentreDetailHead) === String(detailHead); })
+                .map(function (r) { return { costCentreCode: r.costCentreCode, costCentreName: r.costCentreName, displayText: r.costCentreCode + ' — ' + (r.costCentreName || '') }; });
+            ccCodeCombo.dataSource = matches;
+            ccCodeCombo.dataBind();
+            ccCodeCombo.enabled = !!detailHead;
+            var autoValue = (keepValue !== undefined && keepValue !== null && keepValue !== '')
+                ? keepValue
+                : (matches.length ? matches[0].costCentreCode : null);
+            ccCodeCombo.value = autoValue;
+        }
+
+        function partyDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = partyLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function accountDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = accountsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function voucherTypeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = voucherTypesLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function ccDetailDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = detailCostHeadsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function ccCodeDisplay(code, detail) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = costCentresLookup.find(function (r) { return String(r.costCentreCode) === String(code) && String(r.costCentreDetailHead) === String(detail); });
+            return row ? (code + ' — ' + (row.costCentreName || '')) : String(code);
+        }
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${rowKey}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${rowKey}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push(
+            { field: 'rowKey', headerText: 'Row Key', isPrimaryKey: true, width: 90, visible: false },
+            { field: 'trDate', headerText: 'Date', width: 120, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'trSrNo', headerText: 'Sr. No.', width: 90, textAlign: 'Right' },
+            { field: 'trParty', headerText: 'Party', width: 200, valueAccessor: function (field, data) { return partyDisplay(data[field]); } },
+            { field: 'trTdsCode', headerText: 'TDS A/c', width: 200, valueAccessor: function (field, data) { return accountDisplay(data[field]); } },
+            { field: 'trBillAmount', headerText: 'Bill Amt.', width: 120, textAlign: 'Right', format: 'N2' },
+            { field: 'trTdsAmount', headerText: 'TDS Amt.', width: 120, textAlign: 'Right', format: 'N2' },
+            { field: 'trChalanNo', headerText: 'ChalanNo.', width: 120 },
+            { field: 'trChalanDate', headerText: 'ChalanDt.', width: 120, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'trQuarter', headerText: 'Quarter', width: 100 },
+            { field: 'trAckno', headerText: 'Acknowledgement No.', width: 170 },
+            { field: 'trDeposited', headerText: 'Deposited', width: 100, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'trForm16Print', headerText: 'Print (F16)', width: 100, displayAsCheckBox: true, textAlign: 'Center' }
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowResizing:true,
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+        grid.appendTo('#tdsRegisterGrid');
+
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/Finance/Activities/TdsRegister/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    tdsRegisterList = r.result || [];
+                    tdsRegisterList.forEach(function (d) { d.rowKey = [d.trDate, d.trSrNo].join('~~'); });
+                    grid.setProperties({ dataSource: tdsRegisterList });
+                },
+                error: function (xhr) {
+                    AlertBox('Unable to load TDS Register list (HTTP ' + xhr.status + ').', 'error');
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editTdsRegisterId').value = '';
+            document.getElementById('tdsRegisterModalTitle').textContent = 'New Entry';
+            clearForm();
+            document.querySelectorAll('#tdsRegisterModal [data-pk-field]').forEach(function (el) { el.disabled = false; el.readOnly = false; });
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tdsRegisterModal'));
+            modal.show();
+        }
+
+        // function openEdit(rowKey) {
+        //     isEdit = true;
+        //     var row = tdsRegisterList.find(function (r) { return r.rowKey === rowKey; });
+        //     if (!row) return;
+        //     document.getElementById('editTdsRegisterId').value = rowKey;
+        //     document.getElementById('tdsRegisterModalTitle').textContent = 'Edit Entry';
+        //     fillForm(row);
+        //     document.querySelectorAll('#tdsRegisterModal [data-pk-field]').forEach(function (el) { el.disabled = true; el.readOnly = true; });
+        //     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tdsRegisterModal'));
+        //     modal.show();
+        // }
+
+
+async function openEdit(rowKey) {
+    isEdit = true;
+
+    var row = tdsRegisterList.find(function (r) {
+        return r.rowKey === rowKey;
+    });
+
+    if (!row) return;
+
+    try {
+        var oldKey = rowKey.split('~~');
+
+        document.getElementById('editTdsRegisterId').value = rowKey;
+        document.getElementById('tdsRegisterModalTitle').textContent = 'Edit TdsRegister';
+
+        const response = await fetch('/Finance/Activities/TdsRegister/GetById?trDate=' + encodeURIComponent(oldKey[0]) + '&trSrNo=' + encodeURIComponent(oldKey[1]),
+            {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json'
+                }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error('Failed to get TDS Register details.');
+        }
+
+        const tdsRegister = await response.json();
+
+        console.log('GetById Data:', tdsRegister);
+
+        fillForm(tdsRegister);
+
+        document.querySelectorAll('#tdsRegisterModal [data-pk-field]').forEach(function (el) {
+            el.disabled = true;
+            el.readOnly = true;
+        });
+
+        modal = bootstrap.Modal.getOrCreateInstance(
+            document.getElementById('tdsRegisterModal')
+        );
+
+        modal.show();
+    }
+    catch (error) {
+        console.error('Error loading TDS Register:', error);
+        alert(error.message || 'Unable to load TDS Register details.');
+    }
+}
+
+
+        function clearForm() {
+            document.querySelectorAll('#tdsRegisterModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#tdsRegisterModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            partyCombo.value = null;
+            tdsCombo.value = null;
+            accountCombo.value = null;
+            vdTypeCombo.value = null;
+            chalanVTypeCombo.value = null;
+            returnVdTypeCombo.value = null;
+            ccDetailCombo.value = null;
+            ccCodeCombo.dataSource = [];
+            ccCodeCombo.dataBind();
+            ccCodeCombo.value = null;
+            ccCodeCombo.enabled = false;
+        }
+
+        function fillForm(row) {
+            setDateValue('fld_TrDate', row.trDate);
+            setValue('fld_TrSrNo', row.trSrNo);
+            setValue('fld_TrTruck', row.trTruck);
+            partyCombo.value = (row.trParty !== null && row.trParty !== undefined) ? String(row.trParty) : null;
+            setValue('fld_TrGrNo', row.trGrNo);
+            tdsCombo.value = row.trTdsCode;
+            setValue('fld_TrTdsAmount', row.trTdsAmount);
+            accountCombo.value = row.trAccount;
+            setValue('fld_TrBillAmount', row.trBillAmount);
+            vdTypeCombo.value = row.trVdType;
+            setValue('fld_TrVdDataperiod', row.trVdDataperiod);
+            setValue('fld_TrVdNumber', row.trVdNumber);
+            setValue('fld_TrVdSrNo', row.trVdSrNo);
+            setValue('fld_TrChalanNo', row.trChalanNo);
+            setDateValue('fld_TrChalanDate', row.trChalanDate);
+            suppressCascade = true;
+            ccDetailCombo.value = row.trDebitCcDetail;
+            suppressCascade = false;
+            populateCcCodeDropdown(row.trDebitCcDetail, row.trDebitCcCode);
+            setDateValue('fld_TrPaymentDate', row.trPaymentDate);
+            setValue('fld_TrQuarter', row.trQuarter);
+            setValue('fld_TrCertificateNo', row.trCertificateNo);
+            setValue('fld_TrAckno', row.trAckno);
+            setChecked('fld_TrDeposited', row.trDeposited);
+            setChecked('fld_TrReturnPrint', row.trReturnPrint);
+            setChecked('fld_TrForm16Print', row.trForm16Print);
+            chalanVTypeCombo.value = row.trChalanVType;
+            setValue('fld_TrChalanVDataperiod', row.trChalanVDataperiod);
+            setValue('fld_TrChalanVNumber', row.trChalanVNumber);
+            returnVdTypeCombo.value = row.trReturnVdType;
+            setValue('fld_TrReturnVdDataperiod', row.trReturnVdDataperiod);
+            setValue('fld_TrReturnVdNumber', row.trReturnVdNumber);
+            setValue('fld_TrReturnVdSrNo', row.trReturnVdSrNo);
+        }
+
+        function saveTdsRegister() {
+            var date = document.getElementById('fld_TrDate').value;
+            var srNo = parseInt(document.getElementById('fld_TrSrNo').value);
+            var party = partyCombo.value;
+            var tdsCode = tdsCombo.value;
+
+           if (!isEdit && !date) 
+           {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Required Field',
+                text: 'Date is required.'
+                });
+                return;
+         }
+
+        if (!isEdit && isNaN(srNo)) 
+        {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Required Field',
+                text: 'Serial No. is required.'
+                });
+                return;
+          }
+            if (!party) {
+                Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Party is required.' });
+                return;
+            }
+            if (!tdsCode) {
+                Swal.fire({ icon: 'warning', title: 'Required Field', text: 'TDS A/c is required.' });
+                return;
+            }
+
+            var dto = {
+                trDate: date,
+                trSrNo: srNo || 0,
+                trParty: parseInt(party) || 0,
+                trTdsCode: tdsCode,
+                trTruck: document.getElementById('fld_TrTruck').value.trim() || null,
+                trGrNo: document.getElementById('fld_TrGrNo').value.trim() || null,
+                trBillAmount: parseFloat(document.getElementById('fld_TrBillAmount').value) || null,
+                trTdsAmount: parseFloat(document.getElementById('fld_TrTdsAmount').value) || null,
+                trVdDataperiod: parseInt(document.getElementById('fld_TrVdDataperiod').value) || null,
+                trVdType: vdTypeCombo.value || null,
+                trVdNumber: parseInt(document.getElementById('fld_TrVdNumber').value) || null,
+                trVdSrNo: parseInt(document.getElementById('fld_TrVdSrNo').value) || null,
+                trChalanNo: document.getElementById('fld_TrChalanNo').value.trim() || null,
+                trChalanDate: document.getElementById('fld_TrChalanDate').value || null,
+                trForm16Print: document.getElementById('fld_TrForm16Print').checked,
+                trReturnPrint: document.getElementById('fld_TrReturnPrint').checked,
+                trDeposited: document.getElementById('fld_TrDeposited').checked,
+                trChalanVDataperiod: parseInt(document.getElementById('fld_TrChalanVDataperiod').value) || null,
+                trChalanVType: chalanVTypeCombo.value || null,
+                trChalanVNumber: parseInt(document.getElementById('fld_TrChalanVNumber').value) || null,
+                trReturnVdDataperiod: parseInt(document.getElementById('fld_TrReturnVdDataperiod').value) || null,
+                trReturnVdType: returnVdTypeCombo.value || null,
+                trReturnVdNumber: parseInt(document.getElementById('fld_TrReturnVdNumber').value) || null,
+                trReturnVdSrNo: parseInt(document.getElementById('fld_TrReturnVdSrNo').value) || null,
+                trAccount: accountCombo.value || null,
+                trDebitCcDetail: ccDetailCombo.value || null,
+                trDebitCcCode: parseInt(ccCodeCombo.value) || null,
+                trPaymentDate: document.getElementById('fld_TrPaymentDate').value || null,
+                trQuarter: document.getElementById('fld_TrQuarter').value.trim() || null,
+                trAckno: document.getElementById('fld_TrAckno').value.trim() || null,
+                trCertificateNo: parseInt(document.getElementById('fld_TrCertificateNo').value) || null
+            };
+
+            if (isEdit) {
+                var oldKey = document.getElementById('editTdsRegisterId').value.split('~~');
+                $.ajax({
+                    url: '/Finance/Activities/TdsRegister/Update?trDate=' + oldKey[0] + '&trSrNo=' + oldKey[1],
+                    method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                });
+            } else {
+                $.ajax({
+                    url: '/Finance/Activities/TdsRegister/Create', method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                });
+            }
+        }
+
+        function deleteRecord(rowKey) {
+            var row = tdsRegisterList.find(function (r) { return r.rowKey === rowKey; });
+            if (!row) return;
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this TDS Register entry? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+                $.ajax({
+                    url: '/Finance/Activities/TdsRegister/Delete?trDate=' + row.trDate + '&trSrNo=' + row.trSrNo,
+                    method: 'DELETE',
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadList(); },
+                    error: function (x) {
+                        Swal.fire({ title: 'Error!', text: x.responseJSON?.message || x.responseJSON?.error || 'Delete failed.', icon: 'error' });
+                    }
+                });
+            });
+        }
+
+        function ReportInExcel() 
+        {
+            window.location.href = '/Finance/Activities/TdsRegister/ReportExcel'; 
+        }
+        function ReportInPdf()  
+        {
+            window.location = '/Finance/Activities/TdsRegister/ReportPdf'; 
+        }
+    </script>
+}

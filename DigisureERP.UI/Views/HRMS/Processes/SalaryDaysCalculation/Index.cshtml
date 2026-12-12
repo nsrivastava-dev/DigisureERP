@@ -1,0 +1,440 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+	ViewData["Title"] = "Salary Days Calculation";
+}
+
+<style>
+    .salary-page {
+        padding: 20px 0;
+    }
+
+    .process-card {
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        overflow: hidden;
+    }
+
+    .form-header {
+        background: #f8f9fc;
+        border-bottom: 1px solid #e5e7eb;
+        padding: 18px 24px;
+    }
+
+        .form-header h5 {
+            margin: 0;
+            font-size: 19px;
+            font-weight: 600;
+            color: #343a40;
+        }
+
+        .form-header p {
+            margin: 5px 0 0;
+            color: #6c757d;
+            font-size: 13px;
+        }
+
+    .section-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: #343a40;
+        border-bottom: 1px solid #e9ecef;
+        padding-bottom: 10px;
+        margin-bottom: 20px;
+    }
+
+    .form-label {
+        font-weight: 500;
+        font-size: 14px;
+        color: #495057;
+        margin-bottom: 7px;
+    }
+
+    .form-control {
+        min-height: 40px;
+        border-radius: 6px;
+        border-color: #ced4da;
+    }
+
+        .form-control:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.15rem rgba(102,126,234,.15);
+        }
+
+    .btn-process {
+        background: #5266d8;
+        color: #fff;
+        border: none;
+        border-radius: 6px;
+        padding: 10px 22px;
+        font-weight: 600;
+    }
+
+        .btn-process:hover {
+            background: #4053c4;
+            color: #fff;
+        }
+
+    .output-panel {
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        overflow: hidden;
+        margin-top: 22px;
+    }
+
+    .output-heading {
+        padding: 10px 15px;
+        font-size: 14px;
+        font-weight: 600;
+        background: #f8f9fa;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+        .output-heading.success {
+            color: #198754;
+        }
+
+        .output-heading.error {
+            color: #dc3545;
+        }
+
+    .output-panel textarea {
+          width: 100%;
+          display: block;
+          border: none;
+          outline: none;
+          resize: none;
+          padding: 10px;
+          font-size: 13px;
+          background: #fff;
+          box-sizing: border-box;
+          border-radius: 6px;
+     }
+
+    .is-invalid {
+        border-color: #dc3545 !important;
+    }
+    
+    /* Process Progress Bar */
+    .process-progress {
+        display: none;
+        margin-top: 20px;
+        text-align: left;
+    }
+
+    .progress-track {
+        height: 24px;
+        background-color: #e9ecef;
+        border-radius: 5px;
+        overflow: hidden;
+    }
+
+    .progress-moving {
+        height: 100%;
+        width: 0%;
+        background-color: #198754;
+        border-radius: 5px;
+        transition: width 0.2s ease;
+    }
+
+    .progress-completed {
+        height: 100%;
+        width: 100%;
+        background-color: #198754;
+        border-radius: 5px;
+    }
+
+    .progress-text {
+        margin-top: 6px;
+        font-size: 14px;
+    }
+
+</style>
+
+<div class="container-fluid salary-page">
+    <div class="process-card">
+
+        <div class="form-header"> <h5>Salary Days Calculation</h5></div>
+
+        <div class="form-body p-4">
+            <div class="section-title">General Information</div>
+            <div class="row g-3">
+             <div class="col-md-3">
+                <label class="form-label">payroll Year <span class="text-danger">*</span> </label>
+                <input id="txtYear" class="form-control"/>
+                <span class="text-danger" id="year_error"></span>
+            </div>
+            
+            <div class="col-md-3">
+                <label class="form-label">payroll Month <span class="text-danger">*</span></label>
+                <input id="txtMonth" class="form-control"/>
+                <span class="text-danger" id="month_error"></span>
+            </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label">Payment Sheet No. </label>
+                    <input type="number" id="sheet_no" class="form-control" placeholder="Enter Payment sheet number" readonly value="1" min="0">
+                    <span class="text-danger" id="sheet_no_error"></span>
+                </div>
+
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label">Payment Sheet Type </label>
+                    <input type="number" id="type" class="form-control" placeholder="Enter Payment Sheet type"  readonly value="0" min="0">
+                    <span class="text-danger" id="type_error"></span>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end mt-4">
+                <button type="button" class="btn btn-process" onclick="startProcess()"> <i class="bi bi-play-fill me-1"></i> Start Process </button>
+            </div>
+
+                          
+            <!-- Process Progress -->
+          <div id="processProgress" class="process-progress">
+         
+              <div class="d-flex justify-content-center gap-2 mb-2">
+                  <span class="fw-bold">Process Progress</span>
+                  <span id="progressPercent">0%</span>
+              </div>
+         
+              <div class="col-sm-6 mx-auto progress-track">
+                  <div id="progressBar" class="progress-moving"></div>
+              </div>
+         
+              <div id="progressMessage" class="progress-text">
+                  Waiting to start...
+              </div>
+         
+          </div>
+
+            <div class="output-panel output-success mt-3">
+                <div class="output-heading success"> <i class="bi bi-check-circle me-1"></i> Output </div>
+                <textarea id="output" rows="6" readonly placeholder="Process output will appear here..."></textarea>
+            </div>
+
+            <div class="output-panel output-error mt-3">
+                <div class="output-heading error"><i class="bi bi-exclamation-circle me-1"></i> Error </div>
+                <textarea id="error" rows="4" readonly placeholder="Process errors will appear here..."></textarea>
+            </div>
+
+        </div>
+    </div>
+</div>
+	
+
+@section Scripts {
+    <script>
+
+        // Year Picker
+        new ej.calendars.DatePicker({
+            placeholder: "Select Year",
+            start: "Decade",
+            depth: "Decade",
+            format: "yyyy",
+            value: new Date()
+        }).appendTo('#txtYear');
+
+        // Month Picker
+        new ej.calendars.DatePicker({
+            placeholder: "Select Month",
+            start: "Year",
+            depth: "Year",
+            format: "MMMM",
+            value: new Date()
+        }).appendTo('#txtMonth');
+
+       let executionId = null;
+       let pollTimer = null;
+      
+       function clearErrors() {
+           $("#year_error").text("");
+           $("#month_error").text("");
+       
+           $("#txtYear, #txtMonth").removeClass("is-invalid");
+       }
+
+      function startProcess() {
+
+          clearErrors();
+        
+          clearTimeout(pollTimer);
+          pollTimer = null;
+          executionId = null;
+      
+          $("#output").val("");
+          $("#error").val("");
+      
+          const yearPicker = document.querySelector('#txtYear').ej2_instances[0];
+          const monthPicker = document.querySelector('#txtMonth').ej2_instances[0];
+      
+          const year = yearPicker.value ? yearPicker.value.getFullYear() : null;
+          const month = monthPicker.value ? monthPicker.value.getMonth() + 1 : null;     
+          const sheetNo = $("#sheet_no").val();
+          const type = $("#type").val();
+      
+          let isValid = true;
+
+          if (!year) {
+              $("#year_error").text("Year is required");
+              $("#txtYear").addClass("is-invalid");
+              isValid = false;
+          }
+          
+          if (!month) {
+              $("#month_error").text("Month is required");
+              $("#txtMonth").addClass("is-invalid");
+              isValid = false;
+          }
+
+          if (!isValid) return;
+      
+          $("#processProgress").show();
+      
+          $("#progressBar")
+              .removeClass("progress-completed")
+              .addClass("progress-moving")
+              .css("width", "0%");
+      
+          $("#progressPercent").text(" 0%");
+          $("#progressMessage").text("Process is starting...");
+      
+          $("button[onclick='startProcess()']")
+              .prop("disabled", true);
+      
+          fetch('/HRMS/Processes/SalaryDaysCalculation/StartProcess', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+              body: new URLSearchParams({
+                  year: year,
+                  month: month,
+                  sheetNo: sheetNo,
+                  type: type
+              })
+          })
+          .then(async response => { if (!response.ok) {
+                  throw new Error(await response.text() || "Failed to start process.");
+              }
+      
+              return response.json();
+          })
+          .then(data => { if (!data.executionId) {
+                  throw new Error("Execution ID was not returned.");
+              }
+      
+              executionId = data.executionId;
+              pollStatus();
+          })
+          .catch(error => {
+      
+              $("#error").val(error.message);
+      
+              $("#progressPercent").text("Failed");
+              $("#progressMessage").text("Process could not be started.");
+      
+              $("button[onclick='startProcess()']")
+                  .prop("disabled", false);
+      
+              Swal.fire({
+                  icon: 'error',
+                  title: 'Process Start Failed',
+                  text: error.message
+              });
+          });
+      }
+      
+      function pollStatus() {
+      
+          if (!executionId) return;
+      
+          fetch(
+              '/HRMS/Processes/SalaryDaysCalculation/GetProcessStatus?id='
+              + encodeURIComponent(executionId),
+              { cache: 'no-store' }
+          )
+          .then(async response => {    
+              if (!response.ok) {
+                  throw new Error("Unable to get process status.");
+              }
+      
+              return response.json();
+          })
+          .then(data => {
+      
+              $("#output").val(data.output || "");
+              $("#error").val(data.error || "");
+      
+              let progress = Math.max(0, Math.min(100, Number(data.progress) || 0));
+      
+              $("#progressBar").css("width", progress + "%");
+              $("#progressPercent").text(progress + "%");
+      
+              if (data.isCompleted === true) {
+      
+                  clearTimeout(pollTimer);
+                  pollTimer = null;
+      
+                  if (progress === 100 && !data.error) {
+      
+                      $("#progressBar")
+                          .removeClass("progress-moving")
+                          .addClass("progress-completed");
+      
+                      $("#progressMessage").text("Process completed successfully.");
+      
+                      Swal.fire({
+                          icon: 'success',
+                          title: 'Process Completed!',
+                          text: 'Salary Days Calculation completed successfully.'
+                      });
+      
+                  } else {
+      
+                      $("#progressMessage").text("Process not completed.");
+      
+                     const noRecordsMessage = "No Employee Attendance Records Found.";
+                     Swal.fire({
+                         icon: 'warning',
+                         title: 'Process Failed!',
+                         text: (data.output || "").includes(noRecordsMessage)
+                             ? noRecordsMessage
+                             : data.error || "Process did not complete successfully."
+                     });
+                  }
+      
+                  $("button[onclick='startProcess()']")
+                      .prop("disabled", false);
+      
+                  return;
+              }
+      
+              $("#progressMessage").text(
+                  data.message || "Process is running..."
+              );
+      
+              pollTimer = setTimeout(pollStatus, 200);
+          })
+          .catch(error => {
+      
+              clearTimeout(pollTimer);
+              pollTimer = null;
+      
+              $("#error").val(
+                  ($("#error").val() ? $("#error").val() + "\n" : "")
+                  + error.message
+              );
+      
+              $("#progressMessage").text("Unable to track process progress.");
+      
+              $("button[onclick='startProcess()']")
+                  .prop("disabled", false);
+      
+              Swal.fire({
+                  icon: 'error',
+                  title: 'Status Tracking Failed',
+                  text: error.message
+              });
+          });
+      }
+
+    </script>
+}

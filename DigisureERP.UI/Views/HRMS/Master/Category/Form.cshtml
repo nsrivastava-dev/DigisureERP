@@ -1,0 +1,83 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 27 Jun 2026
+//============================================================================
+Create / Edit field inputs for Category — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Category Code<span class="text-danger">*</span></label>
+            <input id="fld_CCode" class="form-control" type="text" data-pk-field="true" />
+            <div id="err_categoryCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Category Name<span class="text-danger">*</span></label>
+            <input id="fld_CName" class="form-control" type="text" />
+            <div id="err_categoryName" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Man Power<span class="text-danger">*</span></label>
+            <input id="fld_CManpower" class="form-control" type="number" />
+            <div id="err_manpower" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Minimum Experiance<span class="text-danger">*</span></label>
+            <input id="fld_CExpMin" class="form-control" type="number" />
+            <div id="err_cExpMin" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Ideal Experiance<span class="text-danger">*</span></label>
+            <input id="fld_CExpIdeal" class="form-control" type="number" />
+            <div id="err_cExpIdeal" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Professional Experiance<span class="text-danger">*</span></label>
+            <input id="fld_CExpPref" class="form-control" type="number" />
+            <div id="err_cExpPref" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_CNoHolidayOnRest" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_CNoHolidayOnRest">No Holiday On Rest</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Bonus Percent<span class="text-danger">*</span></label>
+            <input id="fld_CBonusPercent" class="form-control" type="number" />
+            <div id="err_cBonusPercent" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_CPfLimitFlag" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_CPfLimitFlag">PF Limit Flag</label>
+            </div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label">PF Amount</label>
+            <input id="fld_CPfAmount" class="form-control" type="number" />
+            <div id="err_cPfAmount" class="invalid-feedback"></div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_CDailyPaid" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_CDailyPaid">Daily Paid</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Daily Paid Rate</label>
+            <input id="fld_CDailyPaidRate" class="form-control" type="number" />
+            <div id="err_cDailyPaidRate" class="invalid-feedback"></div>
+        </div>
+
+</div>

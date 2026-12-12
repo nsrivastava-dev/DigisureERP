@@ -1,0 +1,150 @@
+@{
+    ViewData["Title"] = "Roles";
+}
+
+<div class="page-header d-print-none mb-4">
+    <div class="row align-items-center">
+        <div class="col">
+            <h2 class="page-title"><i class="bi bi-shield-plus me-2"></i>Roles</h2>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" onclick="openCreateDialog()">
+                <i class="bi bi-plus-lg me-1"></i>New Role
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="rolesGrid"></div>
+    </div>
+</div>
+
+<!-- Create / Edit Modal -->
+<div class="modal fade" id="roleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="roleModalTitle">New Role</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editRoleId" />
+                <div class="mb-3">
+                    <label class="form-label">Name <span class="text-danger">*</span></label>
+                    <input id="txtName" class="form-control" maxlength="50" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Description</label>
+                    <input id="txtDescription" class="form-control" maxlength="200" />
+                </div>
+                <div class="mb-3" id="activeGroup" style="display:none">
+                    <label class="form-label">Status</label>
+                    <select id="ddlActive" class="form-select">
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveRole()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null;
+var isEdit = false;
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    allowPaging: true,
+    allowSorting: true,
+    allowFiltering: true,
+    filterSettings: { type: 'Menu' },
+    toolbar: ['Search'],
+    columns: [
+        { field: 'id', headerText: 'ID', width: 70, visible: false },
+        { field: 'name', headerText: 'Name', width: 180 },
+        { field: 'description', headerText: 'Description', width: 280 },
+        { field: 'isActive', headerText: 'Active', width: 100, displayAsCheckBox: true },
+        {
+            headerText: 'Actions', width: 100, textAlign: 'Center',
+            template: '<button class="btn btn-sm btn-outline-primary" onclick="openEditDialog(${id})"><i class="bi bi-pencil"></i></button>'
+        }
+    ]
+});
+
+grid.appendTo('#rolesGrid');
+loadRoles();
+
+function loadRoles() {
+    $.get('/RoleCrud/GetAll', function (resp) {
+        grid.dataSource = resp.result || [];
+        grid.refresh();
+    });
+}
+
+function openCreateDialog() {
+    isEdit = false;
+    document.getElementById('editRoleId').value = '';
+    document.getElementById('roleModalTitle').textContent = 'New Role';
+    document.getElementById('txtName').value = '';
+    document.getElementById('txtDescription').value = '';
+    document.getElementById('activeGroup').style.display = 'none';
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('roleModal'));
+    modal.show();
+}
+
+function openEditDialog(id) {
+    isEdit = true;
+    var row = grid.dataSource.find(function (r) { return r.id === id; });
+    if (!row) return;
+
+    document.getElementById('editRoleId').value = id;
+    document.getElementById('roleModalTitle').textContent = 'Edit Role';
+    document.getElementById('txtName').value = row.name;
+    document.getElementById('txtDescription').value = row.description || '';
+    document.getElementById('activeGroup').style.display = '';
+    document.getElementById('ddlActive').value = row.isActive.toString();
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('roleModal'));
+    modal.show();
+}
+
+function saveRole() {
+    var name = document.getElementById('txtName').value.trim();
+    if (!name) { alert('Name is required.'); return; }
+
+    var description = document.getElementById('txtDescription').value.trim() || null;
+
+    if (isEdit) {
+        var id = parseInt(document.getElementById('editRoleId').value);
+        $.ajax({
+            url: '/RoleCrud/Update?id=' + id,
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                name: name,
+                description: description,
+                isActive: document.getElementById('ddlActive').value === 'true'
+            }),
+            success: function () { modal.hide(); loadRoles(); },
+            error: function (xhr) { alert(xhr.responseJSON?.error || 'Update failed.'); }
+        });
+    } else {
+        $.ajax({
+            url: '/RoleCrud/Create',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ name: name, description: description }),
+            success: function () { modal.hide(); loadRoles(); },
+            error: function (xhr) { alert(xhr.responseJSON?.error || 'Create failed.'); }
+        });
+    }
+}
+</script>
+}

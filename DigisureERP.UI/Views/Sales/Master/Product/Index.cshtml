@@ -1,0 +1,645 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+	ViewData["Title"] = "Product";
+}
+<div class="view-header">
+	<h4><i class="bi bi-table me-2 text-primary"></i>Product</h4>
+
+	<button class="btn btn-primary" asp-permission="MANAGE_SALES_PRODUCT" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Product</button>
+
+</div>
+
+<div class="card">
+	<div class="card-body p-0">
+		<div id="productGrid"></div>
+	</div>
+</div>
+
+
+<div class="modal fade" id="productModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+	<div class="modal-dialog modal-xxl modal-dialog-centered modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h6 class="modal-title" id="productModalTitle">New Product</h6>
+				<button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+			</div>
+			<div class="modal-body">
+				<input type="hidden" id="editProductId" />
+				@* @await Html.PartialAsync("Form") *@
+				@await Html.PartialAsync("~/Views/sales/master/Product/Form.cshtml")
+			</div>
+			<div class="modal-footer">
+				<button class="btn btn-primary" onclick="saveProduct()">Save</button>
+				<button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+
+@section Scripts {
+	<script>
+		var modal = null, isEdit = false;
+		var productTypeData = [
+			{ Id: 0, Name: "Sugar" },
+			{ Id: 1, Name: "Molasses" },
+			{ Id: 2, Name: "Bagasse" },
+			{ Id: 3, Name: "Scrap" },
+			{ Id: 4, Name: "Misc. Scrap Items" },
+			{ Id: 5, Name: "Sprits" },
+			{ Id: 6, Name: "Rectified Sprits" },
+			{ Id: 7, Name: "ETHANOL" },
+			{ Id: 8, Name: "OTHERS" },
+			{ Id: 9, Name: "Press Mud" },
+			{ Id: 10, Name: "Bio" },
+			{ Id: 11, Name: "CERs" },
+			{ Id: 12, Name: "REC Sale" },
+			{ Id: 13, Name: "Trade Cancellation" },
+			{ Id: 14, Name: "Liquidate Damage / Penalt" },
+			{ Id: 15, Name: "Lime Sale" },
+			{ Id: 16, Name: "Misc Invoice" },
+			{ Id: 17, Name: "Fartilizer" },
+			{ Id: 18, Name: "COGEN" }
+		];
+
+		var productTypeCombo = createLookupCombo("#fld_PdType", productTypeData, "Product Type",
+			{
+				textField: "Name",
+				valueField: "Id"
+			}
+		);
+
+		var saleAccountData = [];
+		var saleAccountCombo = createLookupCombo("#fld_PdSaleAcCode", "/Finance/Master/Accounts/GetAll", "Account",
+			{
+				textField: "aName",
+				valueField: "aCode",
+				concatFields: true,
+				callback: function (list) {
+					saleAccountData.push(...list);
+					grid.refresh();   // Refresh grid after lookup loads
+				}
+			}
+		);
+
+		var transferAccountData = [];
+		var transferAccountCombo = createLookupCombo("#fld_PdTransferAcCode", "/Finance/Master/Accounts/GetAll", "Account",
+			{
+				textField: "aName",
+				valueField: "aCode",
+				concatFields: true,
+				callback: function (list) {
+					transferAccountData.push(...list);
+					grid.refresh();   // Refresh grid after lookup loads
+				}
+			}
+		);
+
+		// Runtime per-user gating — each permission checked independently.
+		var canEditPerm   = @(Perms.Has("MANAGE_SALES_PRODUCT", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+		var canDeletePerm = @(Perms.Has("MANAGE_SALES_PRODUCT", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+		var gridColumns = [];
+
+		(function () {
+			var tmpl = '';
+			if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(${pdCode})"><i class="bi bi-pencil"></i></button>';
+			if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(${pdCode})"><i class="bi bi-trash"></i></button>';
+			if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center',showInColumnChooser: false, template: tmpl });
+		})();
+
+		gridColumns.push
+		(
+			{ field: 'pdCode', headerText: 'Product Code', isPrimaryKey: true, width: 130 },
+			{ field: 'pdName', headerText: 'Product Name', width: 150 },
+			{ field: 'pdAvgRate', headerText: 'Average Rate', width: 150, textAlign: 'Right' },
+			{ field: 'pdType', headerText: 'Product Type', width: 150, valueAccessor: lookupValueAccessor(productTypeData, "Id", "Name") },
+			{ field: 'pdInternalChallanNo', headerText: 'Internal Challan Number', width: 150, textAlign: 'Right' },
+			{ field: 'pdExternalChallanNo', headerText: 'External Challan Number', width: 150, textAlign: 'Right' },
+			//{ field: 'pdSaleAcCode', headerText: 'Sale Account Code', width: 150 },
+			{ field: 'pdSaleAcCode', headerText: 'Sale Account', width: 150, valueAccessor: lookupValueAccessor(saleAccountData, "aCode", "aName") },
+			{ field: 'pdTransferAcCode', headerText: 'Transfer Account', width: 150, valueAccessor: lookupValueAccessor(transferAccountData, "aCode", "aName") },
+			//{ field: 'pdTransferAcCode', headerText: 'Transfer Account Code', width: 150 },
+			{ field: 'pdQuantity', headerText: 'Quantity', width: 150 },
+			{ field: 'pdDefaultStockCode', headerText: 'Default Stock Code', width: 150 },
+			{ field: 'pdDefaultGrade', headerText: 'Default Grade', width: 150, textAlign: 'Right' },
+			{ field: 'pdHsnNo', headerText: 'HSN Number', width: 150 },
+			{ field: 'pdTaxRate', headerText: 'Tax Rate', width: 150, textAlign: 'Right' },
+			{ field: 'pdUom', headerText: 'Unit Of Measurement', width: 150 },
+			{ field: 'pdIsServiceType', headerText: 'Is Service Type', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+			{ field: 'pdEInvoiceApplicable', headerText: 'Is EInvoice Applicable', width: 150, displayAsCheckBox: true, textAlign: 'Center' }
+		);
+
+		var grid = new ej.grids.Grid({
+
+			dataSource: [],
+			allowPaging: true,
+			allowSorting: true,
+			allowFiltering: true,
+			showColumnChooser: true,
+			allowExcelExport: true,
+			allowPdfExport: true,
+
+			toolbar: [
+			'Search',
+			'ExcelExport',
+			'PdfExport',
+			'ColumnChooser',
+			{
+				text: 'Refresh',
+				tooltipText: 'Refresh Product List',
+				prefixIcon: 'e-refresh',
+				id: 'productGrid_refresh'
+			}
+		],
+
+			filterSettings: {
+				type: 'Excel'
+			},
+
+			columns: gridColumns,
+
+			toolbarClick: function (args) {
+			if (args.item.id === 'productGrid_refresh') {
+			loadList();
+			return;
+				}
+				// Excel Export
+				if (args.item.id === 'productGrid_excelexport') {
+
+					grid.columns[0].visible = false;
+					grid.refreshColumns();
+
+					var excelExportProperties = {
+
+						fileName: "Product Master Report.xlsx",
+
+						theme: {
+							header: {
+								fontName: "Calibri",
+								fontSize: 12,
+								bold: true,
+								borders: {
+									color: "#000000",
+									lineStyle: "Thin"
+								}
+							},
+							record: {
+								borders: {
+									color: "#000000",
+									lineStyle: "Thin"
+								}
+							}
+						},
+
+						header: {
+							headerRows: 2,
+							rows: [
+								{
+									cells: [{
+										colSpan: grid.columns.length - 1,
+										value: "PRODUCT MASTER REPORT",
+										style: {
+											bold: true,
+											fontSize: 18,
+											hAlign: "Center",
+											backColor: "#D9EAD3",
+											borders: {
+												color: "#000000",
+												lineStyle: "Thin"
+											}
+										}
+									}]
+								},
+								{
+									cells: [{
+										colSpan: grid.columns.length - 1,
+										value: "Generated On : " + new Date().toLocaleDateString(),
+										style: {
+											italic: true,
+											fontSize: 11,
+											hAlign: "Center",
+											borders: {
+												color: "#000000",
+												lineStyle: "Thin"
+											}
+										}
+									}]
+								}
+							]
+						}
+					};
+
+					grid.excelExport(excelExportProperties).then(function () {
+						grid.columns[0].visible = true;
+						grid.refreshColumns();
+					});
+				}
+
+				// PDF Export
+				if (args.item.id === 'productGrid_pdfexport') {
+
+					grid.columns[0].visible = false;
+					grid.refreshColumns();
+
+					var pdfExportProperties = {
+
+						fileName: "Product Master Report.pdf",
+
+						header: {
+							fromTop: 0,
+							height: 70,
+							contents: [
+								{
+									type: "Text",
+									value: "PRODUCT MASTER REPORT",
+									position: { x: 180, y: 15 },
+									style: {
+										textBrushColor: "#000000",
+										fontSize: 18
+									}
+								},
+								{
+									type: "Text",
+									value: "Generated On : " + new Date().toLocaleDateString(),
+									position: { x: 180, y: 40 },
+									style: {
+										textBrushColor: "#000000",
+										fontSize: 11
+									}
+								},
+								{
+									type: "Line",
+									points: {
+										x1: 20,
+										y1: 60,
+										x2: 570,
+										y2: 60
+									},
+									style: {
+										penColor: "#000000",
+										penSize: 1
+									}
+								}
+							]
+						}
+					};
+
+					grid.pdfExport(pdfExportProperties).then(function () {
+						grid.columns[0].visible = true;
+						grid.refreshColumns();
+					});
+				}
+			}
+
+		});
+
+		grid.appendTo('#productGrid');
+		setTimeout(function () { loadList(); }, 300);
+
+		function loadList() {
+			$.get('/sales/master/product/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+		}
+
+		function openCreate() {
+			isEdit = false;
+			document.getElementById('editProductId').value = '';
+			document.getElementById('productModalTitle').textContent = 'New Product';
+			clearForm();
+
+			clearProductValidation();
+
+			// Show the natural-key field for new records.
+			document.querySelectorAll('#productModal [data-pk-field]').forEach(function (el) {
+				el.closest('.col-md-6').style.display = '';
+				el.readOnly = false;
+			});
+
+			modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('productModal'));
+			modal.show();
+		}
+
+		function openEdit(id) {
+			isEdit = true;
+			var row = grid.dataSource.find(function (r) { return String(r.pdCode) === String(id); });
+			if (!row) return;
+			document.getElementById('editProductId').value = id;
+			document.getElementById('productModalTitle').textContent = 'Edit Product';
+			console.log(row);
+			fillForm(row);
+
+			clearProductValidation();
+
+			// Hide the natural-key field when editing — the key is immutable.
+			document.querySelectorAll('#productModal [data-pk-field]').forEach(function (el) {
+				el.closest('.col-md-6').style.display = 'none';
+			});
+
+			modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('productModal'));
+			modal.show();
+		}
+
+		function showProductValidation(fieldId, message) {
+			var field = document.getElementById(fieldId);
+			if (!field) return;
+
+			var errorId = 'validation_' + fieldId;
+			var error = document.getElementById(errorId);
+
+			if (!error) {
+				error = document.createElement('div');
+				error.id = errorId;
+				error.className = 'text-danger small mt-1';
+				field.insertAdjacentElement('afterend', error);
+			}
+
+			error.textContent = message;
+		}
+
+		function clearProductValidation() {
+			['fld_PdCode', 'fld_PdName', 'fld_PdType'].forEach(function (fieldId) {
+				var error = document.getElementById('validation_' + fieldId);
+				if (error) error.textContent = '';
+			});
+		}
+
+		function saveProduct() {
+			var productCode = document.getElementById('fld_PdCode').value.trim();
+			var productName = document.getElementById('fld_PdName').value.trim();
+			var productType = productTypeCombo.value;
+
+			clearProductValidation();
+
+			if (!isEdit && !productCode) {
+				showProductValidation('fld_PdCode', 'Product Code is required.');
+				return;
+			}
+
+			if (!isEdit && (!Number.isInteger(Number(productCode)) || Number(productCode) < 0 || Number(productCode) > 255)) {
+				showProductValidation('fld_PdCode', 'Product Code must be a valid number between 0 and 255.');
+				return;
+			}
+
+			if (!productName) {
+				showProductValidation('fld_PdName', 'Product Name is required.');
+				return;
+			}
+
+			if (productType === '' || productType == null) {
+				showProductValidation('fld_PdType', 'Product Type is required.');
+				return;
+			}
+
+			var dto = {
+				pdCode: isEdit
+					? parseFloat(document.getElementById('editProductId').value) || 0
+					: parseFloat(productCode) || 0,
+				pdName: productName,
+				pdAvgRate: parseFloat(document.getElementById('fld_PdAvgRate').value) || 0,
+				pdType: parseFloat(productType),
+				pdInternalChallanNo: parseFloat(document.getElementById('fld_PdInternalChallanNo').value) || 0,
+				pdExternalChallanNo: parseFloat(document.getElementById('fld_PdExternalChallanNo').value) || 0,
+				pdSaleAcCode: saleAccountCombo.value,
+				//pdSaleAcCode: document.getElementById('fld_PdSaleAcCode').value,
+				pdTransferAcCode: transferAccountCombo.value,
+				//pdTransferAcCode: document.getElementById('fld_PdTransferAcCode').value,
+				pdQuantity: document.getElementById('fld_PdQuantity').value,
+				pdDefaultStockCode: document.getElementById('fld_PdDefaultStockCode').value,
+				pdDefaultGrade: parseFloat(document.getElementById('fld_PdDefaultGrade').value) || 0,
+				pdHsnNo: document.getElementById('fld_PdHsnNo').value,
+				pdTaxRate: parseFloat(document.getElementById('fld_PdTaxRate').value) || 0,
+				pdUom: document.getElementById('fld_PdUom').value,
+				pdIsServiceType: document.getElementById('fld_PdIsServiceType').checked,
+				pdEInvoiceApplicable: document.getElementById('fld_PdEInvoiceApplicable').checked
+			};
+
+			if (isEdit) {
+				var id = document.getElementById('editProductId').value;
+				$.ajax({ url: '/sales/master/product/Update?id=' + id, method: 'POST', contentType: 'application/json',
+					data: JSON.stringify(dto),
+					success: function (response) {
+						//console.log(response)
+						if (response.success) { AlertBox(response.message, 'success'); loadList(); }
+						else {
+							AlertBox(response.message, 'error');
+							loadList();
+						}
+
+						modal.hide(); loadList();
+					},
+					error: function (x) { alert(x.responseJSON && x.responseJSON.error || 'Update failed.'); } });
+			} else {
+				$.ajax({ url: '/sales/master/product/Create', method: 'POST', contentType: 'application/json',
+					data: JSON.stringify(dto),
+					success: function (response) {
+						//console.log(response)
+						if (response.success) { AlertBox(response.message, 'success'); loadList(); }
+						else {
+							AlertBox(response.message, 'error');
+							loadList();
+						}
+
+						modal.hide(); loadList();
+					},
+					error: function (x) { alert(x.responseJSON && x.responseJSON.error || 'Create failed.'); } });
+			}
+		}
+
+		// function clearForm() {
+		// 	document.querySelectorAll('#productModal input.form-control').forEach(function (i) { i.value = ''; });
+		// 	document.querySelectorAll('#productModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+		// 	document.querySelectorAll('.sync-clear').forEach(function (el) {
+		// 	var instance =
+		// 		ej.base.getComponent(el, 'combobox') ||
+		// 		ej.base.getComponent(el, 'dropdownlist');
+
+		// 	if (instance) {
+		// 		instance.value = null;
+		// 	}
+		// });
+		// }
+
+		function fillForm(row) {
+			setValue('fld_PdCode', row.pdCode);
+			setValue('fld_PdName', row.pdName);
+			setValue('fld_PdAvgRate', row.pdAvgRate);
+			setValue('fld_PdType', row.pdType);
+			productTypeCombo.value = row.pdType;
+			setValue('fld_PdInternalChallanNo', row.pdInternalChallanNo);
+			setValue('fld_PdExternalChallanNo', row.pdExternalChallanNo);
+			//setValue('fld_PdSaleAcCode', row.pdSaleAcCode);
+			saleAccountCombo.value = row.pdSaleAcCode;
+			//setValue('fld_PdTransferAcCode', row.pdTransferAcCode);
+			transferAccountCombo.value = row.pdTransferAcCode;
+			setValue('fld_PdQuantity', row.pdQuantity);
+			setValue('fld_PdDefaultStockCode', row.pdDefaultStockCode);
+			setValue('fld_PdDefaultGrade', row.pdDefaultGrade);
+			setValue('fld_PdHsnNo', row.pdHsnNo);
+			setValue('fld_PdTaxRate', row.pdTaxRate);
+			setValue('fld_PdUom', row.pdUom);
+			setChecked('fld_PdIsServiceType', row.pdIsServiceType);
+			setChecked('fld_PdEInvoiceApplicable', row.pdEInvoiceApplicable);
+		}
+
+		     function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+				text: 'Delete this Inventory Group? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+					url: '/sales/master/product/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function (response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function (item) {
+
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Inventory Group',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+								first.message || 'Inventory Group deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+							first.message || 'Unable to delete Inventory Group.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function (x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+ 
+	</script>
+}
+

@@ -1,0 +1,739 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Sale Advice Approval";
+    // Controller ke CurrentUserName jaisa hi claim rakhna
+    var currentUser = User.FindFirst("UserName")?.Value ?? User.Identity?.Name ?? "";
+}
+
+@Html.AntiForgeryToken()
+
+<div class="view-header">
+    <h4><i class="bi bi-check2-circle me-2 text-success"></i>Sugar Sale Deal Approval</h4>
+   @*  <button class="btn btn-success" id="btnApprove" onclick="openApprove()">
+        <i class="bi bi-check2-circle me-1"></i>Approve
+    </button> *@
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="approvalGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade"
+     id="approveModal"
+     tabindex="-1"
+     aria-hidden="true"
+     data-bs-focus="false"
+     data-bs-backdrop="static"
+     data-bs-keyboard="false">
+
+    <div class="modal-dialog modal-dialog-centered modal-xxl modal-dialog-scrollable">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h6 class="modal-title" id="approveModalTitle">Approve Sugar Sale Deal</h6>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal">
+                </button>
+            </div>
+
+            <div class="modal-body">
+
+                <input type="hidden" id="editSaleAdviceId" />
+                <input type="hidden" id="editDataPeriod" />
+
+                @await Html.PartialAsync(
+                         "~/Views/sales/activities/saleadvice/Form.cshtml"
+                         )
+
+                <div class="row mb-3 mt-3" id="approvalCreatedInfo">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Created By</label>
+                        <input type="text" id="approvalCreatedByName"
+                               class="form-control" readonly />
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Created On</label>
+                        <input type="text" id="approvalCreatedOn"
+                               class="form-control" readonly />
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+
+               <button type="button"
+        id="btnConfirmApprove"
+        class="btn btn-success"
+        onclick="confirmApprove()"
+        style="display:none;">
+    Approve
+</button>
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-bs-dismiss="modal">
+                    Cancel
+                </button>
+
+            </div>
+
+        </div>
+    </div>
+</div>
+<style>
+    /* Readonly fields */
+    #approveModal .approval-readonly {
+        background-color: #e9ecef !important;
+        color: #495057;
+        cursor: not-allowed;
+        opacity: 1;
+        box-shadow: none;
+    }
+
+    /* Sale Advice Number Badge */
+    #approveModal .approve-number-badge {
+        background-color: #343a40;
+        color: #ffffff;
+        border: 1px solid #212529;
+        padding: 7px 14px;
+        font-size: 14px;
+        font-weight: 600;
+        border-radius: 5px;
+        letter-spacing: 0.5px;
+    }
+
+    #approvalGrid .e-row {
+        cursor: pointer;
+    }
+
+        #approvalGrid .e-row:hover {
+            background-color: #f1f5f9;
+        }
+</style>
+<script src="~/js/sales/activity/saleadvice.js"></script>
+@section Scripts {
+    <script>
+
+        // ============================================================
+        // STATE
+        // ============================================================
+        var modal = null, isEdit = false;
+        var gridColumns = [];
+        var partyData = [];          // all parties (for name lookup in grid)
+        var agentData = [];          // only PT_TYPE = 'A' (for combo)
+        var productData = [];        // sirf Sugar (new rows ke liye)
+        var allProductData = [];     // saari products (purana saved product edit mein dikhane ke liye)
+        var productGradeData = [];
+        var seasonData = [];
+        var rowSeq = 0;
+
+        // Season dropdown chahiye to yahan lookup URL aur field names bhar do. Khali URL = fixed list.
+        var seasonData = [];
+        var currentFinancialYearId = '@ViewBag.FinancialYearID';
+
+
+        function loadJson(url) {
+            return new Promise(function (resolve) {
+
+                $.ajax({
+                    url: url + '?_=' + new Date().getTime(),
+                    type: 'GET',
+                    cache: false,
+
+                    success: function (r) {
+                        resolve(r.result || []);
+                    },
+
+                    error: function (xhr) {
+                        console.error('Lookup loading failed:', url, xhr);
+                        resolve([]);
+                    }
+                });
+
+            });
+        }
+
+        var lookupsReady = Promise.all([
+
+            // Products
+            loadJson('/sales/master/product/GetAll').then(function (list) {
+
+                allProductData = list || [];
+
+                productData = allProductData.filter(function (p) {
+                    return String(p.pdName || '').trim().toLowerCase() === 'sugar';
+                });
+
+            }),
+
+            // Product Grades
+            loadJson('/sales/master/productgrade/GetAll').then(function (list) {
+                productGradeData = list || [];
+            }),
+
+            // Financial Years
+            loadJson('/Users/GetFinancialYears').then(function (list) {
+
+                seasonData = list || [];
+
+                var current = seasonData.find(function (x) {
+                    return String(x.financialYearID) === String(currentFinancialYearId);
+                });
+
+                currentFinancialYearName = current
+                    ? current.financialYearName
+                    : '';
+            }),
+
+            // Agents
+            loadJson('/sales/activities/sale-advice/GetAgents').then(function (list) {
+
+                agentData = list || [];
+
+                agentCombo = new ej.dropdowns.DropDownList({
+                    dataSource: agentData.map(function (i) {
+                        return {
+                            code: i.code,
+                            text: i.code + ' - ' + i.name
+                        };
+                    }),
+
+                    fields: {
+                        text: 'text',
+                        value: 'code'
+                    },
+
+                    placeholder: 'Select Agent',
+                    allowFiltering: true,
+                    filterType: 'Contains',
+                    showClearButton: true,
+                    popupHeight: '250px'
+                });
+
+                agentCombo.appendTo('#fld_AgentCode');
+
+            })
+
+        ]);
+
+        var canApprove = @(Perms.Has("MANAGE_SALES_SALE_ADVICE_APPROVAL", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var BASE = '/sales/activities/sale-advice-approval/';
+
+        ej.grids.Grid.Inject(ej.grids.Page, ej.grids.Sort, ej.grids.Filter, ej.grids.Toolbar);
+
+        function $id(id) { return document.getElementById(id); }
+        function isBlank(v) { return v === null || v === undefined || v === ''; }
+        function isApproved(x) { return !isBlank(x.approvedBy); }
+        function toDate(v) { if (!v) return null; var d = new Date(v); return isNaN(d.getTime()) ? null : d; }
+
+        function todayStr() {
+            var d = new Date();
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+         function getAgentName(code) {
+            if (isBlank(code)) return '';
+            var a = agentData.find(function(i) { return String(i.code) === String(code); });
+            return a ? a.code + ' - ' + a.name : code;
+        }
+        function afHeaders() {
+            var t = document.querySelector('input[name="__RequestVerificationToken"]');
+            return t ? { 'RequestVerificationToken': t.value } : {};
+        }
+
+        if (!canApprove) $id('btnConfirmApprove').style.display = 'none';
+
+        // ---------------- GRID ----------------
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            columns: [
+                // { type: 'checkbox', width: 50, visible: canApprove },
+                { field: 'dataPeriodName', headerText: 'Financial Year', isPrimaryKey: true, width: 120, textAlign: 'Right' },
+                { field: 'saleAdviceNumber', headerText: 'Sale Deal No', isPrimaryKey: true, width: 120, textAlign: 'Right' },
+                { field: 'status', headerText: 'Status', width: 130, textAlign: 'Center' },
+                { field: 'validFromDate', headerText: 'Valid From', width: 120, type: 'date', format: 'dd/MM/yyyy' },
+                { field: 'validTillDate', headerText: 'Valid Till', width: 120, type: 'date', format: 'dd/MM/yyyy' },
+                 { field: 'agentCode', headerText: 'Agent', width: 180, valueAccessor: function(f, data) { return getAgentName(data.agentCode); } },
+                { field: 'referenceNumber', headerText: 'Reference', width: 150 },
+                { field: 'totalQuantity', headerText: 'Total Quantity', width: 120, textAlign: 'Right', format: 'N1' },
+                { field: 'createdByName', headerText: 'Created By', width: 120, textAlign: 'Right'},
+                { field: 'createdOn', headerText: 'Created On', width: 120, textAlign: 'Right' },
+               
+                { field: 'approvedBy', headerText: 'Approved By', width: 150 },
+                { field: 'approvedDate', headerText: 'Approved Date', width: 130, type: 'date', format: 'dd/MM/yyyy' }
+            ],
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            allowResizing:true,
+            filterSettings: { type: 'Excel' },
+            toolbar: ['Search'],
+            pageSettings: { pageSize: 20 },
+            selectionSettings: {
+                type: 'Single',
+                mode: 'Row',
+                checkboxOnly: false,
+                persistSelection: false
+            },
+            rowSelected: function (args) {
+    if (!args.data) return;
+
+    // Open dialog for both approved and unapproved records
+    openApprove(args.data);
+},
+
+            // Green = Approved, Red = Unapproved
+            queryCellInfo: function(args) {
+                if (args.column.field === 'status') {
+                    args.cell.innerHTML = isApproved(args.data)
+                        ? '<span class="badge text-success"><i class="bi bi-check-circle me-1"></i>Approved</span>'
+                        : '<span class="badge text-danger"><i class="bi bi-x-circle me-1"></i>Unapproved</span>';
+                }
+            },
+
+            // Approved row ka checkbox hide
+            rowDataBound: function(args) {
+                if (isApproved(args.data)) {
+                    var cb = args.row.querySelector('.e-checkbox-wrapper');
+                    if (cb) cb.style.visibility = 'hidden';
+                }
+            },
+
+            // Approved row select na ho
+            // rowSelecting: function (args) {
+            //     var rows = Array.isArray(args.data) ? args.data : [args.data];
+
+            //     if (rows.some(function (r) {
+            //         return r && isApproved(r);
+            //     })) {
+            //         args.cancel = true;
+            //     }
+            // }
+        });
+
+        grid.appendTo('#approvalGrid');
+
+        function loadList() {
+            $.ajax({
+                url: BASE + 'GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function(r) {
+                    console.log(r.result)
+                    grid.dataSource = (r.result || []).map(function(x) {
+                        x.validFromDate = toDate(x.validFromDate);
+                        x.validTillDate = toDate(x.validTillDate);
+                        x.approvedDate = toDate(x.approvedDate);
+                        x.status = isApproved(x) ? 'Approved' : 'Unapproved';
+                        return x;
+                    });
+                },
+                error: function(x) {
+                    console.error(x);
+                    AlertBox('Unable to load Sale Advice.', 'error');
+                }
+            });
+        }
+
+        loadList();
+
+        // ---------------- APPROVE ----------------
+        var selectedItems = [];
+
+        function getApproveModal() {
+            return bootstrap.Modal.getOrCreateInstance($id('approveModal'));
+        }
+        function resetApprovalDetails() {
+            var body = $id('saleAdviceDetailBody');
+
+            if (!body) return;
+
+            body.querySelectorAll('tr').forEach(function (row) {
+
+                ['_productCombo', '_gradeCombo', '_seasonCombo'].forEach(function (key) {
+
+                    if (row[key]) {
+                        try {
+                            row[key].destroy();
+                        } catch (e) {
+                            console.warn('Combo destroy error:', e);
+                        }
+
+                        row[key] = null;
+                    }
+                });
+
+            });
+
+            // Remove all previous detail rows
+            body.innerHTML = '';
+        }
+      async function openApprove(item) {
+            console.log(item)
+
+    if (!item) return;
+
+    var approved = isApproved(item);
+
+    try {
+
+        await lookupsReady;
+
+        var response = await fetch(
+            '/sales/activities/sale-advice/GetById?id=' +
+            encodeURIComponent(item.saleAdviceNumber) +
+            '&DataPeriod=' +
+            encodeURIComponent(item.dataPeriod),
+            {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error('Unable to load Sale Advice details.');
+        }
+
+        var saleAdvice = await response.json();
+
+        // Clear previous record details
+        resetApprovalDetails();
+
+        // Bind header fields
+        fillForm(saleAdvice);
+
+        // Created Information
+        $id('approvalCreatedByName').value =
+            saleAdvice.createdByName || '';
+
+        $id('approvalCreatedOn').value =
+            saleAdvice.createdOn
+                ? formatDate(saleAdvice.createdOn)
+                : '';
+
+        // Store identifiers
+        $id('editSaleAdviceId').value = item.saleAdviceNumber;
+        $id('editDataPeriod').value = item.dataPeriod;
+
+        // Bind detail rows
+        if (saleAdvice.details && saleAdvice.details.length) {
+
+            saleAdvice.details.forEach(function (detail) {
+                addSaleAdviceDetailRow(detail);
+            });
+
+        } else {
+            addSaleAdviceDetailRow();
+        }
+
+        // Approved / Unapproved handling
+        var approveButton = $id('btnConfirmApprove');
+
+        if (approved) {
+
+            // Already approved: Show existing approval information
+            $id('approveModalTitle').textContent =
+                'View Approved Sugar Sale Deal';
+
+            approveButton.style.display = 'none';
+
+        } else {
+
+            // Pending approval
+            $id('approveModalTitle').textContent =
+                'Approve Sugar Sale Deal';
+
+            $id('fld_ApprovedBy').value = '@currentUser';
+            $id('fld_ApprovedDate').value = todayStr();
+
+            // Show button only if user has approval permission
+            approveButton.style.display = canApprove ? '' : 'none';
+        }
+
+        // Both approved and unapproved records are readonly
+        lockApprovalForm();
+
+        // Open dialog
+        getApproveModal().show();
+
+    }
+    catch (error) {
+
+        console.error('Approval details loading error:', error);
+
+        AlertBox(
+            error.message || 'Unable to load Sale Advice.',
+            'error'
+        );
+    }
+}
+
+        function fillForm(row) {
+            $id('fld_SaleAdviceNumber').value = row.saleAdviceNumber ?? '';
+            $id('fld_ValidFromDate').value = formatDateForInput(row.validFromDate);
+            $id('fld_ValidTillDate').value = formatDateForInput(row.validTillDate);
+            $id('fld_ReferenceNumber').value = row.referenceNumber ?? '';
+            $id('fld_ApprovedBy').value = row.approvedBy ?? '';
+            $id('fld_ApprovedDate').value = formatDateForInput(row.approvedDate);
+            $id('fld_TotalQuantity').value = row.totalQuantity ?? '';
+            if (agentCombo) agentCombo.value = isBlank(row.agentCode) ? null : row.agentCode;
+        }
+
+       
+        function freshInput(row, cell) {
+            var td = row.querySelector('[data-cell="' + cell + '"]');
+            var id = 'sad_' + cell + '_' + (++rowSeq);
+            td.innerHTML = '<input type="text" id="' + id + '" class="form-control form-control-sm" />';
+            return '#' + id;
+        }
+
+        function buildProductCombo(row, selectedProduct) {
+            if (row._productCombo) {
+                try { row._productCombo.destroy(); } catch (e) { }
+                row._productCombo = null;
+            }
+
+            var sel = freshInput(row, 'product');
+
+            // Sugar list. Purana saved product Sugar na ho to bhi dikhe (edit mein blank na ho)
+            var list = productData.slice();
+            if (!isBlank(selectedProduct) && !list.some(function (p) { return String(p.pdCode) === String(selectedProduct); })) {
+                var old = allProductData.find(function (p) { return String(p.pdCode) === String(selectedProduct); });
+                if (old) list.push(old);
+            }
+
+            // NOTE: textField / valueField apne Product DTO ke hisaab se check kar lo
+            row._productCombo = createLookupCombo(sel, list, 'Product', {
+                textField: 'pdName',
+                valueField: 'pdCode',
+                concatFields: true
+            });
+
+            if (!row._productCombo) return;
+
+            // Sirf ek hi product (Sugar) hai -> auto-select
+            if (isBlank(selectedProduct) && productData.length === 1) {
+                selectedProduct = productData[0].pdCode;
+            }
+            if (!isBlank(selectedProduct)) row._productCombo.value = selectedProduct;
+
+            // Product badle to grade list refresh.
+            // Programmatic value set par (edit load) grade dobara build NA ho, warna saved grade ud jata hai.
+            row._productCombo.addEventListener('change', function (args) {
+                if (args && args.isInteraction === false) return;
+                var v = row._productCombo.value;
+                if (String(isBlank(v) ? '' : v) === String(row._gradeProduct || '')) return;
+                buildGradeCombo(row, v, null);
+            });
+        }
+
+        // ---------- GRADE (selected product ke) ----------
+        function buildGradeCombo(row, productCode, selectedGrade) {
+            if (row._gradeCombo) {
+                try { row._gradeCombo.destroy(); } catch (e) { }
+                row._gradeCombo = null;
+            }
+
+            var sel = freshInput(row, 'grade');
+
+            row._gradeProduct = isBlank(productCode) ? '' : String(productCode);
+
+            var list = isBlank(productCode)
+                ? []
+                : productGradeData.filter(function (g) {
+                    return String(g.pgCode) === String(productCode);
+                });
+
+            row._gradeCombo = createLookupCombo(sel, list, 'Product Grade', {
+                textField: 'pgName',
+                valueField: 'pgGrade',
+                concatFields: true
+            });
+
+            if (row._gradeCombo && !isBlank(selectedGrade)) {
+                row._gradeCombo.value = selectedGrade;
+            }
+        }
+
+        function buildSeasonControl(row, selectedSeason) {
+
+            var sel = freshInput(row, 'season');
+            row._seasonSel = sel;
+
+            var data = seasonData.map(function (year) {
+                return {
+                    text: year.financialYearName,
+                    value: year.financialYearName
+                };
+            });
+
+            row._seasonCombo = createLookupCombo(sel, data, 'Season', {
+                textField: 'text',
+                valueField: 'value',
+                concatFields: false
+            });
+
+            if (row._seasonCombo) {
+
+                // Edit: previously saved Season
+                if (!isBlank(selectedSeason)) {
+                    row._seasonCombo.value = selectedSeason;
+                }
+                // Create: current Financial Year
+                else if (!isBlank(currentFinancialYearName)) {
+                    row._seasonCombo.value = currentFinancialYearName;
+                }
+            }
+        }
+
+        function addSaleAdviceDetailRow(detail) {
+            detail = detail || {};
+            var body = $id('saleAdviceDetailBody');
+            if (!body) return;
+
+            var row = document.createElement('tr');
+            row.innerHTML =
+                '<td><input type="number" class="form-control form-control-sm" data-field="serialNumber" readonly /></td>' +
+                '<td data-cell="product"></td>' +
+                '<td data-cell="grade"></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="quantity" step="0.01" min="0" /></td>' +
+                '<td><input type="number" class="form-control form-control-sm" data-field="rate" step="0.00001" min="0" /></td>' +
+                '<td data-cell="season"></td>' +
+                '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btnRemoveSaleAdviceDetail" title="Remove"><i class="bi bi-trash"></i></button></td>';
+
+            body.appendChild(row);
+
+            row.querySelector('[data-field="quantity"]').value = detail.quantity ?? '';
+            row.querySelector('[data-field="rate"]').value = detail.rate ?? '';
+
+            buildProductCombo(row, detail.productCode);
+            // Product auto-select (Sugar) ho sakta hai, isliye combo ki value se grades load karo
+            buildGradeCombo(row,
+                row._productCombo && !isBlank(row._productCombo.value) ? row._productCombo.value : detail.productCode,
+                detail.productGradeCode);
+            buildSeasonControl(row, detail.season);
+
+            // Saved row (Edit) mein Product aur Grade readonly. Edit mein nayi row add karo to editable rahegi.
+            if (isEdit && !isBlank(detail.productCode)) {
+                [row._productCombo, row._gradeCombo].forEach(function (c) { if (c) c.readonly = true; });
+            }
+
+            renumberSaleAdviceDetails();
+            // if (!isEdit) {
+            //     recalcTotalQuantity();
+            // }
+
+        }
+        function renumberSaleAdviceDetails() {
+            $id('saleAdviceDetailBody').querySelectorAll('tr').forEach(function (row, i) {
+                row.querySelector('[data-field="serialNumber"]').value = i + 1;
+            });
+        }
+        function lockApprovalForm() {
+
+            var modal = $id('approveModal');
+
+            // Disable all input fields
+            modal.querySelectorAll('input, select, textarea').forEach(function (el) {
+                el.disabled = true;
+            });
+
+            // Disable Syncfusion controls
+            if (agentCombo) {
+                agentCombo.enabled = false;
+            }
+
+            $id('saleAdviceDetailBody').querySelectorAll('tr').forEach(function (row) {
+
+                ['_productCombo', '_gradeCombo', '_seasonCombo'].forEach(function (key) {
+
+                    if (row[key]) {
+                        row[key].enabled = false;
+                    }
+
+                });
+
+            });
+
+            // Hide Add Detail button
+            $id('btnAddSaleAdviceDetail').style.display = 'none';
+
+            // Hide Remove buttons
+            $id('saleAdviceDetailBody')
+                .querySelectorAll('.btnRemoveSaleAdviceDetail')
+                .forEach(function (btn) {
+                    btn.style.display = 'none';
+                });
+
+            // Approved By and Date are displayed as readonly
+            $id('fld_ApprovedBy').disabled = false;
+            $id('fld_ApprovedDate').disabled = false;
+
+            $id('fld_ApprovedBy').readOnly = true;
+            $id('fld_ApprovedDate').readOnly = true;
+        }
+        function formatDate(value) {
+            if (!value) return '';
+
+            var d = new Date(value);
+
+            if (isNaN(d.getTime())) return '';
+
+            return String(d.getDate()).padStart(2, '0') + '/' +
+                String(d.getMonth() + 1).padStart(2, '0') + '/' +
+                d.getFullYear();
+        }
+
+        function confirmApprove() {
+            var dt = $id('fld_ApprovedDate').value;
+            var adviceno = $id('editSaleAdviceId').value;
+            var dataperiod = $id('editDataPeriod').value;
+            // $id('err_ApprovedDate').textContent = '';
+
+            // if (!dt) {
+            //     $id('err_ApprovedDate').textContent = 'Approved Date is required.';
+            //     return;
+            // }
+
+            // approvedBy nahi bhejna, server login user ka naam khud lagata hai
+            var dto = {
+                approvedDate: dt,
+                SaleAdviceNumber :adviceno,
+                dataPeriod: dataperiod
+            };             
+
+            var btn = $id('btnConfirmApprove');
+            btn.disabled = true;
+            btn.textContent = 'Approving...';
+
+            $.ajax({
+                url: BASE + 'Approve',
+                method: 'POST',
+                contentType: 'application/json',
+                headers: afHeaders(),
+                data: JSON.stringify(dto)
+            })
+                .done(function(r) {
+                    AlertBox(r.message, r.success ? 'success' : 'error');
+
+                    if (r.success) {
+                        getApproveModal().hide();
+                        grid.clearSelection();
+                        loadList();
+                    }
+                })
+                .fail(function(x) {
+                    AlertBox((x.responseJSON && x.responseJSON.error) || 'Approve failed.', 'error');
+                })
+                .always(function() {
+                    btn.disabled = false;
+                    btn.textContent = 'Approve';
+                });
+        }
+    </script>
+}

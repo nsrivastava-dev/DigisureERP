@@ -1,0 +1,1257 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Voucher";
+}
+<style>
+    .voucher-page-header {
+        margin: 0 0 .5rem;
+    }
+
+        .voucher-page-header h3 {
+            margin-bottom: .1rem;
+            font-weight: 700;
+            font-size: 1.25rem;
+        }
+
+        .voucher-page-header .text-secondary {
+            font-size: 12.5px;
+        }
+
+    .wizard-steps {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        margin: 0 0 .75rem;
+        background: var(--tblr-bg-surface);
+        border: 1px solid var(--tblr-border-color);
+        border-radius: var(--tblr-border-radius-lg);
+        padding: .5rem .875rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+
+    .wizard-step {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        cursor: pointer;
+        padding: .3rem .6rem;
+        border-radius: var(--tblr-border-radius);
+        transition: background .15s;
+    }
+
+        .wizard-step:hover {
+            background: var(--tblr-active-bg);
+        }
+
+    .wizard-step-num {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 700;
+        flex-shrink: 0;
+        background: var(--tblr-border-color);
+        color: var(--tblr-secondary);
+        transition: background .2s, color .2s;
+    }
+
+    .wizard-step.active .wizard-step-num {
+        background: var(--tblr-primary);
+        color: #fff;
+    }
+
+    .wizard-step-label {
+        font-size: 13px;
+        line-height: 1.25;
+    }
+
+    .wizard-step-title {
+        font-weight: 600;
+        color: var(--tblr-body-color);
+    }
+
+    .wizard-step-sub {
+        font-size: 11px;
+        color: var(--tblr-secondary);
+    }
+
+    .wizard-divider {
+        width: 32px;
+        height: 2px;
+        background: var(--tblr-border-color);
+        flex-shrink: 0;
+    }
+
+    .wizard-panel {
+        display: none;
+    }
+
+        .wizard-panel.active {
+            display: block;
+        }
+
+        .wizard-panel .view-header {
+            margin-bottom: .5rem;
+        }
+
+        .wizard-panel .card {
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+        }
+</style>
+
+<div class="voucher-page-header">
+    <h3><i class="bi bi-journal-richtext me-2 text-primary"></i>Voucher Entry List </h3>
+    <div class="text-secondary">Edit and manage vouchers and their line-wise entries</div>
+</div>
+
+<div class="wizard-steps">
+    <div class="wizard-step active" id="step-tab-1" onclick="goToStep(1)">
+        <div class="wizard-step-num">1</div>
+        <div class="wizard-step-label">
+            <div class="wizard-step-title">Voucher</div>
+            <div class="wizard-step-sub">Header</div>
+        </div>
+    </div>
+    <div class="wizard-divider"></div>
+    <div class="wizard-step" id="step-tab-2" onclick="goToStep(2)">
+        <div class="wizard-step-num">2</div>
+        <div class="wizard-step-label">
+            <div class="wizard-step-title">Voucher Detail</div>
+            <div class="wizard-step-sub">Lines</div>
+        </div>
+    </div>
+</div>
+
+<div class="wizard-panel active" id="panel-1">
+    <div class="view-header">
+        <h4>
+            <i class="bi bi-journal-text me-2 text-primary"></i>
+            Voucher
+        </h4>
+
+        <div class="d-flex gap-2">
+
+            <select id="voucherTypeFilter" class="form-select" style="width:170px;" onchange="applyVoucherTypeFilter(this.value)">
+                <option value="">All Vouchers</option>
+                <option value="C">Cash</option>
+                <option value="B">Bank</option>
+                <option value="B:20">Bank Payment</option>
+                <option value="B:21">Bank Receipt</option>
+                <option value="J">Journal</option>
+            </select>
+
+            <select id="salesReceiptFilter" class="form-select" style="width:200px; display:none;"
+                    onchange="applySalesReceiptFilter(this.value)">
+                <option value="">Sales Receipt: All</option>
+                <option value="generated">Generated</option>
+                <option value="notgenerated">Not Generated</option>
+            </select>
+
+            @if (Perms.Has("MANAGE_FINANCE_VOUCHER_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Add))
+            {
+                <a href="/Finance/Activities/VoucherEntry/Cash" class="btn btn-success">
+                    <i class="bi bi-cash me-1"></i> Cash
+                </a>
+                <a href="/Finance/Activities/VoucherEntry/Bank" class="btn btn-primary">
+                    <i class="bi bi-bank me-1"></i> Bank
+                </a>
+                <a href="/Finance/Activities/VoucherEntry/Journal" class="btn btn-warning">
+                    <i class="bi bi-journal-text me-1"></i> Journal
+                </a>
+            }
+
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-body p-0"><div id="voucherGrid"></div></div>
+    </div>
+</div>
+
+<div class="wizard-panel" id="panel-2">
+    <div class="view-header">
+        <h4><i class="bi bi-list-columns-reverse me-2 text-primary"></i>Voucher Detail</h4>
+        <select id="voucherDetailTypeFilter" class="form-select" style="width:170px;" onchange="applyVoucherTypeFilter(this.value)">
+            <option value="">All Vouchers</option>
+            <option value="C">Cash</option>
+            <option value="B">Bank</option>
+            <option value="J">Journal</option>
+        </select>
+    </div>
+
+    <div class="card" id="vd-grid-card">
+        <div class="card-body p-0"><div id="voucherDetailGrid"></div></div>
+    </div>
+</div>
+
+<div class="modal fade" id="voucherModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-lg-down" id="voucherModalDialog" style="max-width: 1240px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="voucherModalTitle">Edit Voucher</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row gx-4">
+                    <div class="col-lg-6" id="voucherHeaderCol">
+                        <h6 class="text-secondary text-uppercase" style="font-size:11px;letter-spacing:.04em;">Voucher</h6>
+                        @await Html.PartialAsync("~/Views/Finance/Activities/Voucher/VoucherForm.cshtml")
+                    </div>
+                    <div class="col-lg-6" id="voucherDetailCol" style="display:none">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <h6 class="text-secondary text-uppercase mb-0" style="font-size:11px;letter-spacing:.04em;">Voucher Detail</h6>
+                            <span class="badge bg-primary-lt" id="pendingLinesCountBadge" style="display:none"></span>
+                        </div>
+                        <div class="text-secondary mb-2" style="font-size:12px;">
+                            Fill in a line below and click <strong>Add Line</strong> to queue it — repeat for as many lines as you need. Everything queued here (plus anything left filled in below) is saved together with the Voucher when you click <strong>Save</strong>.
+                        </div>
+
+                        <fieldset class="border rounded p-2 mb-2">
+                            <legend class="float-none w-auto px-2 fs-6 mb-2">Transaction</legend>
+                            <div class="row gx-2">
+                                <div class="col-md-5 mb-2">
+                                    <label class="form-label mb-1">A/c</label>
+                                    <input id="fld_PdAcCode" class="form-control form-control-sm sync-clear" type="text" />
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label class="form-label mb-1">Amount</label>
+                                    <input id="fld_PdAmount" class="form-control form-control-sm" type="number" step="0.01" />
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <label class="form-label mb-1">Quantity</label>
+                                    <input id="fld_PdQty" class="form-control form-control-sm" type="number" step="0.01" />
+                                </div>
+                                <div class="col-md-1 mb-2">
+                                    <label class="form-label d-block mb-1">Dr</label>
+                                    <div class="form-check">
+                                        <input id="fld_PdDbCr" class="form-check-input" type="checkbox" />
+                                    </div>
+                                </div>
+                                <div class="col-md-1 mb-2">
+                                    <label class="form-label d-block mb-1">Contra</label>
+                                    <div class="form-check">
+                                        <input id="fld_PdContra" class="form-check-input" type="checkbox" />
+                                    </div>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="border rounded p-2 mb-2">
+                            <legend class="float-none w-auto px-2 fs-6 mb-2">Cost Centre</legend>
+                            <div class="row gx-2">
+                                <div class="col-md-5 mb-2">
+                                    <label class="form-label mb-1">Detail Head</label>
+                                    <input id="fld_PdCcDetail" class="form-control form-control-sm sync-clear" type="text" />
+                                </div>
+                                <div class="col-md-5 mb-2">
+                                    <label class="form-label mb-1">Cost Centre</label>
+                                    <input id="fld_PdCcCode" class="form-control form-control-sm sync-clear" type="text" />
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <label class="form-label mb-1">Tag</label>
+                                    <input id="fld_PdTag" class="form-control form-control-sm" type="number" />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="border rounded p-2 mb-2">
+                            <legend class="float-none w-auto px-2 fs-6 mb-2">Narration &amp; Receipt</legend>
+                            <div class="row gx-2">
+                                <div class="col-md-6 mb-2">
+                                    <label class="form-label mb-1">Narration</label>
+                                    <input id="fld_PdNarr1" class="form-control form-control-sm mb-1" type="text" maxlength="50" />
+                                    <input id="fld_PdNarr2" class="form-control form-control-sm" type="text" maxlength="50" />
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label class="form-label mb-1">Receipt No.</label>
+                                    <input id="fld_PdRcptNo" class="form-control form-control-sm" type="number" />
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label class="form-label mb-1">Receipt Dt</label>
+                                    <input id="fld_PdRcptDate" class="form-control form-control-sm" type="date" />
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <label class="form-label mb-1">Ref.No.</label>
+                                    <input id="fld_PdRefNo" class="form-control form-control-sm" type="number" />
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <label class="form-label mb-1">Ref. Date</label>
+                                    <input id="fld_PdRefDate" class="form-control form-control-sm" type="date" />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="border rounded p-2 mb-2">
+                            <legend class="float-none w-auto px-2 fs-6 mb-2">Cheque &amp; Bank</legend>
+                            <div class="row gx-2">
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">Chq. Name</label>
+                                    <input id="fld_PdChqName" class="form-control form-control-sm" type="text" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">Cheque No.</label>
+                                    <input id="fld_PdChqNo" class="form-control form-control-sm" type="text" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">Cheque Dt.</label>
+                                    <input id="fld_PdChqDate" class="form-control form-control-sm" type="date" />
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <label class="form-label mb-1">Bank</label>
+                                    <input id="fld_PdBankCode" class="form-control form-control-sm sync-clear" type="text" />
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label class="form-label mb-1">Bank Date</label>
+                                    <input id="fld_PdBankDate" class="form-control form-control-sm" type="date" />
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label class="form-label mb-1">Bank SrNo</label>
+                                    <input id="fld_PdBankSerial" class="form-control form-control-sm" type="number" />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="border rounded p-2 mb-2">
+                            <legend class="float-none w-auto px-2 fs-6 mb-2">Cross Voucher Reference</legend>
+                            <div class="row gx-2">
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">C.Vch.Type</label>
+                                    <input id="fld_PdCtType" class="form-control form-control-sm sync-clear" type="text" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">C.Vch. No.</label>
+                                    <input id="fld_PdCtNumber" class="form-control form-control-sm" type="number" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">C.Serial No.</label>
+                                    <input id="fld_PdCtSrNo" class="form-control form-control-sm" type="number" />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="border rounded p-2 mb-2">
+                            <legend class="float-none w-auto px-2 fs-6 mb-2">Bill / PO Reference</legend>
+                            <div class="row gx-2">
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">B.Vch.Type</label>
+                                    <input id="fld_PdBillVchType" class="form-control form-control-sm sync-clear" type="text" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">B.Vch. No</label>
+                                    <input id="fld_PdBillVchNumber" class="form-control form-control-sm" type="number" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">B.Vch Srno</label>
+                                    <input id="fld_PdBillVchSrno" class="form-control form-control-sm" type="number" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">Bill No</label>
+                                    <input id="fld_PdBillNo" class="form-control form-control-sm" type="text" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label mb-1">Bill.Date</label>
+                                    <input id="fld_PdBillDate" class="form-control form-control-sm" type="date" />
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <label class="form-label mb-1">Po.No</label>
+                                    <input id="fld_PdPoNo" class="form-control form-control-sm" type="text" />
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <label class="form-label mb-1">Po.Date</label>
+                                    <input id="fld_PdPoDate" class="form-control form-control-sm" type="date" />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <button type="button" class="btn btn-outline-primary btn-sm w-100 mb-2" onclick="addPendingDetailLine()"><i class="bi bi-plus-lg"></i> Add This Line to the List</button>
+
+                        <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+                            <table class="table table-sm table-vcenter mb-0">
+                                <thead>
+                                    <tr><th>Sr.</th><th>A/c</th><th class="text-end">Amount</th><th class="text-center">Dr/Cr</th><th>Narration</th><th></th></tr>
+                                </thead>
+                                <tbody id="pendingDetailLinesBody">
+                                    <tr id="pendingDetailLinesEmpty"><td colspan="6" class="text-center text-muted py-3">No lines added yet</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveVoucher()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var voucherModal = null;
+        var isEditVoucher = false;
+        var voucherList = [];
+        var voucherDetailList = [];
+        var accountsLookup = [];
+        var costCentresLookup = [];
+        var voucherTypesLookup = [];
+        var transactionTypesLookup = [];
+        var detailCostHeadsLookup = [];
+        var pendingDetailLines = [];
+        var originalDetailSrNos = [];
+        var currentEditingIndex = null;
+        var currentVoucherDataPeriod = null;
+
+        function setDateValue(id, value) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.value = value ? value.substring(0, 10) : '';
+        }
+
+        function goToStep(n) {
+            for (var i = 1; i <= 2; i++) {
+                document.getElementById('panel-' + i).classList.toggle('active', i === n);
+                document.getElementById('step-tab-' + i).classList.toggle('active', i === n);
+            }
+        }
+
+        // ============================================================
+        // LOOKUPS (display names in the grids)
+        // ============================================================
+
+        function loadLookup(url, target, done) {
+            $.get(url, function (r) {
+                var list = Array.isArray(r) ? r : ((r && r.result) || []);
+                target.push.apply(target, list);
+                if (done) done();
+            });
+        }
+
+        loadLookup('/finance/master/accounts/GetLookup', accountsLookup, function () { voucherDetailGrid.refresh(); });
+        loadLookup('/Finance/Master/DetailCostHead/GetLookup', detailCostHeadsLookup, function () { voucherDetailGrid.refresh(); });
+
+        function loadCostCentresLookup() {
+            $.get('/Finance/Master/CostCentre/GetAll', function (r) { costCentresLookup = (r && r.result) || r || []; voucherDetailGrid.refresh(); });
+        }
+        loadCostCentresLookup();
+
+        function voucherTypeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = voucherTypesLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function transactionTypeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = transactionTypesLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function accountDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = accountsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function detailHeadDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = detailCostHeadsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function costCentreDisplay(ccCode, ccDetail) {
+            if (ccCode === null || ccCode === undefined || ccCode === '') return '';
+            var row = costCentresLookup.find(function (r) { return String(r.costCentreCode) === String(ccCode) && String(r.costCentreDetailHead) === String(ccDetail); });
+            return row ? (ccCode + ' — ' + (row.costCentreName || '')) : String(ccCode);
+        }
+
+        function voucherHeaderField(detailRow, headerField, mode) {
+            var v = voucherList.find(function (r) {
+                return r.type === detailRow.type && r.number === detailRow.number && r.dataPeriod === detailRow.dataPeriod;
+            });
+            if (!v) return '';
+            var val = v[headerField];
+            if (mode === 'date' && val) return new Date(val).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            return val;
+        }
+
+        // ============================================================
+        // EDIT MODAL COMBOS (voucher header + pending line panel)
+        // ============================================================
+
+        var voucherTypeCombo = createLookupCombo("#fld_VType", "/finance/Master/vouchertype/GetLookup", "Voucher Type",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { voucherTypesLookup.push.apply(voucherTypesLookup, list); voucherGrid.refresh(); }
+            }
+        );
+        var transactionCombo = createLookupCombo("#fld_VTransaction", "/finance/master/transactiontype/GetLookup", "Transaction Type",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { transactionTypesLookup.push.apply(transactionTypesLookup, list); voucherGrid.refresh(); }
+            }
+        );
+        var bhCodeCombo = createLookupCombo("#fld_VBhCode", "/finance/master/bsheet/GetLookup", "Balance Sheet",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+
+        var pdAcCodeCombo = createLookupCombo("#fld_PdAcCode", "/finance/master/accounts/GetLookup", "A/c",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var pdCcDetailCombo = createLookupCombo("#fld_PdCcDetail", "/Finance/Master/DetailCostHead/GetLookup", "Detail Head",
+            {
+                textField: "name",
+                valueField: "id",
+                change: function () { populatePdCostCentreCodeDropdown(pdCcDetailCombo.value); }
+            }
+        );
+        var pdCcCodeCombo = createLookupCombo("#fld_PdCcCode", [], "Cost Centre",
+            {
+                textField: "displayText",
+                valueField: "costCentreCode"
+            }
+        );
+        function populatePdCostCentreCodeDropdown(detailHead) {
+            var matches = costCentresLookup
+                .filter(function (r) { return String(r.costCentreDetailHead) === String(detailHead); })
+                .map(function (r) { return { costCentreCode: r.costCentreCode, costCentreName: r.costCentreName, displayText: r.costCentreCode + ' — ' + (r.costCentreName || '') }; });
+            pdCcCodeCombo.dataSource = matches;
+            pdCcCodeCombo.dataBind();
+            pdCcCodeCombo.enabled = !!detailHead;
+            pdCcCodeCombo.value = null;
+        }
+        var pdBankCodeCombo = createLookupCombo("#fld_PdBankCode", "/finance/master/bank/GetLookup", "Bank",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var pdCtTypeCombo = createLookupCombo("#fld_PdCtType", "/finance/Master/vouchertype/GetLookup", "Voucher Type",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var pdBillVchTypeCombo = createLookupCombo("#fld_PdBillVchType", "/finance/Master/vouchertype/GetLookup", "Voucher Type",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+
+        // ============================================================
+        // PERMISSIONS
+        // ============================================================
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_VOUCHER", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_VOUCHER", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+        var canEntryEdit  = @(Perms.Has("MANAGE_FINANCE_VOUCHER_ENTRY", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+
+        // ============================================================
+        // VOUCHER GRID (header)
+        // ============================================================
+
+        var voucherGridCols = [];
+        (function () {
+            var tmpl = '';
+            if (canEntryEdit || canEditPerm)
+                tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEditVoucher(&quot;${dataPeriod}~~${type}~~${number}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm)
+                tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteVoucher(&quot;${dataPeriod}~~${type}~~${number}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) voucherGridCols.unshift({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+        voucherGridCols.push(
+            { field: 'type', headerText: 'Type', width: 140, valueAccessor: function (field, data) { return voucherTypeDisplay(data[field]); } },
+            { field: 'number', headerText: 'Number', isPrimaryKey: true, width: 100 },
+            { field: 'date', headerText: 'Date', width: 130, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'transactions', headerText: 'Trans. Type', width: 160, valueAccessor: function (field, data) { return transactionTypeDisplay(data[field]); } },
+            { field: 'narration', headerText: 'Narration', width: 220 },
+            {
+                field: 'salesReceiptNo', headerText: 'Sales Receipt', width: 130, textAlign: 'Center',
+                valueAccessor: function (field, data) { return data[field] ? ('No. ' + data[field]) : '-'; }
+            }
+        );
+
+        var voucherGrid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true, allowSorting: true, allowFiltering: true,
+            allowResizing: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: ['Search', { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' }, { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' }, { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+            toolbarClick: function (args) {
+                if (args.item.id === 'Excel') window.location.href = '/Finance/Activities/Voucher/ReportExcel';
+                else if (args.item.id === 'PDF') window.location = '/Finance/Activities/Voucher/ReportPdf';
+                else if (args.item.id === 'Refresh') loadVoucherList();
+            },
+            columns: voucherGridCols
+        });
+        voucherGrid.appendTo('#voucherGrid');
+        voucherGrid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) input.placeholder = col.headerText;
+            });
+        };
+        setTimeout(function () { loadVoucherList(); }, 300);
+
+        // ============================================================
+        // FILTERS
+        // ============================================================
+
+        // filter "B" = Bank, "B:20" = Bank Payment, "B:21" = Bank Receipt
+        function matchesVoucherFilter(type, transaction, filter) {
+            if (!filter) return true;
+            var parts = filter.split(':');
+            if (String(type || '').trim().toUpperCase() !== parts[0]) return false;
+            return parts.length < 2 || String(transaction) === parts[1];
+        }
+
+        function getFilteredVouchers() {
+            var f = (document.getElementById('voucherTypeFilter') || {}).value || '';
+            if (!f) return voucherList;
+            return voucherList.filter(function (r) {
+                return matchesVoucherFilter(r.type, r.transactions, f);
+            });
+        }
+
+        function getFilteredVoucherDetails() {
+            var f = (document.getElementById('voucherDetailTypeFilter') || {}).value || '';
+            if (!f) return voucherDetailList;
+            var txnByKey = {};
+            voucherList.forEach(function (v) {
+                txnByKey[[v.dataPeriod, v.type, v.number].join('~~')] = v.transactions;
+            });
+
+            return voucherDetailList.filter(function (r) {
+                var txn = txnByKey[[r.dataPeriod, r.type, r.number].join('~~')];
+                return matchesVoucherFilter(r.type, txn, f);
+            });
+        }
+
+        // One filter for both tabs: keep the two dropdowns in sync
+        function applyVoucherTypeFilter(value) {
+            ['voucherTypeFilter', 'voucherDetailTypeFilter'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el && value !== undefined) el.value = value;
+            });
+            updateSalesReceiptFilterVisibility();
+            applyVoucherGridFilters();
+            if (typeof voucherDetailGrid !== 'undefined') {
+                voucherDetailGrid.dataSource = getFilteredVoucherDetails();
+                voucherDetailGrid.refresh();
+            }
+        }
+
+        // Preselect filter from the page the user came from (?type=C|B|J)
+        (function () {
+            var p = new URLSearchParams(window.location.search);
+            var t = (p.get('type') || '').trim().toUpperCase();
+            var txn = (p.get('txn') || '').trim();
+            if (['C', 'B', 'J'].indexOf(t) < 0) return;
+            var value = (t === 'B' && (txn === '20' || txn === '21')) ? ('B:' + txn) : t;
+            ['voucherTypeFilter', 'voucherDetailTypeFilter'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.value = value;
+            });
+        })();
+
+        // Sales Receipt filter: only for Bank Receipt (B:21)
+        function updateSalesReceiptFilterVisibility() {
+            var f = (document.getElementById('voucherTypeFilter') || {}).value;
+            var el = document.getElementById('salesReceiptFilter');
+            if (!el) return;
+
+            var show = (f === 'B:21');
+            el.style.display = show ? '' : 'none';
+            if (!show) el.value = '';
+        }
+
+        function applySalesReceiptFilter() {
+            applyVoucherGridFilters();
+        }
+
+        function applyVoucherGridFilters() {
+            var list = getFilteredVouchers();
+            var f = (document.getElementById('voucherTypeFilter') || {}).value;
+            var s = (document.getElementById('salesReceiptFilter') || {}).value;
+
+            if (f === 'B:21' && s === 'generated')
+                list = list.filter(function (v) { return v.salesReceiptNo; });
+            if (f === 'B:21' && s === 'notgenerated')
+                list = list.filter(function (v) { return !v.salesReceiptNo; });
+
+            voucherGrid.dataSource = list;
+            voucherGrid.refresh();
+        }
+
+        // ============================================================
+        // LOAD LISTS
+        // ============================================================
+
+        function loadVoucherList() {
+            $.ajax({
+                url: '/Finance/Activities/Voucher/GetAll?_=' + new Date().getTime(), type: 'GET', cache: false,
+                success: function (r) {
+                    voucherList = r.result || [];
+                    applyVoucherGridFilters();
+                },
+                error: function (xhr) {
+                    console.error('Failed to load Voucher list:', xhr.status, xhr.responseText);
+                    AlertBox('Unable to load Voucher list (HTTP ' + xhr.status + '). Check console for details.', 'error');
+                }
+            });
+        }
+
+        function loadVoucherDetailList() {
+            $.ajax({
+                url: '/Finance/Activities/VoucherDetail/GetAll?_=' + new Date().getTime(), type: 'GET', cache: false,
+                success: function (r) {
+                    voucherDetailList = r.result || [];
+
+                    voucherDetailList.forEach(function (d) {
+                        d.rowKey = [d.dataPeriod, d.type, d.number, d.srNo].join('~~');
+                    });
+
+                    voucherDetailGrid.dataSource = getFilteredVoucherDetails();
+                    voucherDetailGrid.refresh();
+
+                    applyVoucherGridFilters();
+                },
+                error: function (xhr) {
+                    console.error('Failed to load Voucher Detail list:', xhr.status, xhr.responseText);
+                    AlertBox('Unable to load Voucher Detail list (HTTP ' + xhr.status + '). Check console for details.', 'error');
+                }
+            });
+        }
+
+        // ============================================================
+        // EDIT VOUCHER
+        // ============================================================
+
+        var voucherEditPages = {
+            'C': '/Finance/Activities/VoucherEntry/Cash',
+            'B': '/Finance/Activities/VoucherEntry/Bank',
+            'J': '/Finance/Activities/VoucherEntry/Journal'
+        };
+
+        function openEditVoucher(id) {
+            var row = voucherList.find(function (r) {
+                return [r.dataPeriod, r.type, r.number].join('~~') === id;
+            });
+
+            if (!row) return;
+
+            var typeCode = String(row.type || '').trim().toUpperCase();
+            var page = voucherEditPages[typeCode];
+
+            if (page) {
+                if (!canEntryEdit) { AlertBox('You do not have permission to edit this voucher.', 'error'); return; }
+                window.location.href = page +
+                    '?voucherType=' + encodeURIComponent(typeCode) +
+                    '&voucherNumber=' + encodeURIComponent(row.number) +
+                    '&dataPeriod=' + encodeURIComponent(row.dataPeriod) +
+                    '&mode=edit';
+                return;
+            }
+            if (!canEditPerm) { AlertBox('You do not have permission to edit this voucher.', 'error'); return; }
+            openEditVoucherModal(id);
+        }
+
+        async function openEditVoucherModal(id) {
+            isEditVoucher = true;
+
+            var row = voucherList.find(function (r) {
+                return [r.dataPeriod, r.type, r.number].join('~~') === id;
+            });
+
+            if (!row) return;
+
+            try {
+                var oldKey = id.split('~~');
+
+                currentVoucherDataPeriod = row.dataPeriod;
+
+                const response = await fetch('/Finance/Activities/Voucher/GetById?dataPeriod=' + encodeURIComponent(oldKey[0]) + '&type=' + encodeURIComponent(oldKey[1]) + '&number=' + encodeURIComponent(oldKey[2]),
+                    {
+                        method: 'GET',
+                        headers: { 'Accept': 'application/json' }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error('Failed to get Voucher details.');
+                }
+
+                const voucher = await response.json();
+
+                fillVoucherForm(voucher);
+
+                clearPendingDetailPanel();
+
+                loadExistingLinesForEdit(voucher.dataPeriod, voucher.type, voucher.number);
+
+                document.getElementById('voucherDetailCol').style.display = '';
+                document.getElementById('voucherHeaderCol').className = 'col-lg-6';
+                document.getElementById('voucherModalDialog').style.maxWidth = '1240px';
+
+                document.querySelectorAll('#voucherModal [data-pk-field]').forEach(function (el) {
+                    el.disabled = true;
+                    el.readOnly = true;
+                });
+
+                voucherTypeCombo.enabled = false;
+
+                document.getElementById('voucherModalTitle').textContent = 'Edit Voucher';
+
+                voucherModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('voucherModal'));
+                voucherModal.show();
+            }
+            catch (error) {
+                console.error('Error loading Voucher:', error);
+                alert(error.message || 'Unable to load Voucher details.');
+            }
+        }
+
+        function loadExistingLinesForEdit(dataPeriod, type, number) {
+            currentEditingIndex = null;
+            var existing = voucherDetailList.filter(function (d) {
+                return d.dataPeriod === dataPeriod && d.type === type && d.number === number;
+            });
+            originalDetailSrNos = existing.map(function (d) { return d.srNo; });
+            pendingDetailLines = existing.map(function (d) {
+                return {
+                    _originalSrNo: d.srNo,
+                    acCode: d.acCode, amount: d.amount, dbCr: d.dbCr, qty: d.qty, contra: d.contra,
+                    ccDetail: d.ccDetail, ccCode: d.ccCode, tag: d.tag,
+                    narr1: d.narr1, narr2: d.narr2,
+                    rcptNo: d.rcptNo, rcptDate: d.rcptDate, refNo: d.refNo, refDate: d.refDate,
+                    chqName: d.chqName, chqNo: d.chqNo, chqDate: d.chqDate,
+                    bankCode: d.bankCode, bankDate: d.bankDate, bankSerial: d.bankSerial,
+                    ctType: d.ctType, ctNumber: d.ctNumber, ctSrNo: d.ctSrNo,
+                    billVchType: d.billVchType, billVchNumber: d.billVchNumber, billVchSrno: d.billVchSrno,
+                    poNo: d.poNo, poDate: d.poDate, billNo: d.billNo, billDate: d.billDate
+                };
+            });
+            renderPendingDetailLines();
+        }
+
+        function clearPendingDetailPanel() {
+            document.querySelectorAll('#voucherDetailCol input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#voucherDetailCol input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            pdAcCodeCombo.value = null;
+            pdCcDetailCombo.value = null;
+            pdCcCodeCombo.dataSource = [];
+            pdCcCodeCombo.dataBind();
+            pdCcCodeCombo.value = null;
+            pdCcCodeCombo.enabled = false;
+            pdBankCodeCombo.value = null;
+            pdCtTypeCombo.value = null;
+            pdBillVchTypeCombo.value = null;
+        }
+
+        function fillVoucherForm(row) {
+            voucherTypeCombo.value = row.type;
+            setValue('fld_VNumber', row.number);
+            setDateValue('fld_VDate', row.date);
+            transactionCombo.value = row.transactions;
+            setValue('fld_VEntry', row.entry);
+            setValue('fld_VPass', row.pass);
+            setValue('fld_VPost', row.post);
+            setValue('fld_VSanction', row.sanction);
+            setValue('fld_VNarration', row.narration);
+            bhCodeCombo.value = row.bhCode;
+            setValue('fld_VEncls', row.encls);
+            setValue('fld_VRtgsNo', row.rtgsNo);
+        }
+
+        function saveVoucher() {
+            autoQueueUnaddedLine();
+
+            var type = voucherTypeCombo.value;
+            var number = parseInt(document.getElementById('fld_VNumber').value) || 0;
+            var date = document.getElementById('fld_VDate').value;
+            var transaction = parseInt(transactionCombo.value) || 0;
+            var entry = document.getElementById('fld_VEntry').value.trim();
+
+            if (!date) { AlertBox('Date is required.', 'error'); return; }
+            if (!transaction) { AlertBox('Trans. Type is required.', 'error'); return; }
+            if (!entry) { AlertBox('Entry is required.', 'error'); return; }
+
+            var dataPeriod = currentVoucherDataPeriod;
+
+            var dto = {
+                dataPeriod: dataPeriod,
+                type: type,
+                number: number,
+                date: date,
+                transactions: transaction,
+                entry: entry,
+                pass: document.getElementById('fld_VPass').value.trim() || null,
+                post: document.getElementById('fld_VPost').value.trim() || null,
+                sanction: document.getElementById('fld_VSanction').value.trim() || null,
+                narration: document.getElementById('fld_VNarration').value.trim() || null,
+                bhCode: parseInt(bhCodeCombo.value) || null,
+                encls: parseInt(document.getElementById('fld_VEncls').value) || null,
+                rtgsNo: parseInt(document.getElementById('fld_VRtgsNo').value) || null
+            };
+
+            $.ajax({
+                url: '/Finance/Activities/Voucher/Update?dataPeriod=' + dataPeriod + '&type=' + type + '&number=' + number,
+                method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                success: function (r) {
+                    if (!r.success) { AlertBox(r.message, 'error'); return; }
+                    voucherModal.hide();
+                    reconcileDetailLines(dataPeriod, type, number, function () {
+                        AlertBox(r.message, 'success');
+                        loadVoucherList();
+                        loadVoucherDetailList();
+                    });
+                },
+                error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+            });
+        }
+
+        // ============================================================
+        // PENDING DETAIL LINES (inside the edit modal)
+        // ============================================================
+
+        function readPendingDetailLineFields() {
+            return {
+                acCode: pdAcCodeCombo.value,
+                amount: parseFloat(document.getElementById('fld_PdAmount').value),
+                dbCr: document.getElementById('fld_PdDbCr').checked,
+                qty: parseFloat(document.getElementById('fld_PdQty').value) || null,
+                contra: document.getElementById('fld_PdContra').checked,
+                ccDetail: pdCcDetailCombo.value || null,
+                ccCode: parseInt(pdCcCodeCombo.value) || null,
+                tag: parseInt(document.getElementById('fld_PdTag').value) || null,
+                narr1: document.getElementById('fld_PdNarr1').value.trim() || null,
+                narr2: document.getElementById('fld_PdNarr2').value.trim() || null,
+                rcptNo: parseInt(document.getElementById('fld_PdRcptNo').value) || null,
+                rcptDate: document.getElementById('fld_PdRcptDate').value || null,
+                refNo: parseInt(document.getElementById('fld_PdRefNo').value) || null,
+                refDate: document.getElementById('fld_PdRefDate').value || null,
+                chqName: document.getElementById('fld_PdChqName').value.trim() || null,
+                chqNo: document.getElementById('fld_PdChqNo').value.trim() || null,
+                chqDate: document.getElementById('fld_PdChqDate').value || null,
+                bankCode: parseInt(pdBankCodeCombo.value) || null,
+                bankDate: document.getElementById('fld_PdBankDate').value || null,
+                bankSerial: parseInt(document.getElementById('fld_PdBankSerial').value) || null,
+                ctType: (pdCtTypeCombo.value || '').trim() || null,
+                ctNumber: parseInt(document.getElementById('fld_PdCtNumber').value) || null,
+                ctSrNo: parseInt(document.getElementById('fld_PdCtSrNo').value) || null,
+                billVchType: (pdBillVchTypeCombo.value || '').trim() || null,
+                billVchNumber: parseInt(document.getElementById('fld_PdBillVchNumber').value) || null,
+                billVchSrno: parseInt(document.getElementById('fld_PdBillVchSrno').value) || null,
+                poNo: document.getElementById('fld_PdPoNo').value.trim() || null,
+                poDate: document.getElementById('fld_PdPoDate').value || null,
+                billNo: document.getElementById('fld_PdBillNo').value.trim() || null,
+                billDate: document.getElementById('fld_PdBillDate').value || null
+            };
+        }
+
+        function clearPendingDetailLineFields() {
+            document.querySelectorAll('#voucherDetailCol input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#voucherDetailCol input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            pdAcCodeCombo.value = null;
+            pdCcDetailCombo.value = null;
+            pdCcCodeCombo.dataSource = [];
+            pdCcCodeCombo.dataBind();
+            pdCcCodeCombo.value = null;
+            pdCcCodeCombo.enabled = false;
+            pdBankCodeCombo.value = null;
+            pdCtTypeCombo.value = null;
+            pdBillVchTypeCombo.value = null;
+        }
+
+        function addPendingDetailLine() {
+            var line = readPendingDetailLineFields();
+            if (!line.acCode) { AlertBox('Pick an A/c for the line first.', 'error'); return; }
+            if (isNaN(line.amount) || line.amount <= 0) { AlertBox('Enter a valid Amount for the line.', 'error'); return; }
+
+            if (currentEditingIndex !== null) {
+                var original = pendingDetailLines[currentEditingIndex];
+                if (original && original._originalSrNo !== undefined && original._originalSrNo !== null) {
+                    line._originalSrNo = original._originalSrNo;
+                }
+                pendingDetailLines[currentEditingIndex] = line;
+                currentEditingIndex = null;
+            } else {
+                pendingDetailLines.push(line);
+            }
+            clearPendingDetailLineFields();
+            renderPendingDetailLines();
+            document.getElementById('fld_PdAcCode').focus();
+        }
+
+        function autoQueueUnaddedLine() {
+            if (currentEditingIndex !== null) { commitInProgressEdit(); return; }
+            var acCode = pdAcCodeCombo.value;
+            var amount = parseFloat(document.getElementById('fld_PdAmount').value);
+            if (!acCode || isNaN(amount) || amount <= 0) return;
+            pendingDetailLines.push(readPendingDetailLineFields());
+            clearPendingDetailLineFields();
+            renderPendingDetailLines();
+        }
+
+        function removePendingDetailLine(idx) {
+            pendingDetailLines.splice(idx, 1);
+            if (currentEditingIndex === idx) {
+                currentEditingIndex = null;
+                clearPendingDetailLineFields();
+            } else if (currentEditingIndex !== null && currentEditingIndex > idx) {
+                currentEditingIndex--;
+            }
+            renderPendingDetailLines();
+        }
+
+        function renderPendingDetailLines() {
+            var badge = document.getElementById('pendingLinesCountBadge');
+            if (pendingDetailLines.length) {
+                badge.textContent = pendingDetailLines.length + (pendingDetailLines.length === 1 ? ' line queued' : ' lines queued');
+                badge.style.display = '';
+            } else {
+                badge.style.display = 'none';
+            }
+            var body = document.getElementById('pendingDetailLinesBody');
+            if (!pendingDetailLines.length) {
+                body.innerHTML = '<tr id="pendingDetailLinesEmpty"><td colspan="6" class="text-center text-muted py-3">No lines added yet</td></tr>';
+                return;
+            }
+            body.innerHTML = pendingDetailLines.map(function (l, idx) {
+                var isExisting = l._originalSrNo !== undefined && l._originalSrNo !== null;
+                var badgeHtml = '';
+                if (isEditVoucher) {
+                    badgeHtml = isExisting
+                        ? '<span class="badge bg-secondary-lt ms-1" style="font-size:10px;">existing</span>'
+                        : '<span class="badge bg-success-lt ms-1" style="font-size:10px;">new</span>';
+                }
+                var isBeingEdited = (idx === currentEditingIndex);
+                var rowClass = isBeingEdited ? 'table-active' : '';
+                var editingTag = isBeingEdited ? ' <span class="badge bg-primary ms-1" style="font-size:10px;">editing…</span>' : '';
+                return '<tr class="' + rowClass + '" style="cursor:pointer" onclick="editPendingDetailLine(' + idx + ')" title="Click to view / edit this line">' +
+                    '<td>' + (idx + 1) + '</td>' +
+                    '<td>' + accountDisplay(l.acCode) + badgeHtml + editingTag + '</td>' +
+                    '<td class="text-end">' + l.amount.toFixed(2) + '</td>' +
+                    '<td class="text-center">' + (l.dbCr ? 'Dr' : 'Cr') + '</td>' +
+                    '<td>' + (l.narr1 || '') + '</td>' +
+                    '<td class="text-end">' +
+                        '<button type="button" class="btn btn-sm btn-outline-primary me-1" title="View / Edit" onclick="event.stopPropagation();editPendingDetailLine(' + idx + ')"><i class="bi bi-pencil"></i></button>' +
+                        '<button type="button" class="btn btn-sm btn-outline-danger" title="Remove" onclick="event.stopPropagation();removePendingDetailLine(' + idx + ')"><i class="bi bi-x-lg"></i></button>' +
+                    '</td>' +
+                    '</tr>';
+            }).join('');
+        }
+
+        function editPendingDetailLine(idx) {
+            commitInProgressEdit();
+
+            var line = pendingDetailLines[idx];
+            if (!line) return;
+            currentEditingIndex = idx;
+
+            setValue('fld_PdAmount', line.amount);
+            pdAcCodeCombo.value = line.acCode;
+            document.getElementById('fld_PdDbCr').checked = !!line.dbCr;
+            setValue('fld_PdQty', line.qty);
+            document.getElementById('fld_PdContra').checked = !!line.contra;
+            pdCcDetailCombo.value = line.ccDetail;
+            populatePdCostCentreCodeDropdown(line.ccDetail);
+            pdCcCodeCombo.value = line.ccCode;
+            setValue('fld_PdTag', line.tag);
+            setValue('fld_PdNarr1', line.narr1);
+            setValue('fld_PdNarr2', line.narr2);
+            setValue('fld_PdRcptNo', line.rcptNo);
+            setDateValue('fld_PdRcptDate', line.rcptDate);
+            setValue('fld_PdRefNo', line.refNo);
+            setDateValue('fld_PdRefDate', line.refDate);
+            setValue('fld_PdChqName', line.chqName);
+            setValue('fld_PdChqNo', line.chqNo);
+            setDateValue('fld_PdChqDate', line.chqDate);
+            pdBankCodeCombo.value = line.bankCode;
+            setDateValue('fld_PdBankDate', line.bankDate);
+            setValue('fld_PdBankSerial', line.bankSerial);
+            pdCtTypeCombo.value = line.ctType;
+            setValue('fld_PdCtNumber', line.ctNumber);
+            setValue('fld_PdCtSrNo', line.ctSrNo);
+            pdBillVchTypeCombo.value = line.billVchType;
+            setValue('fld_PdBillVchNumber', line.billVchNumber);
+            setValue('fld_PdBillVchSrno', line.billVchSrno);
+            setValue('fld_PdPoNo', line.poNo);
+            setDateValue('fld_PdPoDate', line.poDate);
+            setValue('fld_PdBillNo', line.billNo);
+            setDateValue('fld_PdBillDate', line.billDate);
+
+            renderPendingDetailLines();
+            document.getElementById('fld_PdAcCode').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function commitInProgressEdit() {
+            if (currentEditingIndex === null) return;
+            var acCode = pdAcCodeCombo.value;
+            var amount = parseFloat(document.getElementById('fld_PdAmount').value);
+            if (acCode && !isNaN(amount) && amount > 0) {
+                var line = readPendingDetailLineFields();
+                var original = pendingDetailLines[currentEditingIndex];
+                if (original && original._originalSrNo !== undefined && original._originalSrNo !== null) {
+                    line._originalSrNo = original._originalSrNo;
+                }
+                pendingDetailLines[currentEditingIndex] = line;
+            }
+            currentEditingIndex = null;
+            clearPendingDetailLineFields();
+        }
+
+        function reconcileDetailLines(dataPeriod, type, number, done) {
+            var keptSrNos = pendingDetailLines
+                .filter(function (l) { return l._originalSrNo !== undefined && l._originalSrNo !== null; })
+                .map(function (l) { return l._originalSrNo; });
+            var deletedSrNos = originalDetailSrNos.filter(function (sr) { return keptSrNos.indexOf(sr) === -1; });
+            var nextNewSrNo = (originalDetailSrNos.length ? Math.max.apply(null, originalDetailSrNos) : 0) + 1;
+
+            var ops = [];
+            deletedSrNos.forEach(function (sr) { ops.push({ kind: 'delete', srNo: sr }); });
+            pendingDetailLines.forEach(function (line) {
+                if (line._originalSrNo !== undefined && line._originalSrNo !== null) {
+                    ops.push({ kind: 'update', srNo: line._originalSrNo, line: line });
+                } else {
+                    ops.push({ kind: 'create', srNo: nextNewSrNo++, line: line });
+                }
+            });
+
+            var i = 0;
+            function next() {
+                if (i >= ops.length) { done(); return; }
+                var op = ops[i];
+
+                if (op.kind === 'delete') {
+                    $.ajax({
+                        url: '/Finance/Activities/VoucherDetail/Delete?dataPeriod=' + dataPeriod + '&type=' + type + '&number=' + number + '&srNo=' + op.srNo,
+                        method: 'DELETE',
+                        success: function () { i++; next(); },
+                        error: function (x) { AlertBox('Removing line ' + op.srNo + ' failed: ' + (x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Unknown error'), 'error'); i++; next(); }
+                    });
+                    return;
+                }
+
+                var l = op.line;
+                var dto = {
+                    dataPeriod: dataPeriod, type: type, number: number, srNo: op.srNo,
+                    acCode: l.acCode, amount: l.amount, dbCr: l.dbCr,
+                    qty: l.qty, contra: l.contra,
+                    ccDetail: l.ccDetail, ccCode: l.ccCode, tag: l.tag,
+                    narr1: l.narr1, narr2: l.narr2,
+                    rcptNo: l.rcptNo, rcptDate: l.rcptDate,
+                    refNo: l.refNo, refDate: l.refDate,
+                    chqName: l.chqName, chqNo: l.chqNo, chqDate: l.chqDate,
+                    bankCode: l.bankCode, bankDate: l.bankDate, bankSerial: l.bankSerial,
+                    ctType: l.ctType, ctNumber: l.ctNumber, ctSrNo: l.ctSrNo,
+                    billVchType: l.billVchType, billVchNumber: l.billVchNumber, billVchSrno: l.billVchSrno,
+                    poNo: l.poNo, poDate: l.poDate, billNo: l.billNo, billDate: l.billDate
+                };
+                var url = op.kind === 'update'
+                    ? '/Finance/Activities/VoucherDetail/Update?dataPeriod=' + dataPeriod + '&type=' + type + '&number=' + number + '&srNo=' + op.srNo
+                    : '/Finance/Activities/VoucherDetail/Create';
+                $.ajax({
+                    url: url, method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { if (!r.success) AlertBox('Line ' + op.srNo + ': ' + r.message, 'error'); i++; next(); },
+                    error: function (x) { AlertBox('Line ' + op.srNo + ' failed: ' + (x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Unknown error'), 'error'); i++; next(); }
+                });
+            }
+            next();
+        }
+
+        // ============================================================
+        // DELETE VOUCHER
+        // ============================================================
+
+        function deleteVoucher(id) {
+            var parts = id.split('~~');
+            var dataPeriod = parts[0], type = parts[1], number = parts[2];
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Voucher? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+                $.ajax({
+                    url: '/Finance/Activities/Voucher/Delete?dataPeriod=' + dataPeriod + '&type=' + type + '&number=' + number,
+                    method: 'DELETE',
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadVoucherList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Delete failed.', 'error'); }
+                });
+                loadVoucherList();
+            });
+        }
+
+        // ============================================================
+        // VOUCHER DETAIL GRID (view only)
+        // ============================================================
+
+        var voucherDetailGridCols = [
+            { field: 'type', headerText: 'Vch. Type', width: 140, valueAccessor: function (field, data) { return voucherTypeDisplay(data[field]); } },
+            { field: 'number', headerText: 'Vch. No.', width: 90 },
+            { field: 'srNo', headerText: 'Serial No.', width: 90 },
+            { field: 'vchHeaderDate', headerText: 'Vch. Date', width: 120, allowSorting: false, allowFiltering: false, valueAccessor: function (field, data) { return voucherHeaderField(data, 'date', 'date'); } },
+            { field: 'vchHeaderTrans', headerText: 'Trans. Type', width: 160, allowSorting: false, allowFiltering: false, valueAccessor: function (field, data) { return transactionTypeDisplay(voucherHeaderField(data, 'transactions')); } },
+            { field: 'vchHeaderNarr', headerText: 'Vch. Narration', width: 200, allowSorting: false, allowFiltering: false, valueAccessor: function (field, data) { return voucherHeaderField(data, 'narration') || ''; } },
+            { field: 'acCode', headerText: 'A/c', width: 200, valueAccessor: function (field, data) { return accountDisplay(data[field]); } },
+            { field: 'dbCr', headerText: 'Dr/Cr', width: 80, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'amount', headerText: 'Amount', width: 120, textAlign: 'Right' },
+            { field: 'qty', headerText: 'Quantity', width: 100, textAlign: 'Right' },
+            { field: 'ccDetail', headerText: 'Detail Head', width: 160, valueAccessor: function (field, data) { return detailHeadDisplay(data[field]); } },
+            { field: 'ccCode', headerText: 'Cost Centre', width: 160, valueAccessor: function (field, data) { return costCentreDisplay(data[field], data['ccDetail']); } },
+            { field: 'tag', headerText: 'Tag', width: 90, textAlign: 'Right' },
+            { field: 'narr1', headerText: 'Narration 1', width: 180 },
+            { field: 'narr2', headerText: 'Narration 2', width: 180 },
+            { field: 'rcptNo', headerText: 'Receipt No.', width: 110, textAlign: 'Right' },
+            { field: 'rcptDate', headerText: 'Receipt Dt', width: 120, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'refNo', headerText: 'Ref.No.', width: 100, textAlign: 'Right' },
+            { field: 'refDate', headerText: 'Ref. Date', width: 120, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'chqName', headerText: 'Chq. Name', width: 150 },
+            { field: 'chqNo', headerText: 'Cheque No.', width: 120 },
+            { field: 'chqDate', headerText: 'Cheque Dt.', width: 120, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'billNo', headerText: 'Bill No', width: 120 },
+            { field: 'billDate', headerText: 'Bill.Date', width: 120, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'poNo', headerText: 'Po.No', width: 120 },
+            { field: 'poDate', headerText: 'Po.Date', width: 120, type: 'date', format: 'dd MMM yyyy' }
+        ];
+
+        var voucherDetailGrid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+            allowResizing: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: ['Search', { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' }, { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' }, { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }],
+            toolbarClick: function (args) {
+                if (args.item.id === 'Excel') window.location.href = '/Finance/Activities/VoucherDetail/ReportExcel';
+                else if (args.item.id === 'PDF') window.location = '/Finance/Activities/VoucherDetail/ReportPdf';
+                else if (args.item.id === 'Refresh') loadVoucherDetailList();
+            },
+            columns: voucherDetailGridCols
+        });
+        voucherDetailGrid.appendTo('#voucherDetailGrid');
+        voucherDetailGrid.dataBound = function () {
+            this.columns.forEach(col => {
+                const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                if (input) input.placeholder = col.headerText;
+            });
+        };
+        setTimeout(function () { loadVoucherDetailList(); }, 300);
+        updateSalesReceiptFilterVisibility();
+    </script>
+}

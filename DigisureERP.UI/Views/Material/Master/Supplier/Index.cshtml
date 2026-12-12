@@ -1,0 +1,793 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Supplier";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Supplier</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_SUPPLIER" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Supplier</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="supplierGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="supplierModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="supplierModalTitle">New Supplier</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editSupplierId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/material/master/Supplier/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveSupplier()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script type="text/javascript">
+        // Guard against the modal being opened more than once without a full
+        // page reload (e.g. Bootstrap modal re-shown) — destroy any existing
+        // instance before re-initializing.
+        (function initItemTabs() {
+            var el = document.getElementById('supplierTabs');
+            if (!el) { return; }
+            if (el.ej2_instances && el.ej2_instances.length) {
+                el.ej2_instances[0].destroy();
+            }
+            var tabObj = new ej.navigations.Tab({
+                heightAdjustMode: 'Auto'
+            });
+            tabObj.appendTo('#supplierTabs');
+        })();
+    </script>
+<script>
+var modal = null, isEdit = false;
+
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_SUPPLIER", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_SUPPLIER", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var accountData = [];
+        var rtaccountCombo = createLookupCombo("#fld_SpRetainAcCode", "/finance/master/accounts/GetAll", "Account",
+            {
+                textField: "aName",
+                valueField: "aCode",
+                concatFields: true,
+                callback: function (list) {
+                    accountData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var accountCombo = createLookupCombo("#fld_SpAcode", "/finance/master/accounts/GetAll", "Account",
+            {
+                textField: "aName",
+                valueField: "aCode",
+                concatFields: true,
+                callback: function (list) {
+                    //accountData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+
+        var costCentreDetailData = [];
+        var costCentreDetailCombo = createLookupCombo("#fld_SpDetailCode", "/finance/master/DetailCostHead/GetAll", "Detail Cost Head",
+            {
+                textField: "detailCostHeadName",
+                valueField: "detailCostHeadCode",
+                concatFields: true,
+                callback: function (list) {
+                    costCentreDetailData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var costCentreData = [];
+        var costCentreCombo = createLookupCombo("#fld_SpCcCode", "/finance/master/CostCentre/GetAll", "Cost Centre",
+            {
+                textField: "costCentreName",
+                valueField: "costCentreCode",
+                concatFields: true,
+                callback: function (list) {
+                    costCentreData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+
+                    costCentreCombo.dataSource = [];
+                    costCentreCombo.dataBind();
+                }
+            }
+        );
+
+        costCentreDetailCombo.change = function (args) {
+
+            filterCostCentres(args.value);
+        };
+
+        var stateData = [];
+
+        // Store only state names for the dropdown
+        var stateNames = [];
+
+        var stateCombo = createLookupCombo(
+            "#fld_SpState",
+            "/Material/Master/States/GetAll",
+            "State",
+            {
+                textField: "stName",
+                valueField: "stName",
+                callback: function (list) {
+
+                    // Keep complete state objects
+                    stateData = list || [];
+
+                    // Create a separate list containing only state names
+                    stateNames = stateData.map(x => ({
+                        stName: x.stName
+                    }));
+
+                    grid.refresh();
+                }
+            }
+        );
+        var stateElement = document.querySelector("#fld_SpState");
+        var stateInstance = stateElement.ej2_instances?.[0];
+
+        if (stateInstance) {
+            stateInstance.change = function (args) {
+                var selectedStateName = args.value;
+
+                var selectedState = stateData.find(
+                    x => x.stName === selectedStateName
+                );
+
+                document.getElementById("fld_SpStateCode").value =
+                    selectedState?.stCode ?? "";
+            };
+        }
+
+        var supplierTypeData = [
+            { Id: 0, Name: "Local" },
+            { Id: 1, Name: "State" },
+            { Id: 2, Name: "OutOfState" },
+
+        ];
+
+        var supplierTypeCombo = createLookupCombo("#fld_SpType", supplierTypeData, "supplier Type",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+        var supplierCategoryData = [
+            { Id: 0, Name: "Supplier" },
+            { Id: 1, Name: "Transporter" },
+            { Id: 2, Name: "Contractor" },
+            { Id: 3, Name: "Insurance" },
+
+        ];
+
+        var supplierCategoryCombo = createLookupCombo("#fld_SpCategory", supplierCategoryData, "supplier Category",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+        var classData = [
+            { Id: "A", Name: "A" },
+            { Id: "B", Name: "B" },
+            { Id: "C", Name: "C" },
+
+        ];
+
+        var classCombo = createLookupCombo("#fld_SpClass", classData, "Class",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+var gridColumns = [];
+
+
+(function () {
+    var tmpl = '';
+    if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${spCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+    if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${spCode}&quot;)"><i class="bi bi-trash"></i></button>';
+    if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+})();
+
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+gridColumns.push
+(
+            { field: 'spCode', headerText: 'Supplier Code', isPrimaryKey: true, width: 130 },
+            { field: 'spName', headerText: 'Supplier Name', width: 150 },
+            { field: 'spPrAdd', headerText: 'Permanent Address', width: 150 },
+            { field: 'spScAdd', headerText: 'Current Address', width: 150 },
+            { field: 'spCity', headerText: 'City', width: 150 },
+            { field: 'spState', headerText: 'State', width: 150 },
+            { field: 'spPin', headerText: 'PIN', width: 150 },
+            { field: 'spPhone1', headerText: 'Phone 1', width: 150 },
+            { field: 'spPhone2', headerText: 'Phone 2', width: 150 },
+            { field: 'spPhone3', headerText: 'Phone 3', width: 150 },
+            { field: 'spFax', headerText: 'FAX', width: 150 },
+            { field: 'spEmail', headerText: 'E-Mail', width: 150 },
+                { field: 'spAcode', headerText: 'Account Code', width: 150, valueAccessor: lookupValueAccessor(accountData, "aCode", "aName") },
+            { field: 'spUpttno', headerText: 'UPTT Number', width: 150 },
+            { field: 'spCstno', headerText: 'CST Number', width: 150 },
+            { field: 'spEccno', headerText: 'ECC Number', width: 150 },
+            { field: 'spRange', headerText: 'Range', width: 150 },
+            { field: 'spContPer', headerText: 'Cont Per', width: 150 },
+            { field: 'spType', headerText: 'Supplier Type', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(supplierTypeData, "Id", "Name") },
+            { field: 'spNarr', headerText: 'Narration', width: 150 },
+            { field: 'spCrPeriod', headerText: 'CR Period', width: 150, textAlign: 'Right' },
+            { field: 'spCategory', headerText: 'Category', width: 150, textAlign: 'Right', valueAccessor: lookupValueAccessor(supplierCategoryData, "Id", "Name") },
+            { field: 'spClass', headerText: 'Class', width: 150, valueAccessor: lookupValueAccessor(classData, "Id", "Name") },
+            { field: 'spLock', headerText: 'Lock', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'spOldCode', headerText: 'Old Code', width: 150 },
+            { field: 'spRegion', headerText: 'Region', width: 150 },
+            { field: 'newCode', headerText: 'New Code', width: 150 },
+            { field: 'spTinNo', headerText: 'TIN Number', width: 150 },
+            { field: 'spInternal', headerText: 'Is Internal', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'spServiceTAXNo', headerText: 'Service Tax Number', width: 150 },
+                { field: 'spDetailCode', headerText: 'Detail Code', width: 150, valueAccessor: lookupValueAccessor(costCentreDetailData, "detailCostHeadCode", "detailCostHeadName") },
+                { field: 'spCcCode', headerText: 'CC Code', width: 150, textAlign: 'Right', valueAccessor: costCentreValueAccessor(costCentreData, "costCentreCode", "costCentreName") },
+            { field: 'spStateCode', headerText: 'State Code', width: 150 },
+                { field: 'spRetainAcCode', headerText: 'Retain Account Code', width: 150, valueAccessor: lookupValueAccessor(accountData, "aCode", "aName") },
+            { field: 'spContactPerson', headerText: 'Contact Person', width: 150 },
+            { field: 'spContactPersonPh', headerText: 'Contact Person Phone', width: 150 },
+            { field: 'spRevChgApplicable', headerText: 'Rev. Charge Applicable', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'spGstin', headerText: 'GSTIN', width: 150 },
+            { field: 'spComposition', headerText: 'Composition', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'spDeclarationReceived', headerText: 'Declaration Received', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'spDoubleTdsRate', headerText: 'Double TDS Rate', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'spTurnOver10Cr', headerText: 'Turn Over 10 Cr', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'spInvitationEmailStatus', headerText: 'Invitation Email Status', width: 150, textAlign: 'Right' },
+            { field: 'spVendorApprovalStatus', headerText: 'Vendor Approval Status', width: 150, textAlign: 'Right' },
+            { field: 'spPanno', headerText: 'PAN Number', width: 150 },
+            { field: 'spCinNo', headerText: 'CIN Number', width: 150 },
+            { field: 'spAadharNo', headerText: 'Aadhar Number', width: 150 },
+            { field: 'spBankName', headerText: 'Bank Name', width: 150 },
+            { field: 'spBankAcNo', headerText: 'Bank Account Number', width: 150 },
+            { field: 'spIfscCode', headerText: 'IFSC Code', width: 150 },
+            { field: 'spMsme', headerText: 'Is MSME', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+);
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        showColumnChooser: true,
+        enablePersistence: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+        toolbar: 
+        [
+            'Search',
+            'ColumnChooser',
+            {
+                text: 'Excel',
+                prefixIcon: 'e-excelexport',
+                id: 'Excel'
+            },
+            {
+                text: 'PDF',
+                prefixIcon: 'e-pdfexport',
+                id: 'PDF'
+            },
+            {
+                text: 'Refresh',
+                prefixIcon: 'e-refresh',
+                id: 'Refresh'
+            }
+        ],
+        toolbarClick: function (args) 
+        {
+            switch (args.item.id) 
+            {
+                case 'Excel':
+                    ReportInExcel();
+                    break;
+
+                case 'PDF':
+                    ReportInPdf();
+                    break;
+
+                case 'Refresh':
+                    loadList();
+                    break;
+            }
+        },
+        //======== Excep & PDF Download ==============
+    }
+);
+grid.appendTo('#supplierGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    $.ajax({
+        url: '/material/master/supplier/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }
+    });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+    document.getElementById('editSupplierId').value = '';
+    document.getElementById('supplierModalTitle').textContent = 'New Supplier';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#supplierModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('supplierModal'));
+    modal.show();
+}
+
+
+
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('supplierModalTitle').textContent = 'Edit supplier';
+
+                const response = await fetch('/Material/Master/supplier/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get supplier details.');
+                }
+
+                const supplier = await response.json();
+
+                // Store primary key
+                document.getElementById('editSupplierId').value = supplier.spCode;
+
+                // Populate form from API response
+                fillForm(supplier);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#supplierModal [data-pk-field]').forEach(function(el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('supplierModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading supplier:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load supplier details.');
+            }
+        }
+
+    
+
+
+
+// function openEdit(id) {
+//     isEdit = true;
+//     var row = grid.dataSource.find(function (r) { return r.spCode === id; });
+//     if (!row) return;
+//     document.getElementById('editSupplierId').value = id;
+//     document.getElementById('supplierModalTitle').textContent = 'Edit Supplier';
+//     fillForm(row);
+
+//     Hide the natural-key field when editing — the key is immutable.
+//     document.querySelectorAll('#supplierModal [data-pk-field]').forEach(function (el) {
+//         el.closest('.col-md-6').style.display = 'none';
+//     });
+
+//     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('supplierModal'));
+//     modal.show();
+// }
+
+function saveSupplier() {
+            let valid = true;
+    var dto = {
+        spCode: document.getElementById('fld_SpCode').value,
+        spName: document.getElementById('fld_SpName').value,
+        spPrAdd: document.getElementById('fld_SpPrAdd').value,
+        spScAdd: document.getElementById('fld_SpScAdd').value,
+        spCity: document.getElementById('fld_SpCity').value,
+        spState: stateCombo.value,
+        spPin: document.getElementById('fld_SpPin').value,
+        spPhone1: document.getElementById('fld_SpPhone1').value,
+        spPhone2: document.getElementById('fld_SpPhone2').value,
+        spPhone3: document.getElementById('fld_SpPhone3').value,
+        spFax: document.getElementById('fld_SpFax').value,
+        spEmail: document.getElementById('fld_SpEmail').value,
+        spAcode: accountCombo.value,
+        spUpttno: document.getElementById('fld_SpUpttno').value,
+        spCstno: document.getElementById('fld_SpCstno').value,
+        spEccno: document.getElementById('fld_SpEccno').value,
+        spRange: document.getElementById('fld_SpRange').value,
+        spContPer: document.getElementById('fld_SpContPer').value,
+        spType: supplierTypeCombo.value,
+        spNarr: document.getElementById('fld_SpNarr').value,
+        spCrPeriod: parseFloat(document.getElementById('fld_SpCrPeriod').value) || 0,
+        spCategory: supplierCategoryCombo.value,
+                spClass: classCombo.value,
+        spLock: document.getElementById('fld_SpLock').checked,
+        spOldCode: document.getElementById('fld_SpOldCode').value,
+        spRegion: document.getElementById('fld_SpRegion').value,
+        newCode: document.getElementById('fld_NewCode').value,
+        spTinNo: document.getElementById('fld_SpTinNo').value,
+        spInternal: document.getElementById('fld_SpInternal').checked,
+        spServiceTAXNo: document.getElementById('fld_SpServiceTAXNo').value,
+        spDetailCode: costCentreDetailCombo.value,
+        spCcCode: costCentreCombo.value ,
+        spStateCode: document.getElementById('fld_SpStateCode').value,
+        spRetainAcCode: rtaccountCombo.value,
+        spContactPerson: document.getElementById('fld_SpContactPerson').value,
+        spContactPersonPh: document.getElementById('fld_SpContactPersonPh').value,
+        spRevChgApplicable: document.getElementById('fld_SpRevChgApplicable').checked,
+        spGstin: document.getElementById('fld_SpGstin').value,
+        spComposition: document.getElementById('fld_SpComposition').checked,
+        spDeclarationReceived: document.getElementById('fld_SpDeclarationReceived').checked,
+        spDoubleTdsRate: document.getElementById('fld_SpDoubleTdsRate').checked,
+        spTurnOver10Cr: document.getElementById('fld_SpTurnOver10Cr').checked,
+        spInvitationEmailStatus: parseFloat(document.getElementById('fld_SpInvitationEmailStatus').value) || 0,
+        spVendorApprovalStatus: parseFloat(document.getElementById('fld_SpVendorApprovalStatus').value) || 0,
+        spPanno: document.getElementById('fld_SpPanno').value,
+        spCinNo: document.getElementById('fld_SpCinNo').value,
+        spAadharNo: document.getElementById('fld_SpAadharNo').value,
+        spBankName: document.getElementById('fld_SpBankName').value,
+        spBankAcNo: document.getElementById('fld_SpBankAcNo').value,
+        spIfscCode: document.getElementById('fld_SpIfscCode').value,
+        spMsme: document.getElementById('fld_SpMsme').checked
+    };
+    if (isEdit) {
+                clearValidation();
+        var id = document.getElementById('editSupplierId').value;
+        $.ajax({ 
+            url: '/material/master/supplier/Update?id=' + id,
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) {
+                   if (response.success) {
+                        AlertBox(response.message, 'success');
+                        loadList();
+                   }
+                   else {
+                        AlertBox(response.message, 'error');
+                        loadList();
+                   }
+                        modal.hide(); loadList();
+            },
+            error: function (x) {
+                 AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error');
+            }
+        });
+    } 
+    else {
+                clearValidation();
+                if (!$('#fld_SpCode').val().trim()) {
+                    setError('fld_SpCode', 'err_SpCode', 'Code is required.');
+                    valid = false;
+                }
+                if (!valid)
+                    return;
+        $.ajax({ 
+            url: '/material/master/supplier/Create', 
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) {
+                 if (response.success) {
+                     AlertBox(response.message, 'success');
+                     loadList();
+                 }
+                 else {
+                      AlertBox(response.message, 'error');
+                      loadList();
+                 }
+                        modal.hide(); 
+                        loadList();
+            },
+            error: function (x) {
+                        AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                    }
+        });
+    }
+}
+
+
+function fillForm(row) {
+    document.getElementById('fld_SpName').value = row.spName ?? '';
+    document.getElementById('fld_SpCode').value = row.spCode ?? '';
+    document.getElementById('fld_SpPrAdd').value = row.spPrAdd ?? '';
+    document.getElementById('fld_SpScAdd').value = row.spScAdd ?? '';
+    document.getElementById('fld_SpCity').value = row.spCity ?? '';
+    stateCombo.text = row.spState;
+    document.getElementById('fld_SpPin').value = row.spPin ?? '';
+    document.getElementById('fld_SpPhone1').value = row.spPhone1 ?? '';
+    document.getElementById('fld_SpPhone2').value = row.spPhone2 ?? '';
+    document.getElementById('fld_SpPhone3').value = row.spPhone3 ?? '';
+    document.getElementById('fld_SpFax').value = row.spFax ?? '';
+    document.getElementById('fld_SpEmail').value = row.spEmail ?? '';
+    accountCombo.value = row.spAcode ;
+    document.getElementById('fld_SpUpttno').value = row.spUpttno ?? '';
+    document.getElementById('fld_SpCstno').value = row.spCstno ?? '';
+    document.getElementById('fld_SpEccno').value = row.spEccno ?? '';
+    document.getElementById('fld_SpRange').value = row.spRange ?? '';
+    document.getElementById('fld_SpContPer').value = row.spContPer ?? '';
+    supplierTypeCombo.value = row.spType;
+    document.getElementById('fld_SpNarr').value = row.spNarr ?? '';
+    document.getElementById('fld_SpCrPeriod').value = row.spCrPeriod ?? '';
+    supplierCategoryCombo.value = row.spCategory;
+    classCombo.value = row.spClass;
+    document.getElementById('fld_SpLock').checked = !!row.spLock;
+    document.getElementById('fld_SpOldCode').value = row.spOldCode ?? '';
+    document.getElementById('fld_SpRegion').value = row.spRegion ?? '';
+    document.getElementById('fld_NewCode').value = row.newCode ?? '';
+    document.getElementById('fld_SpTinNo').value = row.spTinNo ?? '';
+    document.getElementById('fld_SpInternal').checked = !!row.spInternal;
+    document.getElementById('fld_SpServiceTAXNo').value = row.spServiceTAXNo ?? '';
+    costCentreDetailCombo.value = row.spDetailCode ;
+    costCentreCombo.value = row.spCcCode;
+    document.getElementById('fld_SpStateCode').value = row.spStateCode ?? '';
+    rtaccountCombo.value = row.spRetainAcCode ;
+    document.getElementById('fld_SpContactPerson').value = row.spContactPerson ?? '';
+    document.getElementById('fld_SpContactPersonPh').value = row.spContactPersonPh ?? '';
+    document.getElementById('fld_SpRevChgApplicable').checked = !!row.spRevChgApplicable;
+    document.getElementById('fld_SpGstin').value = row.spGstin ?? '';
+    document.getElementById('fld_SpComposition').checked = !!row.spComposition;
+    document.getElementById('fld_SpDeclarationReceived').checked = !!row.spDeclarationReceived;
+    document.getElementById('fld_SpDoubleTdsRate').checked = !!row.spDoubleTdsRate;
+    document.getElementById('fld_SpTurnOver10Cr').checked = !!row.spTurnOver10Cr;
+    document.getElementById('fld_SpInvitationEmailStatus').value = row.spInvitationEmailStatus ?? '';
+    document.getElementById('fld_SpVendorApprovalStatus').value = row.spVendorApprovalStatus ?? '';
+    document.getElementById('fld_SpPanno').value = row.spPanno ?? '';
+    document.getElementById('fld_SpCinNo').value = row.spCinNo ?? '';
+    document.getElementById('fld_SpAadharNo').value = row.spAadharNo ?? '';
+    document.getElementById('fld_SpBankName').value = row.spBankName ?? '';
+    document.getElementById('fld_SpBankAcNo').value = row.spBankAcNo ?? '';
+    document.getElementById('fld_SpIfscCode').value = row.spIfscCode ?? '';
+    document.getElementById('fld_SpMsme').checked = !!row.spMsme;
+}
+
+
+
+         function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Supplier? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/material/master/supplier/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Supplier',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'Supplier deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete Supplier.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+function clearValidation() {
+
+    $('.is-invalid').removeClass('is-invalid');
+    $('#err_SpCode').text('');
+
+}
+
+//=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/material/master/Supplier/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/material/master/Supplier/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+
+        function costCentreValueAccessor(dataSource, valueField, textField) {
+            return function (field, data) {
+
+                // First check which C Detail is selected in this row
+                var detailCode = data['mgCDetail'];
+
+                // Filter Cost Centres based on C Detail
+                var filteredData = dataSource.filter(x =>
+                    String(x.costCentreDetailHead) === String(detailCode)
+                );
+
+                // Find selected Cost Centre
+                var item = filteredData.find(x =>
+                    String(x[valueField]) === String(data[field])
+                );
+
+                return item
+                    ? `${item[valueField]}-${item[textField]}`
+                    : '';
+            };
+        }
+
+
+        function filterCostCentres(detailCode, selectedCostCentre = null) {
+
+            var filteredData = costCentreData.filter(x =>
+                String(x.costCentreDetailHead) === String(detailCode)
+            );
+
+            costCentreCombo.dataSource = filteredData;
+            costCentreCombo.dataBind();
+
+            if (selectedCostCentre != null) {
+                costCentreCombo.value = selectedCostCentre;
+            }
+        }
+</script>
+}

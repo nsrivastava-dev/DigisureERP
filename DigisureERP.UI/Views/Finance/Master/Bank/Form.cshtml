@@ -1,0 +1,278 @@
+@*
+//==============================UI@Views======================================
+//== AUTHOR NAME : Jaya Srivastava
+//== CREATE DATE : 10 Jul 2026
+//============================================================================
+*@
+<div id="bankTabs">
+
+    <div class="e-tab-header">
+        <div>General Info</div>
+        <div>Check Printing - I</div>
+        <div>Check Printing - II</div>
+        <div>Other Details</div>
+    </div>
+
+    <div class="e-content">
+
+        <!-- ============ Tab 1: General Info ============ -->
+        <div>
+            <div class="row gx-3 pt-3">
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Bank Code <span class="text-danger">*</span></label>
+                    <input id="fld_BCode" class="form-control form-control-sm" type="number" data-pk-field="true" />
+                    <div class="invalid-feedback">Bank Code is required.</div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Bank Name <span class="text-danger">*</span></label>
+                    <input id="fld_BName" class="form-control form-control-sm" type="text" maxlength="80" />
+                    <div class="invalid-feedback">Bank Name is required.</div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Account Code</label>
+                    <input id="fld_BAcCode" class="form-control form-control-sm sync-clear" type="text" />
+                    <div class="invalid-feedback" id="err_BAcCode" style="display:none;">Please select a valid Account Code from the list.</div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Account Number</label>
+                    <input id="fld_BAcnumber" class="form-control form-control-sm" type="text" maxlength="40" />
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Sales Bank Code</label>
+                    <input id="fld_BSalesBankCode" class="form-control form-control-sm sync-clear" type="text" />
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Opening Balance <span class="text-danger">*</span></label>
+                    <input id="fld_BOpBal" class="form-control form-control-sm" type="number" />
+                    <div class="invalid-feedback">Opening Balance is required.</div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">CC Limit</label>
+                    <input id="fld_BCcLimit" class="form-control form-control-sm" type="number" />
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Cheque Date Gap</label>
+                    <input id="fld_BChqdateGap" class="form-control form-control-sm" type="number" />
+                </div>
+            </div>
+
+            <hr class="my-2 text-secondary opacity-25" />
+
+            <div class="row gx-3">
+                <div class="col-md-8 mb-2">
+                    <div class="d-flex gap-4 pt-1">
+                        <div class="form-check">
+                            <input id="fld_BCcAccount" class="form-check-input" type="checkbox" />
+                            <label class="form-check-label" for="fld_BCcAccount">CC Account</label>
+                        </div>
+                        <div class="form-check">
+                            <input id="fld_BLock" class="form-check-input" type="checkbox" />
+                            <label class="form-check-label" for="fld_BLock">Is Lock</label>
+                        </div>
+                        <div class="form-check">
+                            <input id="fld_BDbCr" class="form-check-input" type="checkbox" />
+                            <label class="form-check-label" for="fld_BDbCr">Is Debit</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============ Tab 2: Check Printing - I ============ -->
+        <div>
+            <div class="row gx-3 pt-3">
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Cheque Name</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BChequeNameTop" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BChequeNameLeft" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BChequeNameLength" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Cheque Date</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BChequeDateTop" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BChequeDateLeft" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BChequeDateLength" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Account Code</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BAcCodeTop" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BAcCodeLeft" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BAcCodeLen" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Footer 2</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BFtr2Top" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BFtr2Left" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BFtr2Len" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============ Tab 3: Check Printing - II ============ -->
+        <div>
+            <div class="row gx-3 pt-3">
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Cheque Amount</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BChequeAmtTop" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BChequeAmtLeft" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BChequeAmtLength" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Amount in Words</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BChequeAmtWordsTop" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BChequeAmtWordsLeft" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BChequeAmtWordsLength" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Footer 1</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BFtr1Top" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BFtr1Left" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BFtr1Len" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="cp-block">
+                        <div class="cp-block-title">Footer 3</div>
+                        <label class="form-label small mb-0">Top</label>
+                        <input id="fld_BFtr3Top" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Left</label>
+                        <input id="fld_BFtr3Left" class="form-control form-control-sm mb-2" type="number" />
+                        <label class="form-label small mb-0">Length</label>
+                        <input id="fld_BFtr3Len" class="form-control form-control-sm" type="number" />
+                    </div>
+                </div>
+            </div>
+            <div class="row gx-3">
+                <div class="col-md-3 mb-2">
+                    <label class="form-label">Account Payee Top</label>
+                    <input id="fld_BAcpayeeTop" class="form-control form-control-sm" type="number" />
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label class="form-label">Account Payee Left</label>
+                    <input id="fld_BAcpayeeLeft" class="form-control form-control-sm" type="number" />
+                </div>
+            </div>
+        </div>
+
+        <!-- ============ Tab 4: Other Details ============ -->
+        <div>
+            <div class="row gx-3 pt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">RTGS Debit Account Code</label>
+                    <input id="fld_BRtgsDebitAcCode" class="form-control form-control-sm" type="text" maxlength="40" />
+                </div>
+                <div class="col-md-12 mb-3">
+                    <label class="form-label">Address 1</label>
+                    <input id="fld_BAddress1" class="form-control form-control-sm" type="text" maxlength="100" />
+                </div>
+                <div class="col-md-12 mb-3">
+                    <label class="form-label">Address 2</label>
+                    <input id="fld_BAddress2" class="form-control form-control-sm" type="text" maxlength="100" />
+                </div>
+                <div class="col-md-12 mb-3">
+                    <label class="form-label">Address 3</label>
+                    <input id="fld_BAddress3" class="form-control form-control-sm" type="text" maxlength="100" />
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<style>
+    .e-content .e-item {
+        padding: 0;
+    }
+
+    /* Keep every tab pane the same minimum height so the modal doesn't
+                   clip fields or jump size when switching tabs. */
+    #bankTabs .e-content {
+        min-height: 260px;
+    }
+
+    /* ---------- Beautify: consistent, cleaner form styling ---------- */
+    #bankTabs .form-label {
+        font-size: .78rem;
+        font-weight: 600;
+        color: #5a6472;
+        margin-bottom: .3rem;
+    }
+
+    #bankTabs .form-control,
+    #bankTabs .form-control-sm {
+        border-radius: .5rem;
+        border-color: #dee2e6;
+    }
+
+        #bankTabs .form-control:focus {
+            border-color: #86b7fe;
+            box-shadow: 0 0 0 .15rem rgba(13, 110, 253, .15);
+        }
+
+    #bankTabs .form-check-input:checked {
+        background-color: #0d6efd;
+        border-color: #0d6efd;
+    }
+
+    /* Check Printing grouped blocks */
+    #bankTabs .cp-block {
+        border: 1px solid #e9ecef;
+        border-radius: .6rem;
+        background: #f8f9fb;
+        padding: .75rem;
+        height: 100%;
+        transition: box-shadow .15s ease, border-color .15s ease;
+    }
+
+        #bankTabs .cp-block:hover {
+            border-color: #cfe2ff;
+            box-shadow: 0 2px 10px rgba(13, 110, 253, .08);
+        }
+
+    #bankTabs .cp-block-title {
+        font-size: .78rem;
+        font-weight: 700;
+        color: #0d6efd;
+        letter-spacing: .03em;
+        margin-bottom: .5rem;
+    }
+
+    /* Tab header polish */
+    #bankTabs .e-tab-header {
+        border-bottom: 1px solid #e9ecef;
+    }
+</style>

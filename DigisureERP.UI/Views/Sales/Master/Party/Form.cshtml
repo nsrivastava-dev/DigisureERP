@@ -1,0 +1,341 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for Party (tabbed) — rendered inside the modal in Index.cshtml 
+*@
+<div id="partyTabs">
+    <div class="e-tab-header">
+        <div>General Info</div>
+        <div>Tax &amp; Registration</div>
+        <div>Commercial &amp; Credit</div>
+        <div>Accounts</div>
+        <div>Verification</div>
+    </div>
+    <div class="e-content">
+        <div>
+            <div class="row pt-3">
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Party Code <span class="text-danger">*</span></label>
+                    <input id="fld_PCode" class="form-control" type="number" data-label="Party Code" data-pk-field="true" required min="1" max="2147483647" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Party Name</label>
+                    <input id="fld_PName" class="form-control" type="text" data-label="Party Name" maxlength="50" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Party Type Code <span class="text-danger">*</span></label>
+                    <input id="fld_PType" class="form-control" type="text" data-label="Party Type Code" required maxlength="1" style="text-transform:uppercase" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Party Type</label>
+                    <input id="fld_PPartyType" class="form-control" type="text" data-label="Party Type" maxlength="200" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">PR Address</label>
+                    <input id="fld_PPrAdd" class="form-control" type="text" data-label="PR Address" maxlength="1000" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">SC Address</label>
+                    <input id="fld_PScAdd" class="form-control" type="text" data-label="SC Address" maxlength="255" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">City Name</label>
+                    <input id="fld_PCity" class="form-control" type="text" data-label="City Name" maxlength="50" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">State Name</label>
+                    <input id="fld_PState" class="form-control" type="text" data-label="State Name" maxlength="50" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">State Code</label>
+                    <input id="fld_PStateCode" class="form-control" type="number" data-label="State Code" min="-32768" max="32767" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Phone Number</label>
+                    <input id="fld_PPhoneNo" class="form-control" type="text" data-label="Phone Number" maxlength="20" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Mobile Number</label>
+                    <input id="fld_PMobNo" class="form-control" type="text" data-label="Mobile Number" maxlength="12" data-pattern="^[0-9]{10,12}$" data-msg="Mobile Number must be 10-12 digits." />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Email ID</label>
+                    <input id="fld_PEmailId" class="form-control" type="text" data-label="Email ID" maxlength="256" data-pattern="^[^\s@@]+@@[^\s@@]+\.[^\s@@]+$" data-msg="Enter a valid Email ID." />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Auth Person Name</label>
+                    <input id="fld_PAuthPersonName" class="form-control" type="text" data-label="Auth Person Name" maxlength="200" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Auth Person Designation</label>
+                    <input id="fld_PAuthPersonDesig" class="form-control" type="text" data-label="Auth Person Designation" maxlength="200" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PLock" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PLock">Lock</label>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PInternal" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PInternal">Internal</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div>
+            <div class="row pt-3">
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">GSTIN</label>
+                    <input id="fld_PGstin" class="form-control" type="text" data-label="GSTIN" maxlength="20" style="text-transform:uppercase" data-pattern="^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$" data-msg="GSTIN format is invalid (15 characters)." />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">PAN Number</label>
+                    <input id="fld_PPanNumber" class="form-control" type="text" data-label="PAN Number" maxlength="15" style="text-transform:uppercase" data-pattern="^[A-Z]{5}[0-9]{4}[A-Z]$" data-msg="PAN format is invalid (e.g. ABCDE1234F)." />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">TIN Number</label>
+                    <input id="fld_PTInNo" class="form-control" type="text" data-label="TIN Number" maxlength="15" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">VAT Number</label>
+                    <input id="fld_PVatno" class="form-control" type="text" data-label="VAT Number" maxlength="15" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">ECC Number</label>
+                    <input id="fld_PEccNo" class="form-control" type="text" data-label="ECC Number" maxlength="30" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">IEC Code</label>
+                    <input id="fld_PIecCode" class="form-control" type="text" data-label="IEC Code" maxlength="20" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">ARN Number</label>
+                    <input id="fld_PArnNo" class="form-control" type="text" data-label="ARN Number" maxlength="25" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">CST Number</label>
+                    <input id="fld_PCstNo" class="form-control" type="text" data-label="CST Number" maxlength="15" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">CST Date</label>
+                    <input id="fld_PCstDate" class="form-control" type="date" data-label="CST Date" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">UPTT Number</label>
+                    <input id="fld_PUpttNo" class="form-control" type="text" data-label="UPTT Number" maxlength="15" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">UPTT Date</label>
+                    <input id="fld_PUpttDate" class="form-control" type="date" data-label="UPTT Date" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Form19 No.</label>
+                    <input id="fld_PForm19No" class="form-control" type="text" data-label="Form19 No." maxlength="15" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Form19 Date</label>
+                    <input id="fld_PForm19Date" class="form-control" type="date" data-label="Form19 Date" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">SAP PO Number</label>
+                    <input id="fld_PSapPoNo" class="form-control" type="number" data-label="SAP PO Number" min="0" max="2147483647" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">SAP PO Date</label>
+                    <input id="fld_PSapPoDate" class="form-control" type="date" data-label="SAP PO Date" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">TDS Rate</label>
+                    <input id="fld_PTdsRate" class="form-control" type="number" data-label="TDS Rate" min="0" max="9999999.999" step="any" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">TCS Account</label>
+                    <input id="fld_PTcsAc" class="form-control" type="text" data-label="TCS Account" maxlength="5" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PStaxApply" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PStaxApply">STAX APPLY</label>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PForceTcs" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PForceTcs">FORCE TCS</label>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PTcsNotApplicable" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PTcsNotApplicable">TCS Not Applicable</label>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PTurnOver10Cr" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PTurnOver10Cr">Turn Over 10 Cr</label>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PDoubleTdsRate" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PDoubleTdsRate">Double TDS Rate</label>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PDeclarationReceived" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PDeclarationReceived">Declaration Received</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div>
+            <div class="row pt-3">
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Commission Rate</label>
+                    <input id="fld_PCommRate" class="form-control" type="number" data-label="Commission Rate" min="0" step="any" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Commission Rate Bag</label>
+                    <input id="fld_PCommRateBag" class="form-control" type="number" data-label="Commission Rate Bag" min="0" step="any" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Brate</label>
+                    <input id="fld_PBrate" class="form-control" type="number" data-label="Brate" min="0" step="any" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Credit Amount Limit</label>
+                    <input id="fld_PCreditAmountLimit" class="form-control" type="number" data-label="Credit Amount Limit" min="0" step="any" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Credit Days Limit</label>
+                    <input id="fld_PCreditDaysLimit" class="form-control" type="number" data-label="Credit Days Limit" min="0" max="255" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Default Sale Type</label>
+                    <input id="fld_PDefaultSaleType" class="form-control" type="number" data-label="Default Sale Type" min="0" max="255" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Default Tax Type</label>
+                    <input id="fld_PDefaultTaxType" class="form-control" type="number" data-label="Default Tax Type" min="0" max="255" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Default Freight Rate</label>
+                    <input id="fld_PDefaultFrieghtRate" class="form-control" type="number" data-label="Default Freight Rate" min="0" step="any" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Distance</label>
+                    <input id="fld_PDistance" class="form-control" type="number" data-label="Distance" min="-32768" max="32767" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Class</label>
+                    <input id="fld_PClass" class="form-control" type="number" data-label="Class" min="0" max="255" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PRateType" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PRateType">Rate Type</label>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label d-block">&nbsp;</label>
+                    <div class="form-check mt-1">
+                        <input id="fld_PCreditSale" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="fld_PCreditSale">Credit Sale</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div>
+            <div class="row pt-3">
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Account Code</label>
+                    <input id="fld_PAcCode" class="form-control" type="text" data-label="Account Code" maxlength="5" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">OLD Account Code</label>
+                    <input id="fld_POldAccode" class="form-control" type="number" data-label="OLD Account Code" min="0" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">DLT HEAD</label>
+                    <input id="fld_PDltHead" class="form-control" type="text" data-label="DLT HEAD" maxlength="3" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">CC Code</label>
+                    <input id="fld_PCcCODE" class="form-control" type="number" data-label="CC Code" min="-32768" max="32767" step="1" />
+                </div>
+            </div>
+        </div>
+        <div>
+            <div class="row pt-3">
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verification Status</label>
+                    <input id="fld_PVerificationStatus" class="form-control" type="number" data-label="Verification Status" min="0" max="255" step="1" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Status</label>
+                    <input id="fld_PVerifiedStatus" class="form-control" type="text" data-label="Verified Status" maxlength="10" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Legal Name</label>
+                    <input id="fld_PVerifiedLegalName" class="form-control" type="text" data-label="Verified Legal Name" maxlength="100" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Trade Name</label>
+                    <input id="fld_PVerifiedTradeName" class="form-control" type="text" data-label="Verified Trade Name" maxlength="100" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Address 1</label>
+                    <input id="fld_PVerifiedAddress1" class="form-control" type="text" data-label="Verified Address 1" maxlength="100" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Address 2</label>
+                    <input id="fld_PVerifiedAddress2" class="form-control" type="text" data-label="Verified Address 2" maxlength="100" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Address 3</label>
+                    <input id="fld_PVerifiedAddress3" class="form-control" type="text" data-label="Verified Address 3" maxlength="100" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Address 4</label>
+                    <input id="fld_PVerifiedAddress4" class="form-control" type="text" data-label="Verified Address 4" maxlength="100" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Location</label>
+                    <input id="fld_PVerifiedLocation" class="form-control" type="text" data-label="Verified Location" maxlength="100" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified State Code</label>
+                    <input id="fld_PVerifiedStateCode" class="form-control" type="text" data-label="Verified State Code" maxlength="2" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified PIN Code</label>
+                    <input id="fld_PVerifiedPinCode" class="form-control" type="text" data-label="Verified PIN Code" maxlength="10" />
+                </div>
+                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
+                    <label class="form-label">Verified Tax Type</label>
+                    <input id="fld_PVerifiedTaxType" class="form-control" type="text" data-label="Verified Tax Type" maxlength="10" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .e-content .e-item { padding: 0; }
+    .is-invalid { border-color: #dc3545 !important; }
+</style>

@@ -1,0 +1,568 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+	ViewData["Title"] = "Product Accounts";
+}
+<div class="view-header">
+	<h4><i class="bi bi-table me-2 text-primary"></i>Product Accounts</h4>
+
+	<button class="btn btn-primary" asp-permission="MANAGE_SALES_PRODUCT_ACCOUNTS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Product Accounts</button>
+
+</div>
+
+<div class="card">
+	<div class="card-body p-0">
+		<div id="productAccountsGrid"></div>
+	</div>
+</div>
+
+
+<div class="modal fade" id="productAccountsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+	<div class="modal-dialog modal-dialog-centered modal-lg">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h6 class="modal-title" id="productAccountsModalTitle">New Product Accounts</h6>
+				<button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+			</div>
+			<div class="modal-body">
+				<input type="hidden" id="editProductAccountsId" />
+				@* @await Html.PartialAsync("Form") *@
+				@await Html.PartialAsync("~/Views/sales/master/ProductAccounts/Form.cshtml")
+			</div>
+			<div class="modal-footer">
+				<button class="btn btn-primary" onclick="saveProductAccounts()">Save</button>
+				<button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_SALES_PRODUCT_ACCOUNTS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_SALES_PRODUCT_ACCOUNTS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${paType}~~${paSaleType}~~${paFree}~~${paSeason}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${paType}~~${paSaleType}~~${paFree}~~${paSeason}&quot;)"><i class="bi bi-trash"></i></button>';
+
+            if (tmpl) {
+                gridColumns.push({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: tmpl,
+                    showInColumnChooser: false
+                });
+            }
+        })();
+
+        gridColumns.push(
+            { field: 'paType', headerText: 'Product Account Type', isPrimaryKey: true, width: 130 },
+            { field: 'paAccount', headerText: 'Account', width: 150 },
+            { field: 'paDetailHead', headerText: 'Detail Head Name', width: 150 },
+            { field: 'paCostCentre', headerText: 'Cost Centre', width: 150, textAlign: 'Right' }
+        );
+
+        // Include these modules if they are not already injected globally.
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Filter,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowFiltering: true,
+
+            allowExcelExport: true,
+            allowPdfExport: true,
+            showColumnChooser: true,
+
+            toolbar: [
+                'Search',
+                'ExcelExport',
+                'PdfExport',
+                'ColumnChooser',
+                {
+                    text: 'Refresh',
+                    tooltipText: 'Refresh Product Accounts List',
+                    prefixIcon: 'e-refresh',
+                    id: 'productAccountsGrid_refresh'
+                }
+            ],
+
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            columns: gridColumns,
+
+            toolbarClick: function (args) {
+
+                // Refresh Grid
+                if (args.item.id === 'productAccountsGrid_refresh') {
+                    loadList();
+                    return;
+                }
+
+                // Excel Export
+                if (args.item.id === 'productAccountsGrid_excelexport') {
+                    var actionsColumn = grid.columns.find(function (c) {
+                        return c.headerText === 'Actions';
+                    });
+
+                    if (actionsColumn) {
+                        actionsColumn.visible = false;
+                        grid.refreshColumns();
+                    }
+
+                    var excelExportProperties = {
+                        fileName: "Product Accounts Master Report.xlsx",
+                        theme: {
+                            header: {
+                                fontName: "Calibri",
+                                fontSize: 12,
+                                bold: true,
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            },
+                            record: {
+                                borders: {
+                                    color: "#000000",
+                                    lineStyle: "Thin"
+                                }
+                            }
+                        },
+                        header: {
+                            headerRows: 2,
+                            rows: [
+                                {
+                                    cells: [{
+                                        colSpan: grid.columns.filter(function (c) {
+                                            return c.visible !== false;
+                                        }).length,
+                                        value: "PRODUCT ACCOUNTS MASTER REPORT",
+                                        style: {
+                                            bold: true,
+                                            fontSize: 18,
+                                            hAlign: "Center",
+                                            backColor: "#D9EAD3",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                },
+                                {
+                                    cells: [{
+                                        colSpan: grid.columns.filter(function (c) {
+                                            return c.visible !== false;
+                                        }).length,
+                                        value: "Generated On : " + new Date().toLocaleDateString(),
+                                        style: {
+                                            italic: true,
+                                            fontSize: 11,
+                                            hAlign: "Center",
+                                            borders: {
+                                                color: "#000000",
+                                                lineStyle: "Thin"
+                                            }
+                                        }
+                                    }]
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.excelExport(excelExportProperties).then(function () {
+                        if (actionsColumn) {
+                            actionsColumn.visible = true;
+                            grid.refreshColumns();
+                        }
+                    });
+                }
+
+                // PDF Export
+                if (args.item.id === 'productAccountsGrid_pdfexport') {
+                    var actionsColumn = grid.columns.find(function (c) {
+                        return c.headerText === 'Actions';
+                    });
+
+                    if (actionsColumn) {
+                        actionsColumn.visible = false;
+                        grid.refreshColumns();
+                    }
+
+                    var pdfExportProperties = {
+                        fileName: "Product Accounts Master Report.pdf",
+                        header: {
+                            fromTop: 0,
+                            height: 70,
+                            contents: [
+                                {
+                                    type: "Text",
+                                    value: "PRODUCT ACCOUNTS MASTER REPORT",
+                                    position: { x: 180, y: 15 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 18
+                                    }
+                                },
+                                {
+                                    type: "Text",
+                                    value: "Generated On : " + new Date().toLocaleDateString(),
+                                    position: { x: 180, y: 40 },
+                                    style: {
+                                        textBrushColor: "#000000",
+                                        fontSize: 11
+                                    }
+                                },
+                                {
+                                    type: "Line",
+                                    points: {
+                                        x1: 20,
+                                        y1: 60,
+                                        x2: 570,
+                                        y2: 60
+                                    },
+                                    style: {
+                                        penColor: "#000000",
+                                        penSize: 1
+                                    }
+                                }
+                            ]
+                        }
+                    };
+
+                    grid.pdfExport(pdfExportProperties).then(function () {
+                        if (actionsColumn) {
+                            actionsColumn.visible = true;
+                            grid.refreshColumns();
+                        }
+                    });
+                }
+            }
+        });
+
+        grid.appendTo('#productAccountsGrid');
+
+        setTimeout(function () {
+            loadList();
+        }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/sales/master/productaccounts/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                },
+                error: function (x) {
+                    AlertBox(
+                        x.responseJSON && x.responseJSON.error
+                            ? x.responseJSON.error
+                            : 'Failed to load Product Accounts.',
+                        'error'
+                    );
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editProductAccountsId').value = '';
+            document.getElementById('productAccountsModalTitle').textContent = 'New Product Accounts';
+
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#productAccountsModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('productAccountsModal')
+            );
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+
+            var row = grid.dataSource.find(function (r) {
+                return [r.paType, r.paSaleType, r.paFree, r.paSeason].join('~~') === id;
+            });
+
+            if (!row) return;
+
+            document.getElementById('editProductAccountsId').value = id;
+            document.getElementById('productAccountsModalTitle').textContent = 'Edit ProductAccounts';
+
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#productAccountsModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(
+                document.getElementById('productAccountsModal')
+            );
+            modal.show();
+        }
+
+        function saveProductAccounts() {
+            var dto = {
+                paType: parseFloat(document.getElementById('fld_PaType').value) || 0,
+                paSaleType: parseFloat(document.getElementById('fld_PaSaleType').value) || 0,
+                paFree: document.getElementById('fld_PaFree').checked,
+                paAccount: document.getElementById('fld_PaAccount').value,
+                paDetailHead: document.getElementById('fld_PaDetailHead').value,
+                paCostCentre: parseFloat(document.getElementById('fld_PaCostCentre').value) || 0,
+                paSeason: document.getElementById('fld_PaSeason').value
+            };
+
+            if (isEdit) {
+                var id = document.getElementById('editProductAccountsId').value;
+
+                $.ajax({
+                    url: '/sales/master/productaccounts/Update?compositeKey=' + encodeURIComponent(id),
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                        } else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Update failed.');
+                    }
+                });
+            } else {
+                $.ajax({
+                    url: '/sales/master/productaccounts/Create',
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) {
+                            AlertBox(response.message, 'success');
+                        } else {
+                            AlertBox(response.message, 'error');
+                        }
+
+                        modal.hide();
+                        loadList();
+                    },
+                    error: function (x) {
+                        alert(x.responseJSON && x.responseJSON.error || 'Create failed.');
+                    }
+                });
+            }
+        }
+
+        // Existing clearForm() was commented out, so define it for openCreate().
+        function clearForm() {
+            document.querySelectorAll('#productAccountsModal input.form-control').forEach(function (i) {
+                i.value = '';
+            });
+
+            document.querySelectorAll('#productAccountsModal input.form-check-input[type="checkbox"]').forEach(function (i) {
+                i.checked = false;
+            });
+        }
+
+        function fillForm(row) {
+            document.getElementById('fld_PaAccount').value = row.paAccount ?? '';
+            document.getElementById('fld_PaDetailHead').value = row.paDetailHead ?? '';
+            document.getElementById('fld_PaCostCentre').value = row.paCostCentre ?? '';
+        }
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Product Account? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+
+                if (!result.isConfirmed)
+                    return;
+
+                $.ajax({
+
+                    url: '/sales/master/productaccounts/Delete?compositeKey=' + encodeURIComponent(id),
+                    method: 'DELETE',
+
+                    success: function(response) {
+
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+
+                            return;
+                        }
+
+                        const first = response[0];
+
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+
+                        if (first.canDelete === false) {
+
+                            let rows = '';
+
+                            response.forEach(function(item) {
+
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+
+                                                </table>
+
+                                            </div>
+
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Product Account',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+
+                            AlertBox(
+                                first.message || 'Product Account deleted successfully.',
+                                'success'
+                            );
+
+                            loadList();
+
+                            return;
+                        }
+
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+
+                        AlertBox(
+                            first.message || 'Unable to delete Product Account.',
+                            'error'
+                        );
+
+                        loadList();
+                    },
+
+                    error: function(x) {
+
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+
+
+    </script>
+}

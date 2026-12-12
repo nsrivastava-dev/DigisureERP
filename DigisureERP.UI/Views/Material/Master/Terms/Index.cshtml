@@ -1,0 +1,571 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "TERM_AND_CONDITION";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>TERM_AND_CONDITION</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_TERM_AND_CONDITION" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Term</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="termGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="termModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="termModalTitle">New Term</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editTermId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/material/master/terms/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveTerm()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+    var gridColumns = [];
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_TERM_AND_CONDITION", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_TERM_AND_CONDITION", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ExcelExport,
+            ej.grids.ColumnChooser,
+            ej.grids.PdfExport
+        );
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${trCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${trCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+gridColumns.push(
+            { field: 'trCode', headerText: 'Code', isPrimaryKey: true, width: 130 },
+            { field: 'trName', headerText: 'Name', width: 150 },
+            { field: 'trSeq', headerText: 'Sequence', width: 150, textAlign: 'Right' },
+);
+
+
+
+
+        var exportColumns = gridColumns
+            .filter(col => col.field !== "actions") // Exclude Actions column
+            .map(col => {
+                var exportCol = { ...col }; // Clone column
+
+                delete exportCol.width;      // Remove width
+                delete exportCol.template;   // Remove template
+                delete exportCol.clipMode;
+                delete exportCol.textAlign;  // Optional
+
+                return exportCol;
+            });
+
+
+// gridColumns.push
+// (
+//             { field: 'trCode', headerText: 'Code', isPrimaryKey: true, width: 130 },
+//             { field: 'trName', headerText: 'Name', width: 150 },
+//             { field: 'trSeq', headerText: 'Sequence', width: 150, textAlign: 'Right' },
+// );
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        showColumnChooser: true,
+        enablePersistence: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+        //======== Excep & PDF Download ==============
+        allowExcelExport: true,
+        allowPdfExport: true,
+                    toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser', {
+                        text: 'Refresh',
+                        prefixIcon: 'e-refresh',
+                        id: 'Refresh'
+                    }],
+        toolbarClick: function (args) {
+
+                        // Excel Export
+                        if (args.item.id.indexOf('excelexport') !== -1) {
+
+                            var exportProperties = {
+
+                                fileName: "TermsAndConditionMaster.xlsx",
+
+                                columns: exportColumns,
+
+                                header: {
+                                    headerRows: 2,
+                                    rows: [
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "Terms And Condition Master Report",
+                                                style: {
+                                                    fontSize: 18,
+                                                    bold: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        },
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "Generated On : " + new Date().toLocaleString(),
+                                                style: {
+                                                    fontSize: 11,
+                                                    italic: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.excelExport(exportProperties);
+                        }
+
+                        // PDF Export
+                        if (args.item.id.indexOf('pdfexport') !== -1) {
+
+                            var pdfExportProperties = {
+
+                                fileName: "TermsAndConditionMaster.pdf",
+                                pageOrientation: "Landscape",
+                                pageSize: "A4",
+                                fitColumnsToPage: true,
+                                columns: exportColumns,
+
+                                header: {
+                                    fromTop: 0,
+                                    height: 70,
+                                    contents: [
+                                        {
+                                            type: 'Text',
+                                            value: 'Terms And Condition Master Report',
+                                            position: { x: 180, y: 20 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 18,
+                                                hAlign: 'Center',
+                                                bold: true
+                                            }
+                                        },
+                                        {
+                                            type: 'Text',
+                                            value: 'Generated On : ' + new Date().toLocaleString(),
+                                            position: { x: 160, y: 45 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 10,
+                                                hAlign: 'Center',
+                                                italic: true
+                                            }
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.pdfExport(pdfExportProperties);
+                        }
+
+                        if (args.item.id.indexOf('Refresh') !== -1) {
+                            loadList();
+                        }
+                    },
+
+                    // Excel Header Styling
+                    excelHeaderQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.bold = true;
+                        args.style.backColor = "#4472C4";
+                        args.style.fontColor = "#FFFFFF";
+                        args.style.hAlign = "Center";
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+
+                    // Excel Data Cell Styling
+                    excelQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+    }
+);
+grid.appendTo('#termGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    $.ajax({
+        url: '/material/master/terms/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }
+    });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+    document.getElementById('editTermId').value = '';
+    document.getElementById('termModalTitle').textContent = 'New Term';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#termModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('termModal'));
+    modal.show();
+}
+
+
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('termModalTitle').textContent = 'Edit Terms';
+
+                const response = await fetch('/Material/Master/terms/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get term details.');
+                }
+
+                const uom = await response.json();
+
+                // Store primary key
+                document.getElementById('editTermId').value = uom.trCode;
+
+                // Populate form from API response
+                fillForm(uom);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#termModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('termModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading term:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load term details.');
+            }
+        }
+
+
+
+// function openEdit(id) {
+//     isEdit = true;
+//     var row = grid.dataSource.find(function (r) { return r.trCode === id; });
+//     if (!row) return;
+//     document.getElementById('editTermId').value = id;
+//     document.getElementById('termModalTitle').textContent = 'Edit Term';
+//     fillForm(row);
+
+//     // Hide the natural-key field when editing — the key is immutable.
+//     document.querySelectorAll('#termModal [data-pk-field]').forEach(function (el) {
+//         el.closest('.col-md-6').style.display = 'none';
+//     });
+
+//     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('termModal'));
+//     modal.show();
+// }
+
+function saveTerm() 
+{
+            let valid = true;
+    var dto = {
+        trCode: document.getElementById('fld_TrCode').value,
+        trName: document.getElementById('fld_TrName').value,
+        trSeq: parseFloat(document.getElementById('fld_TrSeq').value) || 0
+    };
+    if (isEdit) {
+                clearValidation();
+        var id = document.getElementById('editTermId').value;
+            $.ajax({ 
+                url: '/material/master/terms/Update?id=' + id, method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(dto),
+                success: function (response) {
+                        //console.log(response)
+                        if (response.success) 
+                        { 
+                            AlertBox(response.message, 'success');
+                            loadList();
+                            modal.hide();
+                        }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                         loadList();
+                },
+                error: function (x) 
+                { 
+                    AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error');
+                }
+            });
+    } 
+    else 
+    {
+                clearValidation();
+                if (!$('#fld_TrCode').val().trim()) {
+                    setError('fld_TrCode', 'err_TrCode', 'Code is required.');
+                    valid = false;
+                }
+                if (!valid)
+                    return;
+        $.ajax({ 
+            url: '/material/master/terms/Create', method: 'POST', 
+            contentType: 'application/json',
+            data: JSON.stringify(dto),
+            success: function (response) 
+            {
+                  if (response.success) 
+                  { 
+                      AlertBox(response.message, 'success'); 
+                      loadList();
+                            modal.hide();
+                  }
+                  else {
+                       AlertBox(response.message, 'error');
+                       loadList();
+                  }
+                   loadList();
+            },
+            error: function (x) 
+            { 
+                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error'); 
+            }
+        });
+    }
+}
+
+function fillForm(row) {
+    document.getElementById('fld_TrCode').value = row.trCode ?? '';
+    document.getElementById('fld_TrName').value = row.trName ?? '';
+    document.getElementById('fld_TrSeq').value = row.trSeq ?? '';
+}
+
+
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Terms? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/material/master/terms/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                                    <tr>
+                                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                        <td class="text-end fw-bold">
+                                                            ${item.recordCount ?? 0}
+                                                        </td>
+                                                    </tr>
+                                                `;
+                            });
+
+                            const html = `
+                                                <div class="text-start">
+                                                    <div class="alert alert-danger mb-3">
+                                                        <strong>Deletion not allowed.</strong>
+                                                        <br>
+                                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <strong>Parent Table:</strong>
+                                                        ${escapeHtml(first.parentTable || '')}
+                                                        <br>
+                                                        <strong>Primary Key:</strong>
+                                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                                    </div>
+                                                    <div class="table-responsive"
+                                                         style="max-height:350px; overflow-y:auto;">
+                                                        <table class="table table-bordered table-sm align-middle mb-0">
+                                                            <thead class="table-light">
+                                                                <tr>
+                                                                    <th>Schema</th>
+                                                                    <th>Child Table</th>
+                                                                    <th>Foreign Key</th>
+                                                                    <th>FK Column</th>
+                                                                    <th class="text-end">Records</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                ${rows}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Terms',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'Terms deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete Terms.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+        function clearValidation() {
+
+            $('.is-invalid').removeClass('is-invalid');
+            $('#err_TrCode').text('');
+        }
+
+
+//=========== ReportInExcel PDF =============
+// function ReportInExcel()
+// {
+//     window.location.href = '/material/master/Terms/ReportExcel';
+// }
+// function ReportInPdf()
+// {
+//     window.location = '/material/master/Terms/ReportPdf';
+// }
+//=========== ReportInExcel PDF =============
+</script>
+}

@@ -1,0 +1,44 @@
+@* Create / Edit field inputs for Enquiry PDF Terms — rendered inside the modal in Index.cshtml *@
+
+<div class="row">
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Configuration <span class="text-danger">*</span>
+        </label>
+        <input type="text" class="sync-clear" id="fld_ConfigurationId" />
+        <div id="err_ConfigurationId" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">
+            Term Number <span class="text-danger">*</span>
+        </label>
+        <input id="fld_TermNumber"
+               class="form-control"
+               type="number"
+               min="1"
+               step="1" />
+        <div id="err_TermNumber" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-12 mb-3">
+        <label class="form-label">
+            Term Text <span class="text-danger">*</span>
+        </label>
+        <textarea id="fld_TermText"
+                  class="form-control"
+                  rows="4"
+                  placeholder="Enter enquiry PDF term"></textarea>
+        <div id="err_TermText" class="invalid-feedback"></div>
+    </div>
+
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Active Status</label>
+        <select id="fld_IsActive" class="form-select">
+            <option value="true" selected>Active</option>
+            <option value="false">Inactive</option>
+        </select>
+    </div>
+
+</div>

@@ -1,0 +1,621 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Ledger";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Ledger</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_LEDGER" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Ledger</button>
+
+</div>
+
+<div id="sharedControlBanner" class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 mb-3 d-none">
+    <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+    <span id="sharedControlBannerText"></span>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="ledgerGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="ledgerModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="ledgerModalTitle">New Ledger</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLedgerId" />
+                @await Html.PartialAsync("~/Views/Finance/Master/Ledger/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLedger()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_LEDGER", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_LEDGER", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        var accountsLookup = [];
+        var bsplHeadsLookup = [];
+        var sharedAcCodes = {};   // acCode → count of ledgers sharing it
+
+        // Syncfusion ComboBoxes for GL A/c and BSPL Head — same createLookupCombo common-function
+        var accountsCombo = createLookupCombo("#fld_LAcCode", "/finance/master/accounts/GetLookup", "GL A/c",
+            {
+                textField: "name",
+                enableVirtualization: false,
+                valueField: "id",
+                callback: function (list) {
+                    accountsLookup.push.apply(accountsLookup, list);
+                    grid.refresh();
+                }
+            }
+        );
+        var dbBsplCombo = createLookupCombo("#fld_LDbBsplHead", "/Finance/Master/BsplHeads/GetLookup", "BSPL Head",
+            {
+                textField: "name",
+                enableVirtualization: false,
+                valueField: "id",
+                callback: function (list) {
+                    bsplHeadsLookup.push.apply(bsplHeadsLookup, list);
+                    grid.refresh();
+                }
+            }
+        );
+        var crBsplCombo = createLookupCombo("#fld_LCrBsplHead", "/Finance/Master/BsplHeads/GetLookup", "BSPL Head",
+            {
+                textField: "name",
+                enableVirtualization: false,
+                valueField: "id"
+            }
+        );
+
+        // Grid shows "code — name"; lookupValueAccessor only returns the name,
+        function accountDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = accountsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function bsplHeadDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = bsplHeadsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+
+        function setLookupValue(combo, list, code) {
+            if (code === null || code === undefined || code === '') { combo.value = null; return; }
+
+            if (list.length && (!Array.isArray(combo.dataSource) || combo.dataSource.length === 0)) {
+                combo.dataSource = list.slice();
+                combo.dataBind();
+            }
+
+            var item = list.find(function (r) { return String(r.id).trim() === String(code).trim(); });
+            combo.value = item ? item.id : code;
+        }
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+        var gridColumns = [
+            { field: 'ledgerCode', headerText: 'Ledger Code', isPrimaryKey: true, width: 100 },
+            { field: 'ledgerName', headerText: 'Ledger Name', width: 200 },
+            {
+                field: 'ledgerAcCode', headerText: 'GL Account', width: 220,
+                template: function (data) {
+                    var code = data['ledgerAcCode'];
+                    var display = accountDisplay(code);
+                    if (code && sharedAcCodes[code] > 1) {
+                        display += ' <span class="badge bg-warning text-dark ms-1" title="' +
+                            sharedAcCodes[code] + ' ledgers share this control account — may cause Trial Balance duplication">' +
+                            '<i class="bi bi-exclamation-triangle-fill me-1"></i>Shared Control</span>';
+                    }
+                    return display;
+                }
+            },
+            {
+                field: 'ledgerDbBsplHead', headerText: 'BSPL Debit', width: 220,
+                valueAccessor: function (field, data) { return bsplHeadDisplay(data[field]); }
+            },
+            {
+                field: 'ledgerCrBsplHead', headerText: 'BSPL Credit', width: 220,
+                valueAccessor: function (field, data) { return bsplHeadDisplay(data[field]); }
+            },
+        ];
+
+        (function () {
+            var actionsTemplate = function (data) {
+                var html = '';
+                if (canEditPerm)   html += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(\'' + data.ledgerCode + '\')"><i class="bi bi-pencil"></i></button>';
+                if (canDeletePerm) html += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(\'' + data.ledgerCode + '\')"><i class="bi bi-trash"></i></button>';
+                return html;
+            };
+
+            if (canEditPerm || canDeletePerm) {
+                gridColumns.unshift({
+                    headerText: 'Actions',
+                    width: 120,
+                    textAlign: 'Center',
+                    template: actionsTemplate
+                });
+            }
+        })();
+
+
+        var grid = new ej.grids.Grid({
+
+            dataSource: [],
+            allowPaging: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            allowSorting: true,
+            allowResizing: true,
+            allowFiltering: true,
+
+            filterSettings: {
+                type: 'Excel'
+            },
+
+            columns: gridColumns,
+
+            toolbar: [
+                'Search',
+                'ColumnChooser',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            }
+
+        });
+        grid.appendTo('#ledgerGrid');
+        loadList();
+
+        // ================= VALIDATION =================
+
+        var fieldRules = {
+            fld_LCode: { max: 2,  filter: 'alnumUpper' },
+            fld_LName: { max: 30, filter: 'name' }
+        };
+
+        function tidySpaces(v) { return v.replace(/^\s+/, '').replace(/\s{2,}/g, ' '); }
+
+        function cleanValue(v, rule) {
+            switch (rule.filter) {
+                case 'alnumUpper':
+                    return v.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                case 'name':
+                    return tidySpaces(v.replace(/[^A-Za-z0-9 .,&'()\/:%+#_\x40-]/g, ''));   // \x40 = at-sign
+            }
+            return v;
+        }
+
+        function applyInputRules() {
+            Object.keys(fieldRules).forEach(function (id) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                var rule = fieldRules[id];
+
+                el.maxLength = rule.max;
+
+                el.addEventListener('input', function () {
+                    var cleaned = cleanValue(el.value, rule);
+                    if (cleaned !== el.value) el.value = cleaned;
+                    el.classList.remove('is-invalid');
+                });
+            });
+        }
+        applyInputRules();
+        document.getElementById('ledgerModal').addEventListener('hidden.bs.modal', function () {
+            clearInvalid();
+        });
+
+        function clearInvalid() {
+            document.querySelectorAll('#ledgerModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+        }
+
+        function validateForm() {
+            var errs = [];
+            function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+            function err(id, msg) { errs.push({ id: id, msg: msg }); }
+
+            function checkCombo(combo, list, id, label) {
+                var v = combo.value;
+                if (v === null || v === undefined || v === '') return;
+                if (!list.length) return;  
+                var ok = list.some(function (r) { return String(r.id).trim() === String(v).trim(); });
+                if (!ok) err(id, 'Please select a valid ' + label + ' from the list.');
+            }
+
+            clearInvalid();
+
+            var code = val('fld_LCode').toUpperCase();
+            var name = val('fld_LName');
+
+            // ---- Required: Code aur Name (table me dono NOT NULL) ----
+            if (!isEdit) {
+                if (!/^[A-Z0-9]{1,2}$/.test(code)) {
+                    err('fld_LCode', 'Code is required (letters or digits only, max 2 characters).');
+                } else if (grid.dataSource.some(function (r) { return String(r.ledgerCode).trim().toUpperCase() === code; })) {
+                    err('fld_LCode', 'This Code already exists.');
+                }
+            }
+            if (name === '')
+                err('fld_LName', 'Name is required.');
+            else if (!/[A-Za-z0-9]/.test(name))
+                err('fld_LName', 'Name must contain at least one letter or digit.');
+
+            // ---- Dropdowns: sirf list wali value ----
+            checkCombo(accountsCombo, accountsLookup, 'fld_LAcCode', 'GL Account');
+            checkCombo(dbBsplCombo, bsplHeadsLookup, 'fld_LDbBsplHead', 'BSPL Debit head');
+            checkCombo(crBsplCombo, bsplHeadsLookup, 'fld_LCrBsplHead', 'BSPL Credit head');
+
+            return errs;
+        }
+
+        function showErrors(errs) {
+            errs.forEach(function (e) {
+                var el = document.getElementById(e.id);
+                if (el) el.classList.add('is-invalid');
+            });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                var first = document.getElementById(errs[0].id);
+                if (first) first.focus();
+            });
+        }
+
+        // ================= END VALIDATION =================
+
+        //=========== ReportInExcel / ReportInPdf =============
+        function ReportInExcel() {
+            window.location.href = '/Finance/Master/Ledger/ReportExcel';
+        }
+        function ReportInPdf() {
+            window.location = '/Finance/Master/Ledger/ReportPdf';
+        }
+        //=========== ReportInExcel / ReportInPdf =============
+
+        function loadList() {
+            $.get('/Finance/Master/Ledger/GetAll', function (r) {
+                var rows = r.result || [];
+
+                // Build shared-control map: acCode → number of ledgers pointing to it
+                sharedAcCodes = {};
+                rows.forEach(function (row) {
+                    var ac = row.ledgerAcCode;
+                    if (ac) sharedAcCodes[ac] = (sharedAcCodes[ac] || 0) + 1;
+                });
+
+                // Page-level banner
+                var conflicts = Object.keys(sharedAcCodes).filter(function (k) { return sharedAcCodes[k] > 1; });
+                var banner = document.getElementById('sharedControlBanner');
+                var bannerText = document.getElementById('sharedControlBannerText');
+                if (conflicts.length) {
+                    var names = conflicts.map(function (k) {
+                        var row = accountsLookup.find(function (r) { return String(r.id) === String(k); });
+                        return '<strong>' + k + (row ? ' — ' + row.name : '') + '</strong> (' + sharedAcCodes[k] + ' ledgers)';
+                    });
+                    bannerText.innerHTML = conflicts.length + ' control account' + (conflicts.length > 1 ? 's have' : ' has') +
+                        ' multiple ledgers linked — this can cause Trial Balance imbalance: ' + names.join(', ');
+                    banner.classList.remove('d-none');
+                } else {
+                    banner.classList.add('d-none');
+                }
+
+                grid.dataSource = rows;
+                grid.refresh();
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editLedgerId').value = '';
+            document.getElementById('ledgerModalTitle').textContent = 'New Ledger';
+            clearForm();
+            clearInvalid();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#ledgerModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+                el.classList.remove('bg-light');
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('ledgerModal'));
+            modal.show();
+        }
+
+         async function openEdit(id) {
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('ledgerModalTitle').textContent = 'Edit Ledger';
+
+                const response = await fetch('/Finance/Master/Ledger/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get ledger details.');
+                }
+
+                const ledger = await response.json();
+
+                // Store primary key
+                document.getElementById('editLedgerId').value = ledger.ledgerCode;
+
+                // Populate form from API response
+                fillForm(ledger);
+
+                // Hide Ledger Code while editing
+                document.querySelectorAll('#ledgerModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                el.readOnly = true;
+                el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('ledgerModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading ledger:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load ledger details.');
+            }
+        }
+
+        function saveLedger() {
+            var errs = validateForm();
+            if (errs.length) { showErrors(errs); return; }
+
+            var dbBsplVal = dbBsplCombo.value;
+            var crBsplVal = crBsplCombo.value;
+            var dto = {
+                ledgerCode: document.getElementById('fld_LCode').value.trim().toUpperCase(),
+                ledgerName: document.getElementById('fld_LName').value.trim(),
+                ledgerAcCode: accountsCombo.value || null,
+                // BSPL head codes are NUMERIC(18,0) in SQL — parseFloat, not parseInt.
+                ledgerDbBsplHead: (dbBsplVal !== null && dbBsplVal !== undefined && dbBsplVal !== '') ? parseFloat(dbBsplVal) : null,
+                ledgerCrBsplHead: (crBsplVal !== null && crBsplVal !== undefined && crBsplVal !== '') ? parseFloat(crBsplVal) : null
+            };
+            if (isEdit) {
+                var id = document.getElementById('editLedgerId').value;
+                $.ajax({
+                    url: '/Finance/Master/Ledger/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                success: function (response) {
+                    if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                    else {
+                        AlertBox(response.message, 'error');
+                        loadList();
+                    }
+                },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error'); }
+                });
+            } else {
+                $.ajax({
+                    url: '/Finance/Master/Ledger/Create', method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                 success: function (response) {
+                         if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                         else {
+                             AlertBox(response.message, 'error');
+                             loadList();
+                         }
+                     },
+
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error'); }
+                });
+            }
+        }
+
+        // clearForm() is a shared common function (see wwwroot/js/app.js) — reused as-is
+        function fillForm(row) {
+            setValue('fld_LCode', row.ledgerCode);
+            setValue('fld_LName', row.ledgerName);
+            setLookupValue(accountsCombo, accountsLookup, row.ledgerAcCode);
+            setLookupValue(dbBsplCombo, bsplHeadsLookup, row.ledgerDbBsplHead);
+            setLookupValue(crBsplCombo, bsplHeadsLookup, row.ledgerCrBsplHead);
+        }
+
+        
+          function deleteRecord(id) {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete this Ledger? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/Finance/Master/Ledger/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete Ledger',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'Ledger deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete Ledger.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+
+
+    </script>
+}

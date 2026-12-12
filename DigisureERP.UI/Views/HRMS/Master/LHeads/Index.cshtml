@@ -1,0 +1,534 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Leave Heads";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Leave Heads</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_LEAVE_HEADS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Leave Heads</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="lHeadsGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="lHeadsModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="lHeadsModalTitle">New Leave Heads</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editLHeadsId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/LHeads/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveLHeads()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_LEAVE_HEADS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_LEAVE_HEADS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${lhCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${lhCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+
+        gridColumns.push
+        (
+                    { field: 'lhCode', headerText: 'Leave Head Code', isPrimaryKey: true, width: 130 },
+                    { field: 'lhName', headerText: 'Leave Head Name', width: 150 },
+                    { field: 'lhHalfDay', headerText: 'Half Day', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+                    { field: 'lhMarkRest', headerText: 'Mark Rest', width: 150, displayAsCheckBox: true, textAlign: 'Center' },
+        );
+
+                var grid = new ej.grids.Grid({
+                                    dataSource: [],
+                                        columns: gridColumns,
+                                        allowPaging: true,
+                                        showColumnChooser: true,
+                                        enablePersistence: true,
+                                        allowSorting: true,
+                                        allowFiltering: true,
+                                        filterSettings: {
+                                            type: 'Excel'
+                                        },
+                                                    //======== Excep & PDF Download ==============
+                                                    toolbar: [
+                                                        'Search',
+                                                        'ColumnChooser',
+                                                        {
+                                                            text: 'Excel',
+                                                            prefixIcon: 'e-excelexport',
+                                                            id: 'Excel'
+                                                        },
+                                                        {
+                                                            text: 'PDF',
+                                                            prefixIcon: 'e-pdfexport',
+                                                            id: 'PDF'
+                                                        },
+                                                        {
+                                                            text: 'Refresh',
+                                                            prefixIcon: 'e-refresh',
+                                                            id: 'Refresh'
+                                                        }
+                                                    ],
+
+                                                    toolbarClick: function (args) {
+
+                                                        switch (args.item.id) {
+
+                                                            case 'Excel':
+                                                                ReportInExcel();
+                                                                break;
+
+                                                            case 'PDF':
+                                                                ReportInPdf();
+                                                                break;
+
+                                                            case 'Refresh':
+                                                                loadList();
+                                                                break;
+                                                        }
+                                                    },
+                                                    //======== Excep & PDF Download ==============
+
+                                });
+                                grid.appendTo('#lHeadsGrid');
+                                grid.dataBound = function () {
+                                    this.columns.forEach(col => {
+                                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                                        if (input) {
+                                            input.placeholder = col.headerText;
+                                        }
+                                    });
+                                };
+                                setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/lheads/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+
+        //=================== Start Validation ==============================
+
+        var CODE_REGEX = /^[A-Za-z ]+$/;
+        var NAME_REGEX = /^[A-Za-z ]+$/;
+        var HAS_LETTER = /[A-Za-z]/;
+        
+        function validateLHeadsForm()
+        {
+            clearValidation();
+            var valid = true;
+        
+            var code = $('#fld_LhCode').val().trim();
+            var name = $('#fld_LhName').val().trim();
+        
+            // ---- Leave Head Code (sirf Create me; Edit me disabled hai) ----
+            if (!isEdit)
+            {
+                if (!code)
+                {
+                    setError('fld_LhCode', 'err_leaveHeadsCode', 'Leave Head Code is required.');
+                    valid = false;
+                }
+                else if (code.length > 6)
+                {
+                    setError('fld_LhCode', 'err_leaveHeadsCode', 'Leave Head Code cannot exceed 6 characters.');
+                    valid = false;
+                }
+                else if (!CODE_REGEX.test(code))
+                {
+                    setError('fld_LhCode', 'err_leaveHeadsCode', 'Only letters allowed.');
+                    valid = false;
+                }
+            }
+        
+            // ---- Leave Head Name ----
+            if (!name)
+            {
+                setError('fld_LhName', 'err_leaveHeadsName', 'Leave Head Name is required.');
+                valid = false;
+            }
+            else if (name.length > 15)
+            {
+                setError('fld_LhName', 'err_leaveHeadsName', 'Leave Head Name cannot exceed 15 characters.');
+                valid = false;
+            }
+            else if (!NAME_REGEX.test(name))
+            {
+                setError('fld_LhName', 'err_leaveHeadsName', 'Only letters and spaces are allowed.');
+                valid = false;
+            }
+            else if (!HAS_LETTER.test(name))
+            {
+                setError('fld_LhName', 'err_leaveHeadsName', 'Leave Head Name must contain at least one letter.');
+                valid = false;
+            }
+        
+            return valid;
+        }
+      
+        //=================== End Validation ==============================
+
+        //=============== Clear individual field error when the value becomes valid =========================== Start
+
+        
+            function validateFieldOnInput(fieldId) {
+                const field = document.getElementById(fieldId);
+            
+                if (!field) return;
+            
+                field.addEventListener('input', function () {
+                    validateLHeadsForm();
+                });
+            }
+            
+            validateFieldOnInput('fld_LhCode');
+            validateFieldOnInput('fld_LhName');
+
+        //=============== Clear individual field error when the value becomes valid =========================== End
+
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editLHeadsId').value = '';
+            document.getElementById('lHeadsModalTitle').textContent = 'New Leave Heads';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#lHeadsModal [data-pk-field]').forEach(function (el) {
+                 const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                
+                el.readOnly = false;
+                el.disabled = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('lHeadsModal'));
+            modal.show();
+        }
+
+         async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('lHeadsModalTitle').textContent = 'Edit LHeads';
+
+                const response = await fetch('/hrms/master/lheads/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get lHeads details.');
+                }
+
+                const lHeads = await response.json();
+
+                // Store primary key
+                document.getElementById('editLHeadsId').value = lHeads.lhCode;
+
+                // Populate form from API response
+                fillForm(lHeads);
+
+                document.querySelectorAll('#lHeadsModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                       el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('lHeadsModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading lHeads:', error);
+
+                alert(error.message || 'Unable to load lHeads details.');
+            }
+        }
+
+        function saveLHeads() 
+        {
+            if (!validateLHeadsForm())
+                  return;
+
+            let valid = true;
+
+            var dto = 
+            {
+                lhCode: document.getElementById('fld_LhCode').value,
+                lhName: document.getElementById('fld_LhName').value,
+                lhHalfDay: document.getElementById('fld_LhHalfDay').checked,
+                lhMarkRest: document.getElementById('fld_LhMarkRest').checked
+            };
+
+            if (isEdit) 
+            {
+
+                var id = document.getElementById('editLHeadsId').value;              
+                      $.ajax({
+                        url: '/hrms/master/lheads/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            } 
+            else 
+            {
+                    $.ajax({
+                            url: '/hrms/master/lheads/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#lHeadsModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#lHeadsModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) {
+            document.getElementById('fld_LhCode').value = row.lhCode ?? '';
+            document.getElementById('fld_LhName').value = row.lhName ?? '';
+            document.getElementById('fld_LhHalfDay').checked = !!row.lhHalfDay;
+            document.getElementById('fld_LhMarkRest').checked = !!row.lhMarkRest;
+        }
+
+         
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Leave Heads? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/lheads/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Leave Heads',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Leave Heads deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Leave Heads.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/lheads/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/lheads/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+
+            $('#err_leaveHeadsCode').text('');
+            $('#err_leaveHeadsName').text('');
+            $('#err_manpower').text('');
+        }
+    </script>
+}

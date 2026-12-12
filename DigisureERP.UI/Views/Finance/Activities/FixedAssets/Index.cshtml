@@ -1,0 +1,459 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Fixed Assets";
+}
+<div class="view-header">
+    <h4><i class="bi bi-building me-2 text-primary"></i>Fixed Assets</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_FIXED_ASSETS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Asset</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="fixedAssetsGrid"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="fixedAssetsModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="fixedAssetsModalTitle">New Asset</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editFixedAssetsId" />
+                @await Html.PartialAsync("~/Views/Finance/Activities/FixedAssets/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveFixedAsset()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+        var fixedAssetsList = [];
+        var blockLookup = [];
+        var accountsLookup = [];
+
+        var canEditPerm   = @(Perms.Has("MANAGE_FINANCE_FIXED_ASSETS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_FIXED_ASSETS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Depri. Type is a fixed 2-value enum (0 = SLM, 1 = WDV) reused for both Company Accounts and Income Tax.
+        var depriTypeData = [
+            { Id: 0, Name: 'SLM' },
+            { Id: 1, Name: 'WDV' }
+        ];
+
+        var blockCombo = createLookupCombo("#fld_FaBlock", "/finance/master/FaBlock/GetLookup", "Block",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { blockLookup.push.apply(blockLookup, list); grid.refresh(); }
+            }
+        );
+        var accountCombo = createLookupCombo("#fld_FaAcCode", "/finance/master/accounts/GetLookup", "Account",
+            {
+                textField: "name",
+                valueField: "id",
+                callback: function (list) { accountsLookup.push.apply(accountsLookup, list); grid.refresh(); }
+            }
+        );
+        var provDepreAcCombo = createLookupCombo("#fld_FaProvDepreAc", "/finance/master/accounts/GetLookup", "Prov.Depri.A/c",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var depreAcCombo = createLookupCombo("#fld_FaDepreAc", "/finance/master/accounts/GetLookup", "Depri. A/c",
+            {
+                textField: "name",
+                valueField: "id"
+            }
+        );
+        var depriTypeCombo = createLookupCombo("#fld_FaDepriType", depriTypeData, "Depri. Type",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+        var depriTypeItCombo = createLookupCombo("#fld_FaDepriTypeIt", depriTypeData, "Depri. Type",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+        // Self-referencing lookup (an asset's parent is another asset) — created once via createLookupCombo,
+        // then re-bound on each modal open so the current record can be excluded from its own parent choices.
+        var parentAssetCombo = createLookupCombo("#fld_FaParentAsset", [], "Parent Asset",
+            {
+                textField: "displayText",
+                valueField: "faCode"
+            }
+        );
+        function populateParentAssetDropdown(excludeCode) {
+            var list = fixedAssetsList
+                .filter(function (r) { return excludeCode === undefined || r.faCode !== excludeCode; })
+                .map(function (r) { return { faCode: r.faCode, faName: r.faName, displayText: r.faCode + ' — ' + (r.faName || '') }; });
+            parentAssetCombo.dataSource = list;
+            parentAssetCombo.dataBind();
+        }
+
+        function blockDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = blockLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function accountDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = accountsLookup.find(function (r) { return String(r.id) === String(code); });
+            return row ? (code + ' — ' + (row.name || '')) : String(code);
+        }
+        function parentAssetDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = fixedAssetsList.find(function (r) { return r.faCode === code; });
+            return row ? (code + ' — ' + (row.faName || '')) : String(code);
+        }
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+            if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${faCode})"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${faCode})"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push(
+            { field: 'faCode', headerText: 'Code', isPrimaryKey: true, width: 90, textAlign: 'Right' },
+            { field: 'faName', headerText: 'Name', width: 200 },
+            { field: 'faBlock', headerText: 'Block', width: 200, valueAccessor: function (field, data) { return blockDisplay(data[field]); } },
+            { field: 'faAcCode', headerText: 'Account', width: 200, valueAccessor: function (field, data) { return accountDisplay(data[field]); } },
+            { field: 'faOrgCost', headerText: 'Original Cost', width: 130, textAlign: 'Right', format: 'N2' },
+            { field: 'faInstallDate', headerText: 'Install Date', width: 120, type: 'date', format: 'dd MMM yyyy' },
+            { field: 'faLocation', headerText: 'Location', width: 160 }
+        );
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            allowResizing:true,          
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+        grid.appendTo('#fixedAssetsGrid');
+
+        setTimeout(function () { loadList(); }, 300);
+
+        function loadList() {
+            $.ajax({
+                url: '/Finance/Activities/FixedAssets/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    fixedAssetsList = r.result || [];
+                    grid.setProperties({ dataSource: fixedAssetsList });
+                },
+                error: function (xhr) {
+                    AlertBox('Unable to load Fixed Assets list (HTTP ' + xhr.status + ').', 'error');
+                }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editFixedAssetsId').value = '';
+            document.getElementById('fixedAssetsModalTitle').textContent = 'New Asset';
+            clearForm();
+            populateParentAssetDropdown();
+            document.querySelectorAll('#fixedAssetsModal [data-pk-field]').forEach(function (el) { el.disabled = false; el.readOnly = false; });
+            document.querySelector('#faTab button').click();
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('fixedAssetsModal'));
+            modal.show();
+        }
+
+        // function openEdit(faCode) {
+        //     isEdit = true;
+        //     var row = fixedAssetsList.find(function (r) { return r.faCode === faCode; });
+        //     if (!row) return;
+        //     document.getElementById('editFixedAssetsId').value = faCode;
+        //     document.getElementById('fixedAssetsModalTitle').textContent = 'Edit Asset';
+        //     populateParentAssetDropdown(faCode);
+        //     fillForm(row);
+        //     document.querySelectorAll('#fixedAssetsModal [data-pk-field]').forEach(function (el) { el.disabled = true; el.readOnly = true; });
+        //     document.querySelector('#faTab button').click();
+        //     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('fixedAssetsModal'));
+        //     modal.show();
+        // }
+
+
+
+        async function openEdit(faCode) {
+            isEdit = true;
+            try {
+                
+                document.getElementById('fixedAssetsModalTitle').textContent = 'Edit fixedAssets';
+
+                const response = await fetch('/Finance/Activities/FixedAssets/GetById?faCode=' + encodeURIComponent(faCode), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get fixedAssets details.');
+                }
+
+                const fixedAssets = await response.json();
+
+                // Store primary key
+                document.getElementById('editFixedAssetsId').value = fixedAssets.faCode;
+
+                // Populate form from API response
+                fillForm(fixedAssets);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#fixedAssetsModal [data-pk-field]').forEach(function (el) {
+                    el.disabled = true; el.readOnly = true;
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = 'none';
+                    }
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('fixedAssetsModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading fixedAssets:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load fixedAssets details.');
+            }
+        }
+
+
+
+        function clearForm() {
+            document.querySelectorAll('#fixedAssetsModal input.form-control, #fixedAssetsModal textarea.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#fixedAssetsModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+            blockCombo.value = null;
+            accountCombo.value = null;
+            provDepreAcCombo.value = null;
+            depreAcCombo.value = null;
+            depriTypeCombo.value = null;
+            depriTypeItCombo.value = null;
+            parentAssetCombo.value = null;
+        }
+
+        function fillForm(row) {
+            setValue('fld_FaCode', row.faCode);
+            setValue('fld_FaName', row.faName);
+            blockCombo.value = (row.faBlock !== null && row.faBlock !== undefined) ? row.faBlock : null;
+            accountCombo.value = row.faAcCode;
+            provDepreAcCombo.value = row.faProvDepreAc;
+            depreAcCombo.value = row.faDepreAc;
+            setValue('fld_FaLocationCode', row.faLocationCode);
+
+            setValue('fld_FaOrgQty', row.faOrgQty);
+            setValue('fld_FaOrgCost', row.faOrgCost);
+            setValue('fld_FaUom', row.faUom);
+            setValue('fld_FaPurchasePrice', row.faPurchasePrice);
+            setValue('fld_FaDuty', row.faDuty);
+            setValue('fld_FaTransport', row.faTransport);
+            setValue('fld_FaLoading', row.faLoading);
+            setValue('fld_FaInstallCharges', row.faInstallCharges);
+            setValue('fld_FaStoreCharges', row.faStoreCharges);
+            setValue('fld_FaLabourCharges', row.faLabourCharges);
+            setValue('fld_FaOtherCharges', row.faOtherCharges);
+            setValue('fld_FaMiscCharges', row.faMiscCharges);
+
+            setValue('fld_FaFolioNo', row.faFolioNo);
+            setValue('fld_FaMake', row.faMake);
+            setValue('fld_FaMachineNo', row.faMachineNo);
+            setValue('fld_FaRegNo', row.faRegNo);
+            setValue('fld_FaEngNo', row.faEngNo);
+            setValue('fld_FaChasisNo', row.faChasisNo);
+            setValue('fld_FaLocation', row.faLocation);
+            setValue('fld_FaNarration', row.faNarration);
+
+            setDateValue('fld_FaInstallDate', row.faInstallDate);
+            setDateValue('fld_FaStartDate', row.faStartDate);
+            setDateValue('fld_FaDepriDate', row.faDepriDate);
+            setDateValue('fld_FaEndDate', row.faEndDate);
+            depriTypeCombo.value = row.faDepriType;
+            setValue('fld_FaDepriRate', row.faDepriRate);
+            setValue('fld_FaDepriAmount', row.faDepriAmount);
+            depriTypeItCombo.value = (row.faDepriTypeIt !== null && row.faDepriTypeIt !== undefined) ? row.faDepriTypeIt : null;
+            setValue('fld_FaDepriRateIt', row.faDepriRateIt);
+            setValue('fld_FaDepriAmountIt', row.faDepriAmountIt);
+            setValue('fld_FaFirstYearDepretiationRate', row.faFirstYearDepretiationRate);
+
+            setValue('fld_FaManufacturer', row.faManufacturer);
+            setValue('fld_FaMfgYear', row.faMfgYear);
+            setValue('fld_FaSupplier', row.faSupplier);
+            setValue('fld_FaFloorSpace', row.faFloorSpace);
+            setValue('fld_FaMaintBy', row.faMaintBy);
+            setChecked('fld_FaInsuranceSpare', row.faInsuranceSpare);
+            parentAssetCombo.value = (row.faParentAsset !== null && row.faParentAsset !== undefined) ? row.faParentAsset : null;
+            setValue('fld_FaEquipmentType', row.faEquipmentType);
+            setValue('fld_FaInsurancePolicyNo', row.faInsurancePolicyNo);
+            setDateValue('fld_FaInsuranceDate', row.faInsuranceDate);
+            setValue('fld_FaInsurerPerson', row.faInsurerPerson);
+        }
+
+        // Local override: the shared app.js setDateValue() overwrites the correctly truncated
+        // yyyy-MM-dd value with the raw value on its next line, which <input type="date"> rejects.
+        function setDateValue(id, value) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.value = value ? value.substring(0, 10) : '';
+        }
+
+        function activateFaTab(tabTarget) {
+            var btn = document.querySelector('#faTab button[data-bs-target="' + tabTarget + '"]');
+            if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+        }
+
+        function saveFixedAsset() {
+            var code = parseInt(document.getElementById('fld_FaCode').value);
+            var name = document.getElementById('fld_FaName').value.trim();
+            var depriType = depriTypeCombo.value;
+
+            if (!isEdit && isNaN(code)) {
+                activateFaTab('#fa-general');
+                Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Code is required.' });
+                return;
+            }
+            if (!name) {
+                activateFaTab('#fa-general');
+                Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Name is required.' });
+                return;
+            }
+            if (depriType === null || depriType === undefined || depriType === '') {
+                activateFaTab('#fa-depreciation');
+                Swal.fire({ icon: 'warning', title: 'Required Field', text: 'Depri. Type (under the Depreciation tab) is required.' });
+                return;
+            }
+
+            var dto = {
+                faCode: code || 0,
+                faName: name,
+                faOrgQty: parseFloat(document.getElementById('fld_FaOrgQty').value) || null,
+                faUom: document.getElementById('fld_FaUom').value.trim() || null,
+                faOrgCost: parseFloat(document.getElementById('fld_FaOrgCost').value) || null,
+                faAcCode: accountCombo.value || null,
+                faProvDepreAc: provDepreAcCombo.value || null,
+                faDepreAc: depreAcCombo.value || null,
+                faInstallDate: document.getElementById('fld_FaInstallDate').value || null,
+                faDepriDate: document.getElementById('fld_FaDepriDate').value || null,
+                faDepriRate: parseFloat(document.getElementById('fld_FaDepriRate').value) || null,
+                faDepriType: parseInt(depriType),
+                faDepriAmount: parseFloat(document.getElementById('fld_FaDepriAmount').value) || null,
+                faDepriRateIt: parseFloat(document.getElementById('fld_FaDepriRateIt').value) || null,
+                faDepriTypeIt: parseInt(depriTypeItCombo.value) || null,
+                faDepriAmountIt: parseFloat(document.getElementById('fld_FaDepriAmountIt').value) || null,
+                faBlock: parseInt(blockCombo.value) || null,
+                faLocation: document.getElementById('fld_FaLocation').value.trim() || null,
+                faFolioNo: document.getElementById('fld_FaFolioNo').value.trim() || null,
+                faManufacturer: document.getElementById('fld_FaManufacturer').value.trim() || null,
+                faSupplier: document.getElementById('fld_FaSupplier').value.trim() || null,
+                faMachineNo: document.getElementById('fld_FaMachineNo').value.trim() || null,
+                faMake: document.getElementById('fld_FaMake').value.trim() || null,
+                faFloorSpace: document.getElementById('fld_FaFloorSpace').value.trim() || null,
+                faMaintBy: document.getElementById('fld_FaMaintBy').value.trim() || null,
+                faRegNo: document.getElementById('fld_FaRegNo').value.trim() || null,
+                faEngNo: document.getElementById('fld_FaEngNo').value.trim() || null,
+                faChasisNo: document.getElementById('fld_FaChasisNo').value.trim() || null,
+                faPurchasePrice: parseFloat(document.getElementById('fld_FaPurchasePrice').value) || null,
+                faDuty: parseFloat(document.getElementById('fld_FaDuty').value) || null,
+                faTransport: parseFloat(document.getElementById('fld_FaTransport').value) || null,
+                faLoading: parseFloat(document.getElementById('fld_FaLoading').value) || null,
+                faInstallCharges: parseFloat(document.getElementById('fld_FaInstallCharges').value) || null,
+                faStoreCharges: parseFloat(document.getElementById('fld_FaStoreCharges').value) || null,
+                faLabourCharges: parseFloat(document.getElementById('fld_FaLabourCharges').value) || null,
+                faOtherCharges: parseFloat(document.getElementById('fld_FaOtherCharges').value) || null,
+                faMiscCharges: parseFloat(document.getElementById('fld_FaMiscCharges').value) || null,
+                faStartDate: document.getElementById('fld_FaStartDate').value || null,
+                faEndDate: document.getElementById('fld_FaEndDate').value || null,
+                faInsuranceSpare: document.getElementById('fld_FaInsuranceSpare').checked,
+                faParentAsset: parseInt(parentAssetCombo.value) || null,
+                faNarration: document.getElementById('fld_FaNarration').value.trim() || null,
+                faLocationCode: parseInt(document.getElementById('fld_FaLocationCode').value) || null,
+                faMfgYear: parseInt(document.getElementById('fld_FaMfgYear').value) || null,
+                faEquipmentType: parseInt(document.getElementById('fld_FaEquipmentType').value) || null,
+                faInsurancePolicyNo: document.getElementById('fld_FaInsurancePolicyNo').value.trim() || null,
+                faInsuranceDate: document.getElementById('fld_FaInsuranceDate').value || null,
+                faInsurerPerson: document.getElementById('fld_FaInsurerPerson').value.trim() || null,
+                faFirstYearDepretiationRate: parseFloat(document.getElementById('fld_FaFirstYearDepretiationRate').value) || null
+            };
+
+            if (isEdit) {
+                $.ajax({
+                    url: '/Finance/Activities/FixedAssets/Update?faCode=' + code,
+                    method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                });
+            } else {
+                $.ajax({
+                    url: '/Finance/Activities/FixedAssets/Create', method: 'POST', contentType: 'application/json', data: JSON.stringify(dto),
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); modal.hide(); loadList(); },
+                    error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                });
+            }
+        }
+
+        function deleteRecord(faCode) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Fixed Asset? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+                $.ajax({
+                    url: '/Finance/Activities/FixedAssets/Delete?faCode=' + faCode,
+                    method: 'DELETE',
+                    success: function (r) { AlertBox(r.message, r.success ? 'success' : 'error'); loadList(); },
+                    error: function (x) {
+                        Swal.fire({ title: 'Error!', text: x.responseJSON?.message || x.responseJSON?.error || 'Delete failed.', icon: 'error' });
+                    }
+                });
+            });
+        }
+
+        function ReportInExcel() { window.location.href = '/Finance/Activities/FixedAssets/ReportExcel'; }
+        function ReportInPdf()   { window.location = '/Finance/Activities/FixedAssets/ReportPdf'; }
+    </script>
+}

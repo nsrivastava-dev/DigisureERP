@@ -1,0 +1,630 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "BSPL Heads";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>BSPL Heads</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_FINANCE_BSPL_HEADS" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New BSPL Head</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="bsplHeadGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="bsplHeadModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bsplHeadModalTitle">New BSPL Head</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editBsplHeadId" />
+                @await Html.PartialAsync("~/Views/Finance/Master/BsplHeads/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveBsplHead()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm = @(Perms.Has("MANAGE_FINANCE_BSPL_HEADS", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_FINANCE_BSPL_HEADS", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+     
+        var natureData = [
+            { Id: 0, Name: 'Source Of Funds' },
+            { Id: 1, Name: 'Application Of Funds' },
+            { Id: 2, Name: 'Income' },
+            { Id: 3, Name: 'Expenditure' },
+            { Id: 4, Name: 'Before Depreciation' },
+            { Id: 5, Name: 'Before Tax' },
+            { Id: 6, Name: 'After Tax' }
+        ];
+        // Static lookup, wired through the same createLookupCombo common function
+        var natureCombo = createLookupCombo("#fld_BhNature", natureData, "Nature",
+            {
+                textField: "Name",
+                valueField: "Id"
+            }
+        );
+
+        function parentCodeDisplay(code) {
+            if (code === null || code === undefined || code === '') return '';
+            var row = grid.dataSource.find(function (r) { return String(r.bsplHeadCode) === String(code); });
+            return row ? (code + ' — ' + (row.bsplHeadName || '')) : String(code);
+        }
+        var parentCodeCombo = createLookupCombo("#fld_BhParentCode", [], "Parent BSPL Head",
+            {
+                textField: "displayText",
+                valueField: "bsplHeadCode"
+            }
+        );
+
+        function populateParentCodeDropdown(excludeCode) {
+            var list = grid.dataSource
+                .filter(function (r) { return excludeCode === undefined || String(r.bsplHeadCode) !== String(excludeCode); })
+                .map(function (r) {
+                    return { bsplHeadCode: r.bsplHeadCode, bsplHeadName: r.bsplHeadName, displayText: r.bsplHeadCode + ' — ' + (r.bsplHeadName || '') };
+                });
+            parentCodeCombo.dataSource = list;
+            parentCodeCombo.dataBind();
+        }
+      // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser
+        );
+        var gridColumns = [
+            {
+                headerText: 'Actions',
+                width: 120,
+                textAlign: 'Center',
+                template: function (data) {
+
+                    var html = '';
+
+                    if (canEditPerm) {
+                        html += '<button class="btn btn-sm btn-outline-primary me-1" ' +
+                            'title="Edit" ' +
+                            'onclick="openEdit(\'' + data.bsplHeadCode + '\')">' +
+                            '<i class="bi bi-pencil"></i></button>';
+                    }
+
+                    if (canDeletePerm) {
+                        html += '<button class="btn btn-sm btn-outline-danger" ' +
+                            'title="Delete" ' +
+                            'onclick="deleteRecord(\'' + data.bsplHeadCode + '\')">' +
+                            '<i class="bi bi-trash"></i></button>';
+                    }
+
+                    return html;
+                }
+            },
+              { field: 'bsplHeadCode', headerText: 'BSPL Head Code', isPrimaryKey: true, width: 100, textAlign: 'Right' },
+              { field: 'bsplHeadName', headerText: 'BSPL Head Name', width: 190 },
+            {
+                field: 'bsplHeadNature', headerText: 'Nature', width: 120,
+                valueAccessor: lookupValueAccessor(natureData, "Id", "Name")
+            },
+            {
+                field: 'bsplHeadParentCode', headerText: 'Parent Code', width: 160,
+                valueAccessor: function (field, data) { return parentCodeDisplay(data[field]); }
+            },
+            { field: 'bsplHeadExcelRow', headerText: 'Excel Row', width: 100, textAlign: 'Right' },
+            { field: 'bsplHeadPrintNumber', headerText: 'Print No.', width: 100 },
+            { field: 'bsplHeadAmount', headerText: 'Amount', width: 120, textAlign: 'Right', format: 'N2' },
+            { field: 'bsplHeadLastYearAmount', headerText: 'Last Yr Amount', width: 140, textAlign: 'Right', format: 'N2' },
+            { field: 'bsplHeadQuantity', headerText: 'Quantity', width: 110, textAlign: 'Right', format: 'N2' },
+            { field: 'bsplHeadLastYearQuantity', headerText: 'Last Yr Qty', width: 110, textAlign: 'Right', format: 'N2' },
+            { field: 'bsplHeadIsMain', headerText: 'Is Main', width: 90, displayAsCheckBox: true, textAlign: 'Center' },
+              { field: 'bsplHeadIsAdditionalPrint', headerText: 'Is Additional Print', width: 100, displayAsCheckBox: true, textAlign: 'Center' },
+            { field: 'bsplHeadIsSchedule', headerText: 'Is Schedule', width: 100, displayAsCheckBox: true, textAlign: 'Center' },
+              { field: 'bsplHeadIsVerticalSchedule', headerText: 'Is Vertical Schedule', width: 120, displayAsCheckBox: true, textAlign: 'Center' }
+        ];
+
+        var grid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            showColumnChooser: true,
+            enablePersistence: true,
+            allowSorting: true,
+            allowResizing: true,
+            allowFiltering: true,
+            filterSettings: { type: 'Excel' },
+            toolbar: [
+                'Search',
+                'ColumnChooser',
+                { text: 'Excel', prefixIcon: 'e-excelexport', id: 'Excel' },
+                { text: 'PDF', prefixIcon: 'e-pdfexport', id: 'PDF' },
+                { text: 'Refresh', prefixIcon: 'e-refresh', id: 'Refresh' }
+            ],
+            toolbarClick: function (args) {
+                switch (args.item.id) {
+                    case 'Excel': ReportInExcel(); break;
+                    case 'PDF': ReportInPdf(); break;
+                    case 'Refresh': loadList(); break;
+                }
+            },
+            columns: gridColumns
+        });
+        grid.appendTo('#bsplHeadGrid');
+        loadList();
+
+        // ================= VALIDATION =================
+
+        var fieldRules = {
+            fld_BhCode:               { max: 15, filter: 'digits', noZero: true },
+            fld_BhName:               { max: 100, filter: 'name' },
+            fld_BhExcelRow:           { max: 5,  filter: 'digits' },
+            fld_BhPrintNumber:        { max: 3,  filter: 'alnum' },
+            fld_BhAmount:             { max: 17, filter: 'money', int: 13, dec: 2 },
+            fld_BhLastYearAmount:     { max: 17, filter: 'money', int: 13, dec: 2 },
+            fld_BhQuantity:           { max: 17, filter: 'money', int: 13, dec: 2 },
+            fld_BhLastYearQuantity:   { max: 17, filter: 'money', int: 13, dec: 2 }
+        };
+
+        function tidySpaces(v) { return v.replace(/^\s+/, '').replace(/\s{2,}/g, ' '); }
+
+        function cleanValue(v, rule) {
+            switch (rule.filter) {
+                case 'digits':
+                    v = v.replace(/\D/g, '');
+                    return rule.noZero ? v.replace(/^0+/, '') : v;
+                case 'name':
+                    return tidySpaces(v.replace(/[^A-Za-z0-9 .,&'()\/:%-]/g, ''));
+                case 'alnum':
+                    return v.replace(/[^A-Za-z0-9]/g, '');
+                case 'money': {
+                    v = v.replace(/[^0-9.\-]/g, '');
+                    var neg = v.charAt(0) === '-';
+                    v = v.replace(/-/g, '');
+                    var dot = v.indexOf('.');
+                    var ip = dot === -1 ? v : v.substring(0, dot);
+                    var dp = dot === -1 ? '' : v.substring(dot + 1).replace(/\./g, '').substring(0, rule.dec);
+                    ip = ip.replace(/^0+(?=\d)/, '').substring(0, rule.int);
+                    if (ip === '' && dot !== -1) ip = '0';
+                    return (neg ? '-' : '') + ip + (dot !== -1 ? '.' + dp : '');
+                }
+            }
+            return v;
+        }
+
+        function applyInputRules() {
+            Object.keys(fieldRules).forEach(function (id) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                var rule = fieldRules[id];
+
+                if (el.type === 'number') el.type = 'text';
+                el.maxLength = rule.max;
+
+                el.addEventListener('input', function () {
+                    var cleaned = cleanValue(el.value, rule);
+                    if (cleaned !== el.value) el.value = cleaned;
+                    el.classList.remove('is-invalid');
+                });
+            });
+        }
+      applyInputRules();
+        function clearInvalid() {
+            document.querySelectorAll('#bsplHeadModal .is-invalid').forEach(function (e) { e.classList.remove('is-invalid'); });
+        }
+        document.getElementById('bsplHeadModal').addEventListener('hidden.bs.modal', function () {
+            clearInvalid();
+        });
+
+        function isCircular(parentCode, selfCode) {
+            var cur = String(parentCode), guard = 0;
+            while (cur !== '' && cur !== 'null' && cur !== 'undefined' && guard++ < 1000) {
+                if (cur === String(selfCode)) return true;
+                var row = grid.dataSource.find(function (r) { return String(r.bsplHeadCode) === cur; });
+                if (!row || row.bsplHeadParentCode === null || row.bsplHeadParentCode === undefined) return false;
+                cur = String(row.bsplHeadParentCode);
+            }
+            return false;
+        }
+
+        function validateForm() {
+            var errs = [];
+            function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+            function err(id, msg) { errs.push({ id: id, msg: msg }); }
+
+            clearInvalid();
+
+            var code = val('fld_BhCode');
+            var name = val('fld_BhName');
+            var excelRow = val('fld_BhExcelRow');
+            var parent = parentCodeCombo.value;
+
+            if (!isEdit) {
+                if (!/^\d+$/.test(code) || parseInt(code, 10) === 0) {
+                      err('fld_BhCode', 'BSPL Head Code is required.');
+                } else if (grid.dataSource.some(function (r) { return String(r.bsplHeadCode) === String(parseInt(code, 10)); })) {
+                    err('fld_BhCode', 'This Code already exists.');
+                }
+            }
+
+            // ---- Name (optional) ----
+               if (!name) err('fld_BhName', 'BSPL Head Name is required.');
+            if (name && !/[A-Za-z]/.test(name))
+                err('fld_BhName', 'Name must contain at least one letter.');
+
+            // ---- Excel Row (SMALLINT) ----
+            if (excelRow && parseInt(excelRow, 10) > 32767)
+                err('fld_BhExcelRow', 'Excel Row must be between 0 and 32767.');
+
+            // ---- Parent ----
+            if (parent !== null && parent !== undefined && parent !== '') {
+                var selfCode = isEdit ? document.getElementById('editBsplHeadId').value : code;
+                if (selfCode && isCircular(parent, selfCode))
+                    err('fld_BhParentCode', 'Parent cannot be the head itself or one of its own children.');
+            }
+
+            // ---- Amount / Quantity ----
+            [
+                ['fld_BhAmount', 'Amount'],
+                ['fld_BhLastYearAmount', 'Last Year Amount'],
+                ['fld_BhQuantity', 'Quantity'],
+                ['fld_BhLastYearQuantity', 'Last Year Quantity']
+            ].forEach(function (f) {
+                var v = val(f[0]);
+                if (v && !/^-?\d{1,13}(\.\d{0,2})?$/.test(v))
+                    err(f[0], f[1] + ' must be a valid number (max 13 digits, 2 decimals).');
+            });
+
+            return errs;
+        }
+
+        function showErrors(errs) {
+            errs.forEach(function (e) {
+                var el = document.getElementById(e.id);
+                if (el) el.classList.add('is-invalid');
+            });
+            Swal.fire({
+                icon: 'warning',
+                title: 'Please correct the following',
+                html: '<ul class="text-start mb-0">' + errs.map(function (e) { return '<li>' + e.msg + '</li>'; }).join('') + '</ul>'
+            }).then(function () {
+                var first = document.getElementById(errs[0].id);
+                if (first) first.focus();
+            });
+        }
+
+        // ================= END VALIDATION =================
+
+        //=========== ReportInExcel / ReportInPdf =============
+        function ReportInExcel() {
+            window.location.href = '/Finance/Master/BsplHeads/ReportExcel';
+        }
+        function ReportInPdf() {
+            window.location = '/Finance/Master/BsplHeads/ReportPdf';
+        }
+        //=========== ReportInExcel / ReportInPdf =============
+
+        function loadList() {
+            $.ajax({
+                url: '/Finance/Master/BsplHeads/GetAll',
+                method: 'GET',
+                success: function (r) { grid.dataSource = r.result || []; grid.refresh(); },
+                error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Failed to load BSPL Heads.', 'error'); }
+            });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editBsplHeadId').value = '';
+            document.getElementById('bsplHeadModalTitle').textContent = 'New BSPL Head';
+            clearForm();
+            clearInvalid();
+            // Every existing BSPL Head is a candidate parent for a new record.
+            populateParentCodeDropdown();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#bsplHeadModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+                el.classList.remove('bg-light');
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bsplHeadModal'));
+            modal.show();
+        }
+
+         async function openEdit(id) {
+             console.log(id);
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('bsplHeadModalTitle').textContent = 'Edit BSPL Head';
+
+                const response = await fetch('/Finance/Master/BsplHeads/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get bsplHead details.');
+                }
+
+                const bsplHead = await response.json();
+
+                // Store primary key
+                document.getElementById('editBsplHeadId').value = bsplHead.bsplHeadCode;
+
+                // Populate form from API response
+                fillForm(bsplHead);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#bsplHeadModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                    el.readOnly = true;
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('bsplHeadModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading bsplHead:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load bsplHead details.');
+            }
+        }
+
+        function saveBsplHead() {
+            var errs = validateForm();
+            if (errs.length) { showErrors(errs); return; }
+
+            var natureVal = natureCombo.value;
+            var codeVal = document.getElementById('fld_BhCode').value;
+            var parentVal = parentCodeCombo.value;
+            var excelRowVal = document.getElementById('fld_BhExcelRow').value;
+            var amountVal = document.getElementById('fld_BhAmount').value;
+            var lastAmountVal = document.getElementById('fld_BhLastYearAmount').value;
+            var qtyVal = document.getElementById('fld_BhQuantity').value;
+            var lastQtyVal = document.getElementById('fld_BhLastYearQuantity').value;
+            var dto = {
+                bsplHeadCode: codeVal ? parseFloat(codeVal) : 0,
+                bsplHeadName: document.getElementById('fld_BhName').value.trim() || null,
+                bsplHeadNature: (natureVal !== null && natureVal !== undefined && natureVal !== '') ? parseInt(natureVal) : null,
+                bsplHeadParentCode: (parentVal !== null && parentVal !== undefined && parentVal !== '') ? parseFloat(parentVal) : null,
+                bsplHeadExcelRow: excelRowVal ? parseInt(excelRowVal) : null,
+                bsplHeadPrintNumber: document.getElementById('fld_BhPrintNumber').value.trim() || null,
+                bsplHeadAmount: amountVal ? parseFloat(amountVal) : null,
+                bsplHeadLastYearAmount: lastAmountVal ? parseFloat(lastAmountVal) : null,
+                bsplHeadQuantity: qtyVal ? parseFloat(qtyVal) : null,
+                bsplHeadLastYearQuantity: lastQtyVal ? parseFloat(lastQtyVal) : null,
+                bsplHeadIsMain: document.getElementById('fld_BhIsMain').checked,
+                bsplHeadIsAdditionalPrint: document.getElementById('fld_BhIsAdditionalPrint').checked,
+                bsplHeadIsSchedule: document.getElementById('fld_BhIsSchedule').checked,
+                bsplHeadIsVerticalSchedule: document.getElementById('fld_BhIsVerticalSchedule').checked
+            };
+               if (isEdit) {
+                  var id = document.getElementById('editBsplHeadId').value;
+                  $.ajax({
+                      url: '/Finance/Master/BsplHeads/Update?id=' + id,
+                      method: 'POST',
+                      contentType: 'application/json',
+                      data: JSON.stringify(dto),
+                      success: function (response) {
+                          if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                          else { AlertBox(response.message, 'error'); }
+                      },
+                      error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Update failed.', 'error'); }
+                  });
+              } 
+              else {
+                  $.ajax({
+                      url: '/Finance/Master/BsplHeads/Create',
+                      method: 'POST',
+                      contentType: 'application/json',
+                      data: JSON.stringify(dto),
+                      success: function (response) {
+                          if (response.success) { AlertBox(response.message, 'success'); modal.hide(); loadList(); }
+                          else { AlertBox(response.message, 'error'); }
+                      },
+                      error: function (x) { AlertBox(x.responseJSON && (x.responseJSON.message || x.responseJSON.error) || 'Create failed.', 'error'); }
+                  });
+              }
+          }
+                 
+           
+        function fillForm(row) {
+            setValue('fld_BhCode', row.bsplHeadCode);
+            setValue('fld_BhName', row.bsplHeadName);
+            natureCombo.value = row.bsplHeadNature;
+            parentCodeCombo.value = row.bsplHeadParentCode;
+            setValue('fld_BhExcelRow', row.bsplHeadExcelRow);
+            setValue('fld_BhPrintNumber', row.bsplHeadPrintNumber);
+            setValue('fld_BhAmount', row.bsplHeadAmount);
+            setValue('fld_BhLastYearAmount', row.bsplHeadLastYearAmount);
+            setValue('fld_BhQuantity', row.bsplHeadQuantity);
+            setValue('fld_BhLastYearQuantity', row.bsplHeadLastYearQuantity);
+            setChecked('fld_BhIsMain', row.bsplHeadIsMain);
+            setChecked('fld_BhIsAdditionalPrint', row.bsplHeadIsAdditionalPrint);
+            setChecked('fld_BhIsSchedule', row.bsplHeadIsSchedule);
+            setChecked('fld_BhIsVerticalSchedule', row.bsplHeadIsVerticalSchedule);
+        }
+
+       function deleteRecord(id) {
+                Swal.fire({
+                    title: 'Are you sure?',
+                    text: 'Delete this Bspl Heads? This cannot be undone.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Yes, delete it!',
+                    cancelButtonText: 'Cancel'
+                }).then((result) => {
+
+                    if (!result.isConfirmed)
+                        return;
+
+                    $.ajax({
+                        url: '/Finance/Master/BsplHeads/Delete?id=' + encodeURIComponent(id),
+                        method: 'DELETE',
+                        success: function (response) {
+
+                            // Response is an array
+                            if (!response || !response.length) {
+
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: 'No response received from server.',
+                                    icon: 'error'
+                                });
+
+                                return;
+                            }
+
+                            const first = response[0];
+
+                            // ============================================
+                            // CHILD RECORDS FOUND
+                            // ============================================
+                            if (first.canDelete === false) {
+
+                                let rows = '';
+
+                                response.forEach(function (item) {
+
+                                    rows += `
+                                        <tr>
+                                            <td>${escapeHtml(item.childSchema || '')}</td>
+                                            <td>${escapeHtml(item.childTable || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                            <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                            <td class="text-end fw-bold">
+                                                ${item.recordCount ?? 0}
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+
+                                const html = `
+                                    <div class="text-start">
+
+                                        <div class="alert alert-danger mb-3">
+                                            <strong>Deletion not allowed.</strong>
+                                            <br>
+                                            ${escapeHtml(first.message || 'Child records exist.')}
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong>Parent Table:</strong>
+                                            ${escapeHtml(first.parentTable || '')}
+                                            <br>
+
+                                            <strong>Primary Key:</strong>
+                                            ${escapeHtml(first.primaryKeyValue || '')}
+                                        </div>
+
+                                        <div class="table-responsive"
+                                             style="max-height:350px; overflow-y:auto;">
+
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Schema</th>
+                                                        <th>Child Table</th>
+                                                        <th>Foreign Key</th>
+                                                        <th>FK Column</th>
+                                                        <th class="text-end">Records</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    ${rows}
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    </div>
+                                `;
+
+                                Swal.fire({
+                                        title: 'Cannot Delete Bspl Heads',
+                                    html: html,
+                                    icon: 'error',
+                                    width: '900px',
+                                    confirmButtonText: 'Close'
+                                });
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE SUCCESSFUL
+                            // ============================================
+                            if (
+                                first.success === true ||
+                                first.success === 'TRUE' ||
+                                first.success === 'true'
+                            ) {
+
+                                AlertBox(
+                                        first.message || 'Bspl Heads deleted successfully.',
+                                    'success'
+                                );
+
+                                loadList();
+
+                                return;
+                            }
+
+                            // ============================================
+                            // DELETE FAILED
+                            // ============================================
+                            AlertBox(
+                                    first.message || 'Unable to delete Bspl Heads.',
+                                'error'
+                            );
+
+                            loadList();
+                        },
+
+                        error: function (x) {
+
+                            Swal.fire({
+                                title: 'Error!',
+                                text: x.responseJSON?.error || 'Delete failed.',
+                                icon: 'error'
+                            });
+
+                        }
+                    });
+                });
+            }
+
+
+    </script>
+}

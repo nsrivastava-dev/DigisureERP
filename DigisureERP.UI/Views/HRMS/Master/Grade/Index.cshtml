@@ -1,0 +1,618 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Grade";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Grade</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_HRMS_GRADE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Grade</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="gradeGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="gradeModal" tabindex="-1" aria-hidden="true" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="gradeModalTitle">New Grade</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editGradeId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/hrms/master/Grade/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveGrade()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+        var canEditPerm   = @(Perms.Has("MANAGE_HRMS_GRADE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has("MANAGE_HRMS_GRADE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+          ej.grids.Grid.Inject(
+              ej.grids.Page,
+              ej.grids.Sort,
+              ej.grids.Toolbar,
+              ej.grids.ColumnChooser,
+              ej.grids.ExcelExport,
+              ej.grids.PdfExport
+          );
+
+        var gridColumns = [];
+
+        (function () {
+            var tmpl = '';
+                    if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${gCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+                    if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${gCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+
+        gridColumns.push
+        (
+                { field: 'gCode', headerText: 'Grade CODE', isPrimaryKey: true, width: 130 },
+                { field: 'gName', headerText: 'Grade NAME', width: 150 },
+                { field: 'gInitial', headerText: 'Initial', width: 150, textAlign: 'Right' },
+                { field: 'g1incr', headerText: 'Increment', width: 150, textAlign: 'Right' },
+                { field: 'g1sal', headerText: 'Salary', width: 150, textAlign: 'Right' },
+                { field: 'g2incr', headerText: 'Increment 2', width: 150, textAlign: 'Right' },
+                { field: 'g2sal', headerText: 'Salary 2', width: 150, textAlign: 'Right' },
+                { field: 'g3incr', headerText: 'Increment 3', width: 150, textAlign: 'Right' },
+                { field: 'g3sal', headerText: 'Salary 3', width: 150, textAlign: 'Right' },
+        );
+
+                var grid = new ej.grids.Grid({
+                                    dataSource: [],
+                                        columns: gridColumns,
+                                        allowPaging: true,
+                                        showColumnChooser: true,
+                                        enablePersistence: true,
+                                        allowSorting: true,
+                                        allowFiltering: true,
+                                        filterSettings: {
+                                            type: 'Excel'
+                                        },
+                                                    //======== Excep & PDF Download ==============
+                                                    toolbar: [
+                                                        'Search',
+                                                        'ColumnChooser',
+                                                        {
+                                                            text: 'Excel',
+                                                            prefixIcon: 'e-excelexport',
+                                                            id: 'Excel'
+                                                        },
+                                                        {
+                                                            text: 'PDF',
+                                                            prefixIcon: 'e-pdfexport',
+                                                            id: 'PDF'
+                                                        },
+                                                        {
+                                                            text: 'Refresh',
+                                                            prefixIcon: 'e-refresh',
+                                                            id: 'Refresh'
+                                                        }
+                                                    ],
+
+                                                    toolbarClick: function (args) {
+
+                                                        switch (args.item.id) {
+
+                                                            case 'Excel':
+                                                                ReportInExcel();
+                                                                break;
+
+                                                            case 'PDF':
+                                                                ReportInPdf();
+                                                                break;
+
+                                                            case 'Refresh':
+                                                                loadList();
+                                                                break;
+                                                        }
+                                                    },
+                                                    //======== Excep & PDF Download ==============
+
+                                });
+                                        grid.appendTo('#gradeGrid');
+                                grid.dataBound = function () {
+                                    this.columns.forEach(col => {
+                                        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+                                        if (input) {
+                                            input.placeholder = col.headerText;
+                                        }
+                                    });
+                                };
+                                setTimeout(function () { loadList(); }, 300);
+
+        function loadList()
+        {
+            $.ajax({
+                url: '/hrms/master/grade/GetAll?_=' + new Date().getTime(),
+                type: 'GET',
+                cache: false,
+                success: function (r) {
+                    grid.dataSource = r.result || [];
+                    grid.refresh();
+                }
+            });
+        }
+        // ====================== Start Validation ==========================
+          
+        var GRADE_CODE_REGEX = /^[A-Za-z0-9-]+$/;
+        var GRADE_NAME_REGEX = /^[A-Za-z0-9 .'-]+$/;
+        var AMOUNT_REGEX = /^\d+(\.\d{1,2})?$/;
+        
+        
+        function validateGradeForm()
+        {
+            clearValidation();
+        
+            var valid = true;
+        
+            var code = $('#fld_GCode').val().trim();
+            var name = $('#fld_GName').val().trim();
+            var initial = $('#fld_GInitial').val().trim();
+            var g1incr = $('#fld_G1incr').val().trim();
+            var g1sal = $('#fld_G1sal').val().trim();
+            var g2incr = $('#fld_G2incr').val().trim();
+            var g2sal = $('#fld_G2sal').val().trim();
+            var g3incr = $('#fld_G3incr').val().trim();
+            var g3sal = $('#fld_G3sal').val().trim();
+        
+        
+            // Grade Code
+            if (!isEdit)
+            {
+                if (!code)
+                {
+                    setError('fld_GCode', 'err_gradeCode', 'Grade Code is required.');
+                    valid = false;
+                }
+                else if (code.length > 6)
+                {
+                    setError('fld_GCode', 'err_gradeCode', 'Grade Code cannot exceed 6 characters.');
+                    valid = false;
+                }
+                else if (!GRADE_CODE_REGEX.test(code))
+                {
+                    setError('fld_GCode', 'err_gradeCode', 'Only letters, numbers, hyphen and underscore are allowed.');
+                    valid = false;
+                }
+            }
+        
+        
+            // Grade Name
+            if (!name)
+            {
+                setError('fld_GName', 'err_gradeName', 'Grade Name is required.');
+                valid = false;
+            }
+            else if (name.length > 30)
+            {
+                setError('fld_GName', 'err_gradeName', 'Grade Name cannot exceed 30 characters.');
+                valid = false;
+            }
+            else if (!GRADE_NAME_REGEX.test(name))
+            {
+                setError('fld_GName', 'err_gradeName', 'Only letters, numbers, spaces and .');
+                valid = false;
+            }
+        
+        
+           // Initial
+           if (initial && (!AMOUNT_REGEX.test(initial) || initial.replace('.', '').length > 18))
+           {
+               setError('fld_GInitial', 'err_gInitial', 'Enter a valid amount with up to 18 digits and 2 decimal places.');
+               valid = false;
+           }
+           
+           
+           // First Increment
+           if (g1incr && (!AMOUNT_REGEX.test(g1incr) || g1incr.replace('.', '').length > 18))
+           {
+               setError('fld_G1incr', 'err_g1incr', 'Enter a valid amount with up to 18 digits and 2 decimal places.');
+               valid = false;
+           }
+           
+           
+           // First Salary
+           if (g1sal && (!AMOUNT_REGEX.test(g1sal) || g1sal.replace('.', '').length > 18))
+           {
+               setError('fld_G1sal', 'err_g1sal', 'Enter a valid amount with up to 18 digits and 2 decimal places.');
+               valid = false;
+           }
+           
+           
+           // Second Increment
+           if (g2incr && (!AMOUNT_REGEX.test(g2incr) || g2incr.replace('.', '').length > 18))
+           {
+               setError('fld_G2incr', 'err_g2incr', 'Enter a valid amount with up to 18 digits and 2 decimal places.');
+               valid = false;
+           }
+           
+           
+           // Second Salary
+           if (g2sal && (!AMOUNT_REGEX.test(g2sal) || g2sal.replace('.', '').length > 18))
+           {
+               setError('fld_G2sal', 'err_g2sal', 'Enter a valid amount with up to 18 digits and 2 decimal places.');
+               valid = false;
+           }
+           
+           
+           // Third Increment
+           if (g3incr && (!AMOUNT_REGEX.test(g3incr) || g3incr.replace('.', '').length > 18))
+           {
+               setError('fld_G3incr', 'err_g3incr', 'Enter a valid amount with up to 18 digits and 2 decimal places.');
+               valid = false;
+           }
+           
+           
+           // Third Salary
+           if (g3sal && (!AMOUNT_REGEX.test(g3sal) || g3sal.replace('.', '').length > 18))
+           {
+               setError('fld_G3sal', 'err_g3sal', 'Enter a valid amount with up to 18 digits and 2 decimal places.');
+               valid = false;
+           }
+        
+            return valid;
+        }
+
+        // ====================== End Validation ==========================
+
+        //=============== Clear individual field error when the value becomes valid =========================== Start
+            function validateFieldOnInput(fieldId) {
+                const field = document.getElementById(fieldId);
+            
+                if (!field) return;
+            
+                field.addEventListener('input', function () {
+                    validateGradeForm();
+                });
+            }
+            
+            validateFieldOnInput('fld_GCode');
+            validateFieldOnInput('fld_GName');
+            validateFieldOnInput('fld_GInitial');
+            validateFieldOnInput('fld_G1incr');
+            validateFieldOnInput('fld_G1sal');
+            validateFieldOnInput('fld_G2incr');
+            validateFieldOnInput('fld_G2sal');
+            validateFieldOnInput('fld_G3incr');
+            validateFieldOnInput('fld_G3sal');
+
+            
+        //=============== Clear individual field error when the value becomes valid =========================== End
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editGradeId').value = '';
+            document.getElementById('gradeModalTitle').textContent = 'New Grade';
+            clearForm();
+            clearValidation();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#gradeModal [data-pk-field]').forEach(function (el) 
+            {  
+                const col = el.closest('.col-md-6');
+                        if (col) {
+                             col.style.display = '';
+                        }
+                el.readOnly = false;
+                el.disabled = false; 
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('gradeModal'));
+            modal.show();
+        }
+
+       
+        async function openEdit(id) {
+            clearValidation();
+            isEdit = true;
+            try {
+                // Show loading state if required
+                document.getElementById('gradeModalTitle').textContent = 'Edit Grade';
+
+                const response = await fetch('/hrms/master/grade/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get grade details.');
+                }
+
+                const grade = await response.json();
+
+                // Store primary key
+                document.getElementById('editGradeId').value = grade.gCode;
+
+                // Populate form from API response
+                fillForm(grade);
+
+                document.querySelectorAll('#gradeModal [data-pk-field]').forEach(function(el) {
+                  
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                    }
+                      el.readOnly = true;
+                      el.disabled = true;
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('gradeModal')
+                );
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading grade:', error);
+
+                alert(error.message || 'Unable to load grade details.');
+            }
+        }
+
+
+        function saveGrade() 
+        {
+            if (!validateGradeForm())
+                return;
+            
+            var dto = 
+            {
+                gCode: document.getElementById('fld_GCode').value,
+                gName: document.getElementById('fld_GName').value,
+                gInitial: parseFloat(document.getElementById('fld_GInitial').value) || 0,
+                g1incr: parseFloat(document.getElementById('fld_G1incr').value) || 0,
+                g1sal: parseFloat(document.getElementById('fld_G1sal').value) || 0,
+                g2incr: parseFloat(document.getElementById('fld_G2incr').value) || 0,
+                g2sal: parseFloat(document.getElementById('fld_G2sal').value) || 0,
+                g3incr: parseFloat(document.getElementById('fld_G3incr').value) || 0,
+                g3sal: parseFloat(document.getElementById('fld_G3sal').value) || 0
+            };
+            if (isEdit) 
+            {
+                var id = document.getElementById('editGradeId').value;
+                 $.ajax({
+                        url: '/hrms/master/grade/Update?id=' + id,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(dto),                        
+                        success: function (response) {
+                            if (response.success) {
+                                AlertBox(response.message, 'success');
+                            } else {
+                                AlertBox(response.message, 'error');
+                            }
+                            setTimeout(function () { modal.hide(); loadList(); }, 300);
+                        },
+                        
+                        error: function (x) {
+                            AlertBox(
+                                x.responseJSON && x.responseJSON.error
+                                    || 'Update failed.',
+                                'error'
+                            );
+                        }
+                        });
+            } 
+            else 
+            {
+                     $.ajax({
+                            url: '/hrms/master/grade/Create',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(dto),                      
+                            success: function (response) {
+                                if (response.success) {AlertBox(response.message, 'success'); loadList(); modal.hide();} 
+                                else {AlertBox(response.message, 'error');
+                                    loadList();
+                                }  
+                              loadList();
+                            },                     
+                            error: function (x) {
+                                AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error');
+                            }
+                        });
+            }
+        }
+
+        function clearForm() 
+        {
+            document.querySelectorAll('#gradeModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#gradeModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) 
+        {
+            document.getElementById('fld_GCode').value = row.gCode ?? '';
+            document.getElementById('fld_GName').value = row.gName ?? '';
+            document.getElementById('fld_GInitial').value = row.gInitial ?? '';
+            document.getElementById('fld_G1incr').value = row.g1incr ?? '';
+            document.getElementById('fld_G1sal').value = row.g1sal ?? '';
+            document.getElementById('fld_G2incr').value = row.g2incr ?? '';
+            document.getElementById('fld_G2sal').value = row.g2sal ?? '';
+            document.getElementById('fld_G3incr').value = row.g3incr ?? '';
+            document.getElementById('fld_G3sal').value = row.g3sal ?? '';
+        }
+
+        
+        function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Grade? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/hrms/master/grade/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function (response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });  return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function (item) {
+                                rows += `
+                                    <tr>
+                                        <td>${escapeHtml(item.childSchema || '')}</td>
+                                        <td>${escapeHtml(item.childTable || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                        <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                        <td class="text-end fw-bold">
+                                            ${item.recordCount ?? 0}
+                                        </td>
+                                    </tr>
+                                `;
+                            });
+
+                            const html = `
+                                <div class="text-start">
+
+                                    <div class="alert alert-danger mb-3">
+                                        <strong>Deletion not allowed.</strong>
+                                        <br>
+                                        ${escapeHtml(first.message || 'Child records exist.')}
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>Parent Table:</strong>
+                                        ${escapeHtml(first.parentTable || '')}
+                                        <br>
+
+                                        <strong>Primary Key:</strong>
+                                        ${escapeHtml(first.primaryKeyValue || '')}
+                                    </div>
+
+                                    <div class="table-responsive"
+                                         style="max-height:350px; overflow-y:auto;">
+
+                                        <table class="table table-bordered table-sm align-middle mb-0">
+
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Schema</th>
+                                                    <th>Child Table</th>
+                                                    <th>Foreign Key</th>
+                                                    <th>FK Column</th>
+                                                    <th class="text-end">Records</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                ${rows}
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                </div>
+                            `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Grade',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(
+                                first.message || 'Grade deleted successfully.',
+                                'success'
+                            ); loadList();
+                            return;
+                        }
+
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(
+                            first.message || 'Unable to delete Grade.',
+                            'error'
+                        );
+                        loadList();
+                    },
+                    error: function (x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
+        }
+
+        //=========== ReportInExcel PDF =============
+        function ReportInExcel()
+        {
+            window.location.href = '/hrms/master/grade/ReportExcel';
+        }
+        function ReportInPdf()
+        {
+            window.location = '/hrms/master/grade/ReportPdf';
+        }
+        //=========== ReportInExcel PDF =============
+        function clearValidation()
+        {
+            $('.is-invalid').removeClass('is-invalid');
+        
+            $('#err_gradeCode').text('');
+            $('#err_gradeName').text('');
+            $('#err_gInitial').text('');
+            $('#err_g1incr').text('');
+            $('#err_g1sal').text('');
+            $('#err_g2incr').text('');
+            $('#err_g2sal').text('');
+            $('#err_g3incr').text('');
+            $('#err_g3sal').text('');
+        }
+    </script>
+}

@@ -1,0 +1,81 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : Nitesh Srivastava
+//== CREATE DATE : 10 Aug 2026
+//============================================================================
+Create / Edit field inputs for SupItem — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Supplier <span class="text-danger">*</span></label>
+            <input id="fld_SiSupp" class="form-control sync-clear" type="text" data-pk-field="true" />
+        <div id="err_SiSupp" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+        <label class="form-label">Item <span class="text-danger">*</span></label>
+        <input id="fld_SiItem" class="form-control sync-clear" type="text" data-pk-field="true" />
+        <div id="err_SiItem" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Rate</label>
+            <input id="fld_SiRate" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Sup. Qty</label>
+            <input id="fld_SiSpQty" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Rej. Qty.</label>
+            <input id="fld_SiRjQty" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Value</label>
+            <input id="fld_SiValue" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Category</label>
+            <input id="fld_SiCatg" class="form-control" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Quality</label>
+            <input id="fld_SiQuality" class="form-control" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Comp. Rt.</label>
+            <input id="fld_SiComRt" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Comp. Delay</label>
+            <input id="fld_SiComDl" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_SiBlist" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_SiBlist">Black Listed</label>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Delay</label>
+            <input id="fld_SiDelay" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Type</label>
+            <input id="fld_SiType" class="form-control" type="text" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Packet Size</label>
+            <input id="fld_SiPacketSize" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Contract Rate</label>
+            <input id="fld_SiContractRate" class="form-control" type="number" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label d-block">&nbsp;</label>
+            <div class="form-check mt-1">
+                <input id="fld_SiPrefferedVendor" class="form-check-input" type="checkbox" />
+                <label class="form-check-label" for="fld_SiPrefferedVendor">Preffered Vendor</label>
+            </div>
+        </div>
+</div>

@@ -1,0 +1,19 @@
+@* 
+//==============================UI@Views======================================
+//== AUTHOR NAME : YOGRAJ VERMA
+//== CREATE DATE : 29 Jun 2026
+//============================================================================
+Create / Edit field inputs for LeavingReason — rendered inside the modal in Index.cshtml 
+*@
+<div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Leaving Reason Code<span class="text-danger">*</span></label>
+            <input id="fld_LvCode" class="form-control" type="text" maxlength="5" autocomplete="off"  data-pk-field="true" />
+            <div id="err_leavingReasonCode" class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label">Leaving Reason Name<span class="text-danger">*</span></label>
+            <input id="fld_LvName" class="form-control" type="text" maxlength="30" autocomplete="off" />
+            <div id="err_leavingReasonName" class="invalid-feedback"></div>
+        </div>
+</div>

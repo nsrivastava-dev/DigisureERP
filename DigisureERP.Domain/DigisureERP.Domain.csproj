@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!--<ItemGroup>
+    <Compile Remove="Entities\Reports\HRMS\**" />
+    <Compile Remove="Entities\Reports\Sales\**" />
+    <EmbeddedResource Remove="Entities\Reports\HRMS\**" />
+    <EmbeddedResource Remove="Entities\Reports\Sales\**" />
+    <None Remove="Entities\Reports\HRMS\**" />
+    <None Remove="Entities\Reports\Sales\**" />
+
+    <Folder Include="Entities\Reports\Material\" />
+
+  </ItemGroup>-->
+
+</Project>

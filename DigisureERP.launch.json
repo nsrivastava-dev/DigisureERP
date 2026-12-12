@@ -1,0 +1,27 @@
+[
+  {
+    "Name": "API + UI",
+    "Projects": [
+      {
+        "Path": "DigisureERP.API\\DigisureERP.API.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "DigisureERP.UI\\DigisureERP.UI.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "DigisureERP.Application\\DigisureERP.Application.csproj",
+        "Action": "None"
+      },
+      {
+        "Path": "DigisureERP.Domain\\DigisureERP.Domain.csproj",
+        "Action": "None"
+      },
+      {
+        "Path": "DigisureERP.Infrastructure\\DigisureERP.Infrastructure.csproj",
+        "Action": "None"
+      }
+    ]
+  }
+]

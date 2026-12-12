@@ -1,0 +1,578 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Quotation Entry";
+    var materialDataPeriod = (short)(ViewBag.MaterialDataPeriod ?? 0);
+    var isEdit     = (bool)(ViewBag.IsEdit ?? false);
+    var editDp     = (short?)(ViewBag.EditDataPeriod);
+    var editSupp   = (string?)(ViewBag.EditSuppCode);
+    var editQuotNo = (string?)(ViewBag.EditQuotNo);
+}
+
+<div class="view-header mb-3">
+    <h4><i class="bi bi-file-earmark-text me-2 text-primary"></i>@(isEdit ? "Edit Quotation" : "New Quotation")</h4>
+    <a class="btn btn-secondary" href="/Material/Activity/Quotation"><i class="bi bi-arrow-left me-1"></i>Back to List</a>
+</div>
+
+<!-- Master Card -->
+<div class="card mb-3">
+    <div class="card-header fw-semibold">Quotation Details</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Supplier <span class="text-danger">*</span></label>
+                <input id="fld_SuppCode" />
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold">Quotation No <span class="text-danger">*</span></label>
+                <input id="fld_QuotNo" class="form-control form-control-sm" maxlength="25" @(isEdit ? "readonly" : "") />
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small fw-semibold">Date <span class="text-danger">*</span></label>
+                <input id="fld_QuotDate" type="date" class="form-control form-control-sm" />
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold">Type</label>
+                <select id="fld_Nego" class="form-select form-select-sm">
+                    <option value="0">Original</option>
+                    <option value="999">PPD</option>
+                    <option value="1">Negotiated (1)</option>
+                    <option value="2">Negotiated (2)</option>
+                    <option value="3">Negotiated (3)</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small fw-semibold">Enquiry No</label>
+                <input id="fld_EnqNo" type="number" class="form-control form-control-sm" />
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small fw-semibold">Indent No</label>
+                <input id="fld_IndNo" type="number" class="form-control form-control-sm" />
+            </div>
+            <div class="col-12 col-md-8">
+                <label class="form-label small fw-semibold">Additional Info</label>
+                <input id="fld_AdditionalInf" class="form-control form-control-sm" maxlength="255" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Items Card -->
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
+        <span>Items</span>
+        <button class="btn btn-sm btn-outline-primary" onclick="addItemRow()"><i class="bi bi-plus-lg me-1"></i>Add Item</button>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle mb-0" id="itemsTable">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width:40px">#</th>
+                        <th style="min-width:220px">Item Name</th>
+                        <th style="width:85px">Code</th>
+                        <th style="width:70px">UOM</th>
+                        <th style="width:90px">Qty</th>
+                        <th style="width:100px">BN Rate</th>
+                        <th style="width:80px">Disc %</th>
+                        <th style="width:100px">Net Rate</th>
+                        <th style="width:75px">GST %</th>
+                        <th style="width:110px">Value (Qty×Rate)</th>
+                        <th style="width:110px">Landing Rate</th>
+                        <th style="width:110px">Total</th>
+                        <th style="width:50px"></th>
+                    </tr>
+                </thead>
+                <tbody id="itemsBody"></tbody>
+                <tfoot>
+                    <tr class="table-secondary fw-semibold">
+                        <td colspan="9" class="text-end small pe-2">Grand Total</td>
+                        <td><span id="foot_value" class="small">0.00</span></td>
+                        <td></td>
+                        <td><span id="foot_tot" class="small">0.00</span></td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Charges Card (master-level, pro-rated to items on save) -->
+<div class="card mb-3">
+    <div class="card-header fw-semibold">
+        Charges <small class="text-muted fw-normal ms-2">(allocated pro-rata to items by value)</small>
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-6 col-md-auto">
+                <label class="form-label small fw-semibold">Packing</label>
+                <input id="chg_Packing" type="number" step="0.01" class="form-control form-control-sm" style="width:110px" value="0" oninput="recalcProrata()" />
+            </div>
+            <div class="col-6 col-md-auto">
+                <label class="form-label small fw-semibold">Forwarding</label>
+                <input id="chg_Forwording" type="number" step="0.01" class="form-control form-control-sm" style="width:110px" value="0" oninput="recalcProrata()" />
+            </div>
+            <div class="col-6 col-md-auto">
+                <label class="form-label small fw-semibold">Insurance</label>
+                <input id="chg_Insurance" type="number" step="0.01" class="form-control form-control-sm" style="width:110px" value="0" oninput="recalcProrata()" />
+            </div>
+            <div class="col-6 col-md-auto">
+                <label class="form-label small fw-semibold">Freight</label>
+                <input id="chg_Freight" type="number" step="0.01" class="form-control form-control-sm" style="width:110px" value="0" oninput="recalcProrata()" />
+            </div>
+            <div class="col-6 col-md-auto">
+                <label class="form-label small fw-semibold">Loading</label>
+                <input id="chg_Loading" type="number" step="0.01" class="form-control form-control-sm" style="width:110px" value="0" oninput="recalcProrata()" />
+            </div>
+            <div class="col-6 col-md-auto">
+                <label class="form-label small fw-semibold">Unloading</label>
+                <input id="chg_UnLoading" type="number" step="0.01" class="form-control form-control-sm" style="width:110px" value="0" oninput="recalcProrata()" />
+            </div>
+            <div class="col-6 col-md-auto">
+                <label class="form-label small fw-semibold">Misc</label>
+                <input id="chg_Misc" type="number" step="0.01" class="form-control form-control-sm" style="width:110px" value="0" oninput="recalcProrata()" />
+            </div>
+            <div class="col-6 col-md-auto align-self-end">
+                <label class="form-label small fw-semibold text-muted">Total Charges</label>
+                <div class="form-control form-control-sm bg-light" style="width:120px" id="chg_Total">0.00</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Terms & Conditions Card (shared across all items) -->
+<div class="card mb-3">
+    <div class="card-header fw-semibold">Terms &amp; Conditions <small class="text-muted fw-normal ms-2">(applied to all items)</small></div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold">Delivery Period (days)</label>
+                <input id="tc_DeliveryPeriod" type="number" class="form-control form-control-sm" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label small fw-semibold">Delivery Period Text</label>
+                <input id="tc_TcDeliveryPeriod" class="form-control form-control-sm" maxlength="65" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold">Validity Period (days)</label>
+                <input id="tc_ValidityPeriod" type="number" class="form-control form-control-sm" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label small fw-semibold">Validity Period Text</label>
+                <input id="tc_TcValidityPeriod" class="form-control form-control-sm" maxlength="65" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold">Payment Period (days)</label>
+                <input id="tc_PaymentPeriod" type="number" class="form-control form-control-sm" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label small fw-semibold">Payment Period Text</label>
+                <input id="tc_TcPaymentPeriod" class="form-control form-control-sm" maxlength="65" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold">Warranty Period (days)</label>
+                <input id="tc_WarranteePeriod" type="number" class="form-control form-control-sm" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label small fw-semibold">Warranty Period Text</label>
+                <input id="tc_TcWarranteePeriod" class="form-control form-control-sm" maxlength="65" />
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Price Basis</label>
+                <input id="tc_TcPriceBasis" class="form-control form-control-sm" maxlength="65" />
+            </div>
+            <div class="col-12">
+                <label class="form-label small fw-semibold">Narration</label>
+                <textarea id="tc_Narr" class="form-control form-control-sm" rows="2"></textarea>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="d-flex gap-2 mb-4">
+    <button class="btn btn-primary" onclick="saveQuotation()" asp-permission="MANAGE_MATERIAL_QUOTATION" asp-permission-op="Add">
+        <i class="bi bi-save me-1"></i>Save Quotation
+    </button>
+    <a class="btn btn-secondary" href="/Material/Activity/Quotation">Cancel</a>
+</div>
+
+<!-- Item Picker Modal -->
+<div class="modal fade" id="itemPickerModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-search me-2"></i>Select Item</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-2">
+                <input id="itemPickerSearch" class="form-control form-control-sm mb-2" placeholder="Search by code or name…" oninput="filterItemPicker(this.value)" />
+                <div id="itemPickerGrid"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var MATERIAL_DATA_PERIOD = @materialDataPeriod;
+var IS_EDIT      = @(isEdit ? "true" : "false");
+var EDIT_DP      = @(editDp.HasValue ? editDp.Value.ToString() : "0");
+var EDIT_SUPP    = '@Html.Raw(editSupp?.Replace("'", "\\'") ?? "")';
+var EDIT_QUOT_NO = '@Html.Raw(editQuotNo?.Replace("'", "\\'") ?? "")';
+
+var itemMasterData = [];
+var itemPickerGrid = null;
+var currentPickerRow = null;
+var suppDropDown = null;
+var selectedSuppCode = IS_EDIT ? EDIT_SUPP : '';
+
+function esc(s) { return String(s||'').replace(/'/g,"&#39;").replace(/"/g,'&quot;'); }
+
+// ── Supplier DropDownList ─────────────────────────────────────────────────
+suppDropDown = createLookupCombo('#fld_SuppCode', '/material/master/Supplier/GetAll', 'Supplier', {
+    textField:    'spName',
+    valueField:   'spCode',
+    concatFields: true,
+    placeholder:  'Search supplier…',
+    change: function(args) {
+        selectedSuppCode = args.value || '';
+    },
+    callback: function() {
+        // After data loads, set value in edit mode
+        if (IS_EDIT && EDIT_SUPP) {
+            suppDropDown.value = EDIT_SUPP;
+            selectedSuppCode   = EDIT_SUPP;
+        }
+    }
+});
+
+// ── Item master + picker grid ─────────────────────────────────────────────
+fetch('/material/master/Item/GetAll')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        itemMasterData = data.result || data || [];
+    });
+
+// Build the grid once the modal is fully visible (avoids rendering into hidden DOM)
+document.getElementById('itemPickerModal').addEventListener('shown.bs.modal', function() {
+    document.getElementById('itemPickerSearch').value = '';
+    if (!itemPickerGrid) {
+        itemPickerGrid = new ej.grids.Grid({
+            dataSource: [],
+            allowPaging: true,
+            allowSorting: true,
+            pageSettings: { pageSize: 10 },
+            height: 340,
+            columns: [
+                { field: 'iCode', headerText: 'Code',      width: 100, textAlign: 'Left' },
+                { field: 'iName', headerText: 'Item Name', width: 300, textAlign: 'Left' },
+                { field: 'iUom',  headerText: 'UOM',       width: 80,  textAlign: 'Center' }
+            ],
+            rowSelected: function(args) {
+                if (!currentPickerRow) return;
+                var it = args.data;
+                fillItemRow(currentPickerRow, it.iCode, it.iName, it.iUom);
+                bootstrap.Modal.getInstance(document.getElementById('itemPickerModal')).hide();
+            }
+        });
+        itemPickerGrid.appendTo('#itemPickerGrid');
+    }
+    // Apply the filtered datasource set in openItemPicker
+    if (window._pendingPickerData) {
+        itemPickerGrid.dataSource = window._pendingPickerData;
+        itemPickerGrid.refresh();
+        window._pendingPickerData = null;
+    }
+    document.getElementById('itemPickerSearch').focus();
+});
+
+function filterItemPicker(q) {
+    if (!itemPickerGrid) return;
+    var lower = q.trim().toLowerCase();
+    var base = window._pickerBaseData || itemPickerGrid.dataSource;
+    if (!window._pickerBaseData) window._pickerBaseData = itemPickerGrid.dataSource;
+    if (!lower) {
+        itemPickerGrid.dataSource = window._pickerBaseData;
+    } else {
+        itemPickerGrid.dataSource = window._pickerBaseData.filter(function(it) {
+            return (it.iCode || '').toLowerCase().indexOf(lower) >= 0 ||
+                   (it.iName || '').toLowerCase().indexOf(lower) >= 0;
+        });
+    }
+    itemPickerGrid.refresh();
+}
+
+function openItemPicker(tr) {
+    var existingCodes = Array.from(document.querySelectorAll('#itemsBody tr .itemcode'))
+        .filter(function(el) { return el.closest('tr') !== tr; })
+        .map(function(el) { return el.value.trim().toUpperCase(); })
+        .filter(Boolean);
+
+    window._pendingPickerData = itemMasterData.filter(function(it) {
+        return !existingCodes.includes((it.iCode || '').toUpperCase());
+    });
+    window._pickerBaseData = null; // reset so filter starts fresh
+    currentPickerRow = tr;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('itemPickerModal')).show();
+}
+
+function fillItemRow(tr, code, name, uom) {
+    tr.querySelector('.itemname').value = name || '';
+    tr.querySelector('.itemcode').value = code || '';
+    tr.querySelector('.itemuom').value  = uom  || '';
+    tr.querySelector('.itemname').classList.remove('is-invalid');
+}
+
+function nv(v) { return parseFloat(v) || 0; }
+
+function recalcRow(tr) {
+    var arate = nv(tr.querySelector('.arate').value);
+    var disc  = nv(tr.querySelector('.disc').value);
+    var rate  = arate - arate * disc / 100;
+    tr.querySelector('.rate').value = rate.toFixed(4);
+    var qty = nv(tr.querySelector('.qty').value);
+    tr.querySelector('.itemvalue').value = (qty * rate).toFixed(2);
+    recalcProrata();
+}
+
+function recalcProrata() {
+    var rows = Array.from(document.querySelectorAll('#itemsBody tr'));
+
+    // Compute total value (sum of qty × net rate) for pro-rata base
+    var totalValue = rows.reduce(function(sum, tr) {
+        return sum + nv(tr.querySelector('.qty').value) * nv(tr.querySelector('.rate').value);
+    }, 0);
+
+    var packing    = nv(document.getElementById('chg_Packing').value);
+    var forwording = nv(document.getElementById('chg_Forwording').value);
+    var insurance  = nv(document.getElementById('chg_Insurance').value);
+    var freight    = nv(document.getElementById('chg_Freight').value);
+    var loading    = nv(document.getElementById('chg_Loading').value);
+    var unloading  = nv(document.getElementById('chg_UnLoading').value);
+    var misc       = nv(document.getElementById('chg_Misc').value);
+    var totalCharge = packing + forwording + insurance + freight + loading + unloading + misc;
+
+    document.getElementById('chg_Total').textContent = totalCharge.toFixed(2);
+
+    var grandValue = 0, grandTot = 0;
+
+    rows.forEach(function(tr) {
+        var qty  = nv(tr.querySelector('.qty').value);
+        var rate = nv(tr.querySelector('.rate').value);
+        var itemValue = qty * rate;
+        var share = totalValue > 0 ? itemValue / totalValue : 0;
+
+        // Store pro-rata allocated charges on the row for collectDto
+        tr.dataset.packing    = (packing    * share).toFixed(6);
+        tr.dataset.forwording  = (forwording  * share).toFixed(6);
+        tr.dataset.insurance  = (insurance  * share).toFixed(6);
+        tr.dataset.freight    = (freight    * share).toFixed(6);
+        tr.dataset.loading    = (loading    * share).toFixed(6);
+        tr.dataset.unloading  = (unloading  * share).toFixed(6);
+        tr.dataset.misc       = (misc       * share).toFixed(6);
+
+        var allocatedCharge = totalCharge * share;
+        // Landing Rate = Net Rate + allocated charges per unit
+        var landingRate = rate + (qty > 0 ? allocatedCharge / qty : 0);
+        var tot = qty * landingRate;
+
+        tr.querySelector('.landingrate').value = landingRate.toFixed(4);
+        tr.querySelector('.tot').value = tot.toFixed(2);
+
+        grandValue += itemValue;
+        grandTot   += tot;
+    });
+
+    document.getElementById('foot_value').textContent = grandValue.toFixed(2);
+    document.getElementById('foot_tot').textContent   = grandTot.toFixed(2);
+}
+
+function addItemRow(item) {
+    item = item || {};
+    var tbody = document.getElementById('itemsBody');
+    var idx = tbody.querySelectorAll('tr').length;
+    var tr = document.createElement('tr');
+    tr.dataset.idx = idx;
+    // These will be computed by recalcProrata, initialised to 0
+    tr.dataset.packing = tr.dataset.forwording = tr.dataset.insurance =
+        tr.dataset.freight = tr.dataset.loading = tr.dataset.unloading = tr.dataset.misc = '0';
+
+    tr.innerHTML =
+        '<td class="text-center small">' + (idx + 1) + '</td>' +
+        '<td><div class="d-flex gap-1 align-items-center">' +
+            '<input class="form-control form-control-sm itemname bg-light" value="' + esc(item.itemName||'') + '" readonly placeholder="— pick item —" style="min-width:155px" />' +
+            '<button class="btn btn-sm btn-outline-primary flex-shrink-0" onclick="openItemPicker(this.closest(\'tr\'))" title="Pick item"><i class="bi bi-search"></i></button>' +
+        '</div></td>' +
+        '<td><input class="form-control form-control-sm itemcode bg-light" value="' + esc(item.itemCode||'') + '" readonly style="width:75px" /></td>' +
+        '<td><input class="form-control form-control-sm itemuom bg-light" value="' + (item.itemUOM||'') + '" readonly style="width:60px" /></td>' +
+        '<td><input class="form-control form-control-sm qty" type="number" step="0.0001" value="' + (item.qty||'') + '" oninput="recalcRow(this.closest(\'tr\'))" style="width:80px" /></td>' +
+        '<td><input class="form-control form-control-sm arate" type="number" step="0.0001" value="' + (item.aRate||'') + '" oninput="recalcRow(this.closest(\'tr\'))" style="width:90px" /></td>' +
+        '<td><input class="form-control form-control-sm disc" type="number" step="0.01" value="' + (item.disc||'') + '" oninput="recalcRow(this.closest(\'tr\'))" style="width:70px" /></td>' +
+        '<td><input class="form-control form-control-sm rate bg-light" type="number" step="0.0001" value="' + (item.rate||'') + '" readonly style="width:90px" /></td>' +
+        '<td><input class="form-control form-control-sm gstrate" type="number" step="0.01" min="0" max="100" value="' + (item.gSTRate||item.gstRate||'') + '" style="width:65px" /></td>' +
+        '<td><input class="form-control form-control-sm itemvalue bg-light" type="number" step="0.01" value="" readonly style="width:100px" /></td>' +
+        '<td><input class="form-control form-control-sm landingrate bg-light" type="number" step="0.0001" value="" readonly style="width:100px" /></td>' +
+        '<td><input class="form-control form-control-sm tot bg-light" type="number" step="0.01" value="" readonly style="width:100px" /></td>' +
+        '<td class="text-center"><button class="btn btn-sm btn-outline-danger" onclick="removeRow(this)" title="Remove"><i class="bi bi-trash"></i></button></td>';
+
+    tbody.appendChild(tr);
+    recalcRow(tr);
+}
+
+function removeRow(btn) {
+    btn.closest('tr').remove();
+    renumberRows();
+    recalcProrata();
+}
+
+function renumberRows() {
+    document.querySelectorAll('#itemsBody tr').forEach(function(tr, i) {
+        tr.querySelector('td:first-child').textContent = i + 1;
+        tr.dataset.idx = i;
+    });
+}
+
+
+function getTerms() {
+    return {
+        deliveryPeriod:    parseInt(document.getElementById('tc_DeliveryPeriod').value)    || null,
+        tcDeliveryPeriod:  document.getElementById('tc_TcDeliveryPeriod').value  || null,
+        validityPeriod:    parseInt(document.getElementById('tc_ValidityPeriod').value)    || null,
+        tcValidityPeriod:  document.getElementById('tc_TcValidityPeriod').value  || null,
+        paymentPeriod:     parseInt(document.getElementById('tc_PaymentPeriod').value)     || null,
+        tcPaymentPeriod:   document.getElementById('tc_TcPaymentPeriod').value   || null,
+        warranteePeriod:   parseInt(document.getElementById('tc_WarranteePeriod').value)   || null,
+        tcWarranteePeriod: document.getElementById('tc_TcWarranteePeriod').value || null,
+        tcPriceBasis:      document.getElementById('tc_TcPriceBasis').value      || null,
+        narr:              document.getElementById('tc_Narr').value              || null
+    };
+}
+
+function collectDto() {
+    recalcProrata(); // ensure values are up to date
+    var terms = getTerms();
+    var rows = document.querySelectorAll('#itemsBody tr');
+    var itemsList = [];
+    rows.forEach(function(tr) {
+        itemsList.push(Object.assign({
+            itemCode:    tr.querySelector('.itemcode').value.trim(),
+            itemName:    tr.querySelector('.itemname').value.trim(),
+            itemUOM:     tr.querySelector('.itemuom').value,
+            qty:         parseFloat(tr.querySelector('.qty').value)         || null,
+            aRate:       parseFloat(tr.querySelector('.arate').value)       || null,
+            disc:        parseFloat(tr.querySelector('.disc').value)        || null,
+            rate:        parseFloat(tr.querySelector('.rate').value)        || null,
+            packing:     parseFloat(tr.dataset.packing)    || null,
+            forwording:  parseFloat(tr.dataset.forwording)  || null,
+            insurance:   parseFloat(tr.dataset.insurance)  || null,
+            loading:     parseFloat(tr.dataset.loading)    || null,
+            freight:     parseFloat(tr.dataset.freight)    || null,
+            unLoading:   parseFloat(tr.dataset.unloading)  || null,
+            misc:        parseFloat(tr.dataset.misc)       || null,
+            landingRate: parseFloat(tr.querySelector('.landingrate').value) || null,
+            tot:         parseFloat(tr.querySelector('.tot').value)         || null,
+            gSTRate:     parseFloat(tr.querySelector('.gstrate').value)     || null
+        }, terms));
+    });
+    return {
+        dataPeriod:    MATERIAL_DATA_PERIOD,
+        suppCode:      selectedSuppCode || '',
+        quotNo:        document.getElementById('fld_QuotNo').value.trim(),
+        quotDate:      document.getElementById('fld_QuotDate').value,
+        nego:          parseInt(document.getElementById('fld_Nego').value) || 0,
+        enqNo:         parseInt(document.getElementById('fld_EnqNo').value) || null,
+        indNo:         parseInt(document.getElementById('fld_IndNo').value) || null,
+        additionalInf: document.getElementById('fld_AdditionalInf').value.trim() || null,
+        items:         itemsList
+    };
+}
+
+function saveQuotation() {
+    var dto = collectDto();
+    if (!dto.suppCode) { AlertBox('Supplier is required.', 'error'); return; }
+    if (!dto.quotNo)   { AlertBox('Quotation No is required.', 'error'); return; }
+    if (!dto.quotDate) { AlertBox('Date is required.', 'error'); return; }
+    if (!dto.items.length) { AlertBox('Add at least one item.', 'error'); return; }
+    if (dto.items.some(function(i) { return !i.itemCode; })) { AlertBox('Some items have no Item Code — select a valid item name from the list.', 'error'); return; }
+    var codes = dto.items.map(function(i) { return i.itemCode.toUpperCase(); });
+    var dupes = codes.filter(function(c, idx) { return codes.indexOf(c) !== idx; });
+    if (dupes.length) { AlertBox('Duplicate item(s) found: ' + [...new Set(dupes)].join(', ') + '. Each item can appear only once per quotation.', 'error'); return; }
+
+    var url    = IS_EDIT ? '/Material/Activity/Quotation/Update' : '/Material/Activity/Quotation/Save';
+    var method = IS_EDIT ? 'PUT' : 'POST';
+
+    if (IS_EDIT) {
+        dto.dataPeriod = EDIT_DP;
+        dto.suppCode   = EDIT_SUPP;
+        dto.quotNo     = EDIT_QUOT_NO;
+    }
+
+    fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dto)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.success) {
+            AlertBox('Quotation saved successfully.', 'success');
+            setTimeout(function() { window.location.href = '/Material/Activity/Quotation'; }, 1200);
+        } else {
+            AlertBox(data.error || 'Save failed.', 'error');
+        }
+    })
+    .catch(function(err) { AlertBox('Save failed: ' + err.message, 'error'); });
+}
+
+// If edit mode, load existing data and reconstruct master-level charges by summing per-item values
+if (IS_EDIT && EDIT_SUPP && EDIT_QUOT_NO) {
+    fetch('/Material/Activity/Quotation/GetQuotation?dataPeriod=' + EDIT_DP +
+          '&suppCode=' + encodeURIComponent(EDIT_SUPP) +
+          '&quotNo='   + encodeURIComponent(EDIT_QUOT_NO))
+    .then(function(r) { return r.json(); })
+    .then(function(dto) {
+        if (!dto) return;
+        if (suppDropDown) { suppDropDown.value = dto.suppCode || ''; selectedSuppCode = dto.suppCode || ''; }
+        document.getElementById('fld_QuotNo').value        = dto.quotNo        || '';
+        document.getElementById('fld_QuotDate').value      = dto.quotDate ? dto.quotDate.substring(0,10) : '';
+        document.getElementById('fld_Nego').value          = dto.nego          ?? 0;
+        document.getElementById('fld_EnqNo').value         = dto.enqNo         || '';
+        document.getElementById('fld_IndNo').value         = dto.indNo         || '';
+        document.getElementById('fld_AdditionalInf').value = dto.additionalInf || '';
+
+        var items = dto.items || [];
+
+        // Sum per-item charge values to reconstruct master totals
+        function sumField(fn) {
+            return items.reduce(function(s, it) { return s + (parseFloat(fn(it)) || 0); }, 0);
+        }
+        document.getElementById('chg_Packing').value    = sumField(function(i){return i.packing;}).toFixed(2);
+        document.getElementById('chg_Forwording').value  = sumField(function(i){return i.forwording;}).toFixed(2);
+        document.getElementById('chg_Insurance').value  = sumField(function(i){return i.insurance;}).toFixed(2);
+        document.getElementById('chg_Freight').value    = sumField(function(i){return i.freight;}).toFixed(2);
+        document.getElementById('chg_Loading').value    = sumField(function(i){return i.loading;}).toFixed(2);
+        document.getElementById('chg_UnLoading').value  = sumField(function(i){return i.unLoading;}).toFixed(2);
+        document.getElementById('chg_Misc').value       = sumField(function(i){return i.misc;}).toFixed(2);
+
+        // Load terms from first item (they are identical across all items)
+        if (items.length > 0) {
+            var t = items[0];
+            document.getElementById('tc_DeliveryPeriod').value    = t.deliveryPeriod    || '';
+            document.getElementById('tc_TcDeliveryPeriod').value  = t.tcDeliveryPeriod  || '';
+            document.getElementById('tc_ValidityPeriod').value    = t.validityPeriod    || '';
+            document.getElementById('tc_TcValidityPeriod').value  = t.tcValidityPeriod  || '';
+            document.getElementById('tc_PaymentPeriod').value     = t.paymentPeriod     || '';
+            document.getElementById('tc_TcPaymentPeriod').value   = t.tcPaymentPeriod   || '';
+            document.getElementById('tc_WarranteePeriod').value   = t.warranteePeriod   || '';
+            document.getElementById('tc_TcWarranteePeriod').value = t.tcWarranteePeriod || '';
+            document.getElementById('tc_TcPriceBasis').value      = t.tcPriceBasis      || '';
+            document.getElementById('tc_Narr').value              = t.narr              || '';
+        }
+
+        // Add item rows (charges stored per item are not shown individually — recalcProrata will recompute)
+        items.forEach(function(item) { addItemRow(item); });
+    })
+    .catch(function(err) { AlertBox('Failed to load quotation: ' + err.message, 'error'); });
+}
+</script>
+}

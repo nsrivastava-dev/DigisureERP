@@ -1,0 +1,23 @@
+@* Create / Edit field inputs for Ledger — rendered inside the modal in Index.cshtml *@
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Ledger Code <span class="text-danger">*</span></label>
+        <input id="fld_LCode" class="form-control text-uppercase" type="text" maxlength="2" autocomplete="off" placeholder="Max 2 characters" data-pk-field="true" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">Ledger Name <span class="text-danger">*</span></label>
+        <input id="fld_LName" class="form-control" type="text" maxlength="30" autocomplete="off" placeholder="Ledger name" />
+    </div>
+    <div class="col-md-12 mb-3">
+        <label class="form-label">GL Account</label>
+        <input id="fld_LAcCode" class="form-control sync-clear" type="text" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">BSPL Debit</label>
+        <input id="fld_LDbBsplHead" class="form-control sync-clear" type="text" />
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label">BSPL Credit</label>
+        <input id="fld_LCrBsplHead" class="form-control sync-clear" type="text" />
+    </div>
+</div>

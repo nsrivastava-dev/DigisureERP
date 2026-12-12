@@ -1,0 +1,1491 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@using DigisureERP.Domain.Constants
+@{
+    var active = ViewData["ActiveForm"]?.ToString();
+}
+<style>   
+    @@keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Save Overlay (for save operations) ── */
+    #save-loader {
+        position: fixed;
+        inset: 0;
+        background: rgba(255,255,255,0.6);
+        z-index: 10000;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(1px);
+    }
+    /* #save-loader.show { */
+    /*     display: flex; */
+    /* } */
+    .save-box {
+        background: var(--tblr-bg-surface);
+        border: 1px solid var(--tblr-border-color);
+        border-radius: var(--tblr-border-radius-lg);
+        padding: 1.5rem 2rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+    }
+    .save-spinner {
+        width: 32px;
+        height: 32px;
+        border: 3px solid var(--tblr-border-color);
+        border-top-color: var(--tblr-primary);
+        border-radius: 50%;
+        animation: spin .7s linear infinite;
+    }
+
+    .wizard-steps {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        margin-bottom: 2rem;
+        background: var(--tblr-bg-surface);
+        border: 1px solid var(--tblr-border-color);
+        border-radius: var(--tblr-border-radius-lg);
+        padding: .75rem 1.25rem;
+    }
+
+    .wizard-step {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        cursor: pointer;
+        padding: .4rem .5rem;
+        border-radius: var(--tblr-border-radius);
+        transition: background .15s;
+    }
+
+        .wizard-step:hover {
+            background: var(--tblr-active-bg);
+        }
+
+    .wizard-step-num {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 700;
+        flex-shrink: 0;
+        background: var(--tblr-border-color);
+        color: var(--tblr-secondary);
+        transition: background .2s, color .2s;
+    }
+
+    .wizard-step.active .wizard-step-num {
+        background: var(--tblr-primary);
+        color: #fff;
+    }
+
+    .wizard-step.done .wizard-step-num {
+        background: var(--tblr-success);
+        color: #fff;
+    }
+
+    .wizard-step-label {
+        font-size: 13px;
+        line-height: 1.3;
+    }
+
+    .wizard-step-title {
+        font-weight: 600;
+        color: var(--tblr-body-color);
+    }
+
+    .wizard-step-sub {
+        font-size: 11px;
+        color: var(--tblr-secondary);
+    }
+
+    .wizard-divider {
+        width: 32px;
+        height: 2px;
+        background: var(--tblr-border-color);
+        flex-shrink: 0;
+    }
+
+    .wizard-panel {
+        display: none;
+    }
+
+        .wizard-panel.active {
+            display: block;
+        }
+
+    .pg-wrap {
+        margin-top: .6rem;
+    }
+
+    .pagination {
+        margin: 0;
+        flex-wrap: wrap;
+    }
+
+    /* Summary */
+    .summary-tree {
+        font-size: 13px;
+    }
+
+    .summary-main {
+        font-weight: 700;
+        color: var(--tblr-body-color);
+        padding: .3rem 0;
+    }
+
+    .summary-detail {
+        padding: .2rem 0 .2rem 1.25rem;
+        color: var(--tblr-secondary);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+        .summary-detail::before {
+            content: '└';
+            color: var(--tblr-border-color);
+        }
+
+    .summary-centre {
+        padding: .15rem 0 .15rem 2.5rem;
+        font-size: 12px;
+        color: var(--tblr-secondary);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+        .summary-centre::before {
+            content: '└';
+            color: var(--tblr-border-color);
+        }
+
+    .hint-box {
+        background: var(--tblr-active-bg);
+        border-left: 3px solid var(--tblr-primary);
+        border-radius: 4px;
+        padding: .5rem .75rem;
+        font-size: 12px;
+        color: var(--tblr-secondary);
+        margin-bottom: 1rem;
+    }
+
+    .table-hover tbody tr {
+        cursor: default;
+    }
+    .wizard-panel .table thead th {
+        text-transform: none;
+        letter-spacing: normal;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--tblr-body-color);
+    }
+    /* Search highlight */
+    mark.search-hl {
+        background: #fff3cd;
+        padding: 0 2px;
+        border-radius: 2px;
+    }
+
+    @@media (max-width: 768px) {
+        .page-header .page-title { font-size: 20px; }
+        .page-header .text-muted { font-size: 12px; }
+
+        .wizard-steps {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 10px;
+            gap: 8px;
+            margin-bottom: 1rem;
+        }
+        .wizard-divider { display: none; }
+        .wizard-step { width: 100%; padding: 8px; }
+        .wizard-step-num { width: 28px; height: 28px; }
+        .wizard-step-title { font-size: 12px; }
+        .wizard-step-sub { font-size: 10px; }
+
+        .card-header { flex-wrap: wrap; gap: 10px; }
+        .card-title { font-size: 15px; }
+        .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .table { min-width: 750px; }
+        #panel-3 .table { min-width: 1100px; }
+
+        .form-control, .form-select { font-size: 14px; }
+        .pagination { justify-content: center !important; gap: 3px; }
+
+        .card-footer.d-flex { flex-direction: column; }
+        .card-footer button { width: 100%; }
+
+        .modal-dialog { margin: .5rem; }
+        .modal-lg { max-width: 100%; }
+        .modal-body { max-height: 75vh; overflow-y: auto; }
+        .modal-body .row { gap: 0; }
+        .btn-icon { width: 32px; height: 32px; }
+    }
+
+    @@media(max-width: 576px) {
+        .page-header { margin-bottom: 10px; }
+        .wizard-step { gap: 6px; }
+        .card-body { padding: .75rem; }
+        .card-footer { padding: .75rem; }
+        .modal-title { font-size: 16px; }
+        .modal-footer { flex-direction: column; }
+        .modal-footer button { width: 100%; }
+    }
+</style>
+
+<!-- ── Page Loader (initial data load) ── -->
+<div id="page-loader">
+    <div class="loader-spinner"></div>
+    <div class="loader-text"></div>
+</div>
+
+<!-- ── Save Loader (save/update/delete operations) ── -->
+<div id="save-loader">
+    <div class="save-box">
+        <div class="save-spinner"></div>
+        <div style="font-size:13px;color:var(--tblr-secondary);font-weight:500" id="save-loader-text">Saving…</div>
+    </div>
+</div>
+
+<div class="page-header d-print-none mb-3">
+    <div class="row align-items-center">
+        <div class="col">
+            <h2 class="page-title"><i class="bi bi-diagram-3 me-2"></i>Cost Centre Setup</h2>
+            <div class="text-muted mt-1">CostCentre › Main Head → Detail Head → Cost Centre</div>
+        </div>
+    </div>
+</div>
+
+<!-- Wizard Steps -->
+<div class="wizard-steps">
+    <div class="wizard-step active" id="step-tab-1" onclick="goToStep(1)">
+        <div class="wizard-step-num">1</div>
+        <div class="wizard-step-label">
+            <div class="wizard-step-title">Main Cost Head</div>
+            <div class="wizard-step-sub">e.g. Main Cost Head Code = 05</div>
+        </div>
+    </div>
+    <div class="wizard-divider"></div>
+    <div class="wizard-step" id="step-tab-2" onclick="goToStep(2)">
+        <div class="wizard-step-num">2</div>
+        <div class="wizard-step-label">
+            <div class="wizard-step-title">Detail Cost Head</div>
+            <div class="wizard-step-sub">e.g. Detail Cost Head Code = BAD</div>
+        </div>
+    </div>
+    <div class="wizard-divider"></div>
+    <div class="wizard-step" id="step-tab-3" onclick="goToStep(3)">
+        <div class="wizard-step-num">3</div>
+        <div class="wizard-step-label">
+            <div class="wizard-step-title">Cost Centre</div>
+            <div class="wizard-step-sub">e.g. Cost Centre Code = 1</div>
+        </div>
+    </div>
+    <div class="wizard-divider"></div>
+    <div class="wizard-step" id="step-tab-4" onclick="goToStep(4)">
+        <div class="wizard-step-num"><i class="bi bi-check2"></i></div>
+        <div class="wizard-step-label">
+            <div class="wizard-step-title">Summary</div>
+            <div class="wizard-step-sub">Full hierarchy</div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ═══ STEP 1 — MAIN COST HEAD ═══ -->
+<div class="wizard-panel active" id="panel-1">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Main Cost Heads</div>
+            <div class="card-options d-flex align-items-center gap-2">
+                <span class="badge bg-primary-lt" id="mch-count">0 records</span>
+                <button class="btn btn-outline-secondary btn-sm" title="Excel" onclick="MCHReportExcel()"><i class="bi bi-file-earmark-excel"></i></button>
+                <button class="btn btn-outline-secondary btn-sm" title="PDF" onclick="MCHReportPdf()"><i class="bi bi-file-earmark-pdf"></i></button>
+                <button class="btn btn-outline-secondary btn-sm" title="Refresh" onclick="loadMCH()"><i class="bi bi-arrow-clockwise"></i></button>
+                @if (Perms.Has(PermissionCodes.FinanceCostSetup, DigisureERP.Application.DTOs.PermissionAction.Add))
+                {
+                    <button class="btn btn-primary btn-sm" onclick="openMCHModal()">
+                        <i class="bi bi-plus-lg me-1"></i>Add New
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="card-body pb-1">
+            <input class="form-control form-control-sm mb-2" id="mch-search"
+                   placeholder="Search by code or name…" oninput="mchPage=1;renderMCHList()" />
+            <div class="table-responsive">
+                <table class="table table-vcenter table-hover card-table">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width:110px">Actions</th>
+                            <th style="width:90px">Main Cost Head Code</th>
+                            <th>Main Cost Head Name</th>
+                            <th>Long Name</th>
+                            <th>Old Code</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mch-list"></tbody>
+                </table>
+            </div>
+            <div id="mch-empty" class="text-center text-muted py-4" style="display:none">
+                <i class="bi bi-inbox fs-2 d-block mb-1"></i>No records found
+            </div>
+            <div class="pg-wrap" id="mch-pg"></div>
+        </div>
+        <div class="card-footer">
+            <button class="btn btn-primary w-100" onclick="goToStep(2)">
+                Next: Detail Cost Head <i class="bi bi-arrow-right ms-1"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ═══ STEP 2 — DETAIL COST HEAD ═══ -->
+<div class="wizard-panel" id="panel-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Detail Cost Heads</div>
+            <div class="card-options d-flex align-items-center gap-2">
+                <span class="badge bg-primary-lt" id="dch-count">0 records</span>
+                <button class="btn btn-outline-secondary btn-sm" title="Excel" onclick="DCHReportExcel()"><i class="bi bi-file-earmark-excel"></i></button>
+                <button class="btn btn-outline-secondary btn-sm" title="PDF" onclick="DCHReportPdf()"><i class="bi bi-file-earmark-pdf"></i></button>
+                <button class="btn btn-outline-secondary btn-sm" title="Refresh" onclick="loadDCH()"><i class="bi bi-arrow-clockwise"></i></button>
+                @if (Perms.Has(PermissionCodes.FinanceCostSetup, DigisureERP.Application.DTOs.PermissionAction.Add))
+                {
+                    <button class="btn btn-primary btn-sm" onclick="openDCHModal()">
+                        <i class="bi bi-plus-lg me-1"></i>Add New
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="card-body pb-1">
+            <div class="row g-2 mb-2">
+                <div class="col-md-6">
+                    <select class="form-select form-select-sm" id="dch-filter-main" onchange="dchPage=1;renderDCHList()">
+                        <option value="">All Main Heads</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <input class="form-control form-control-sm" id="dch-search"
+                           placeholder="Search by code or name…" oninput="dchPage=1;renderDCHList()" />
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-vcenter table-hover card-table">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width:110px">Actions</th>
+                            <th style="width:90px">Detail Cost Head Code</th>
+                            <th>Detail Cost Head Name</th>
+                            <th>Main Head Code</th>
+                            <th>Old Code</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dch-list"></tbody>
+                </table>
+            </div>
+            <div id="dch-empty" class="text-center text-muted py-4" style="display:none">
+                <i class="bi bi-inbox fs-2 d-block mb-1"></i>No records found
+            </div>
+            <div class="pg-wrap" id="dch-pg"></div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button class="btn btn-outline-secondary" onclick="goToStep(1)">
+                <i class="bi bi-arrow-left me-1"></i>Back
+            </button>
+            <button class="btn btn-primary flex-fill" onclick="goToStep(3)">
+                Next: Cost Centre <i class="bi bi-arrow-right ms-1"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ═══ STEP 3 — COST CENTRE ═══ -->
+<div class="wizard-panel" id="panel-3">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Cost Centres</div>
+            <div class="card-options d-flex align-items-center gap-2">
+                <span class="badge bg-primary-lt" id="cc-count">0 records</span>
+                <button class="btn btn-outline-secondary btn-sm" title="Excel" onclick="CCReportExcel()"><i class="bi bi-file-earmark-excel"></i></button>
+                <button class="btn btn-outline-secondary btn-sm" title="PDF" onclick="CCReportPdf()"><i class="bi bi-file-earmark-pdf"></i></button>
+                <button class="btn btn-outline-secondary btn-sm" title="Refresh" onclick="loadCC()"><i class="bi bi-arrow-clockwise"></i></button>
+                @if (Perms.Has(PermissionCodes.FinanceCostSetup, DigisureERP.Application.DTOs.PermissionAction.Add))
+                {
+                    <button class="btn btn-primary btn-sm" onclick="openCCModal()">
+                        <i class="bi bi-plus-lg me-1"></i>Add New
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="card-body pb-1">
+            <div class="row g-2 mb-2">
+                <div class="col-md-4">
+                    <select class="form-select form-select-sm" id="cc-filter-main" onchange="onCCFilterMainChange()">
+                        <option value="">All Main Heads</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select form-select-sm" id="cc-filter-detail" onchange="ccPage=1;renderCCList()">
+                        <option value="">All Detail Heads</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <input class="form-control form-control-sm" id="cc-search"
+                           placeholder="Search by name or code…" oninput="ccPage=1;renderCCList()" />
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-vcenter table-hover card-table">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width:110px">Actions</th>
+                            <th style="width:120px">Detail Head Code</th>
+                            <th style="width:70px">Cost Centre Code</th>
+                            <th>Cost Centre Name</th>
+                            <th>Long Name</th>
+                            <th>Old Code</th>
+                            <th>Debit Cell</th>
+                            <th>Credit Cell</th>
+                            <th>Sheet Name</th>
+                            <th class="text-center" style="width:90px">Locked</th>
+                            <th class="text-center" style="width:80px">Cost</th>
+                            <th class="text-center" style="width:90px">Allocable</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cc-list"></tbody>
+                </table>
+            </div>
+            <div id="cc-empty" class="text-center text-muted py-4" style="display:none">
+                <i class="bi bi-inbox fs-2 d-block mb-1"></i>No records found
+            </div>
+            <div class="pg-wrap" id="cc-pg"></div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button class="btn btn-outline-secondary" onclick="goToStep(2)">
+                <i class="bi bi-arrow-left me-1"></i>Back
+            </button>
+            <button class="btn btn-primary flex-fill" onclick="goToStep(4)">
+                Review Summary <i class="bi bi-check2 ms-1"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ═══ STEP 4 — SUMMARY ═══ -->
+<div class="wizard-panel" id="panel-4">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title"><i class="bi bi-diagram-3 me-2 text-primary"></i>Full Hierarchy</div>
+            <div class="card-options">
+                <button class="btn btn-sm btn-outline-secondary" onclick="reloadAll()">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="summary-tree" class="summary-tree"></div>
+            <div id="summary-empty" class="text-center text-muted py-5" style="display:none">
+                <i class="bi bi-inbox fs-1 d-block mb-2"></i>No data found
+            </div>
+        </div>
+        <div class="card-footer">
+            <button class="btn btn-outline-secondary" onclick="goToStep(1)">
+                <i class="bi bi-arrow-left me-1"></i>Back to Step 1
+            </button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ═══ MODALS ═══ -->
+
+<!-- ── MODAL: Main Cost Head Add/Edit ── -->
+<div class="modal modal-blur fade" id="mchModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="mchModalTitle">Add Main Cost Head</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="mch-edit-code" />
+                <div class="mb-3">
+                    <label class="form-label">Main Head Code &nbsp;<small class="text-muted">(Primary Key, max 2 chars)</small> <span class="text-danger">*</span></label>
+                    <input id="mch-code" class="form-control" maxlength="2" placeholder="e.g. 05" style="text-transform:uppercase" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Main Head Name <span class="text-danger">*</span></label>
+                    <input id="mch-name" class="form-control" maxlength="30" placeholder="e.g. Administration" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Long Name</label>
+                    <input id="mch-long-name" class="form-control" maxlength="80" />
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">Old Code</label>
+                    <input id="mch-old-code" class="form-control" maxlength="10" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary" onclick="saveMCH()">
+                    <i class="bi bi-floppy me-1"></i><span id="mch-btn-text">Save</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── MODAL: Detail Cost Head Add/Edit ── -->
+<div class="modal modal-blur fade" id="dchModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="dchModalTitle">Add Detail Cost Head</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="dch-edit-code" />
+                <div class="mb-3">
+                    <label class="form-label">Detail Cost Head Code &nbsp;<small class="text-muted">(Primary Key, max 3 chars)</small> <span class="text-danger">*</span></label>
+                    <input id="dch-code" class="form-control" maxlength="3" placeholder="e.g. BAD" style="text-transform:uppercase" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Belongs to Main Head <span class="text-danger">*</span></label>
+                    <select id="dch-main-head" class="form-select">
+                        <option value="">-- Select Main Head --</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label"> Detail Cost Head Name <span class="text-danger">*</span></label>
+                    <input id="dch-name" class="form-control" maxlength="50" placeholder="e.g. Administration" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Long Name</label>
+                    <input id="dch-long-name" class="form-control" maxlength="80" />
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">Old Code</label>
+                    <input id="dch-old-code" class="form-control" maxlength="10" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary" onclick="saveDCH()">
+                    <i class="bi bi-floppy me-1"></i><span id="dch-btn-text">Save</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── MODAL: Cost Centre Add/Edit ── -->
+<div class="modal modal-blur fade" id="ccModal" tabindex="-1" aria-hidden="true"
+     data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="ccModalTitle">Add Cost Centre</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="cc-edit-dhead" />
+                <input type="hidden" id="cc-edit-code" />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Filter by Main Head</label>
+                        <select id="cc-main-head" class="form-select" onchange="onCCMainChange()">
+                            <option value="">-- Select Main Head --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Cost Centre Detail Head <span class="text-danger">*</span></label>
+                        <select id="cc-detail-head" class="form-select">
+                            <option value="">-- Select Detail Head --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Cost Centre Code &nbsp;<small class="text-muted">(Numeric)</small> <span class="text-danger">*</span></label>
+                        <input id="cc-code" class="form-control" type="number" min="1" max="32767" placeholder="e.g. 1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Cost Centre Name</label>
+                        <input id="cc-name" class="form-control" maxlength="50" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Long Name</label>
+                        <input id="cc-long-name" class="form-control" maxlength="80" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Old Code</label>
+                        <input id="cc-old-code" class="form-control" maxlength="10" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Debit Cell</label>
+                        <input id="cc-dr-cell" class="form-control" maxlength="10" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Credit Cell</label>
+                        <input id="cc-cr-cell" class="form-control" maxlength="10" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Sheet Name</label>
+                        <input id="cc-sheet-name" class="form-control" maxlength="20" />
+                    </div>
+                    <div class="col-md-8 d-flex align-items-end">
+                        <div class="row w-100">
+                            <div class="col-4">
+                                <label class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="cc-lock" />
+                                    <span class="form-check-label">Locked</span>
+                                </label>
+                            </div>
+                            <div class="col-4">
+                                <label class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="cc-cost" />
+                                    <span class="form-check-label">Cost</span>
+                                </label>
+                            </div>
+                            <div class="col-4">
+                                <label class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="cc-allocable" />
+                                    <span class="form-check-label">Allocable</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-primary" onclick="saveCC()">
+                    <i class="bi bi-floppy me-1"></i><span id="cc-btn-text">Save</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script>
+
+        var canEditPerm   = @(Perms.Has(PermissionCodes.FinanceCostSetup, DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+        var canDeletePerm = @(Perms.Has(PermissionCodes.FinanceCostSetup, DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+    // ── State ──────────────────────────────────────────────────────
+    var mchData = [], dchData = [], ccData = [];
+    var mchPage = 1, dchPage = 1, ccPage = 1;
+    var PAGE_SIZE = 8;
+    var loadCount = 0; // tracks parallel loads
+
+    var mchModal, dchModal, ccModal;
+    document.addEventListener('DOMContentLoaded', function () {
+        mchModal = new bootstrap.Modal(document.getElementById('mchModal'));
+        dchModal = new bootstrap.Modal(document.getElementById('dchModal'));
+        ccModal  = new bootstrap.Modal(document.getElementById('ccModal'));
+    });
+
+    // ── Loader helpers ─────────────────────────────────────────────
+    function showPageLoader(text) {
+        var el = document.getElementById('page-loader');
+        el.querySelector('.loader-text').textContent = text || '';
+        el.classList.remove('hidden');
+    }
+    function hidePageLoader() {
+        document.getElementById('page-loader').classList.add('hidden');
+    }
+    function showSaveLoader(text) {
+        document.getElementById('save-loader-text').textContent = text || 'Saving…';
+        document.getElementById('save-loader').classList.add('show');
+    }
+    function hideSaveLoader() {
+        document.getElementById('save-loader').classList.remove('show');
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────
+    function g(id)        { return document.getElementById(id); }
+    function val(id)      { return (g(id).value || '').trim(); }
+    function setVal(id,v) { g(id).value = v || ''; }
+    function setVals(ids) { ids.forEach(function(id){ setVal(id,''); }); }
+    function esc(s)       { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function enc(s)       { return encodeURIComponent(s); }
+
+
+    function actionBtns(editFn, deleteFn) {
+            var html = '';
+              if (canEditPerm) {
+                html += '<button class="btn btn-sm btn-outline-primary btn-icon" title="Edit" onclick="' + editFn + '"><i class="bi bi-pencil"></i></button> ';
+            }
+            if (canDeletePerm) {
+                html += '<button class="btn btn-sm btn-outline-danger btn-icon" title="Delete" onclick="' + deleteFn + '"><i class="bi bi-trash"></i></button>';
+            }
+            return html;
+        }
+
+    // Highlight matching text in search
+    function highlight(text, query) {
+        if (!query) return esc(text);
+        var escaped = esc(text);
+        if (!query) return escaped;
+        var re = new RegExp('(' + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+        return escaped.replace(re, '<mark class="search-hl">$1</mark>');
+    }
+
+    // ── Pagination ─────────────────────────────────────────────────
+    function renderPagination(containerId, currentPage, totalItems, onPageChange) {
+        var container = g(containerId);
+        var totalPages = Math.ceil(totalItems / PAGE_SIZE);
+        if (totalItems <= PAGE_SIZE) { container.innerHTML = ''; return; }
+
+        var html = '<nav><ul class="pagination pagination-sm justify-content-between align-items-center mb-0">';
+        var from = (currentPage - 1) * PAGE_SIZE + 1;
+        var to   = Math.min(currentPage * PAGE_SIZE, totalItems);
+        html += '<li class="page-item disabled"><span class="page-link text-muted border-0 ps-0">' + from + '–' + to + ' / ' + totalItems + '</span></li>';
+
+        html += '<li class="page-item ' + (currentPage <= 1 ? 'disabled' : '') + '">' +
+            '<a class="page-link" href="#" onclick="' + onPageChange + '(' + (currentPage - 1) + ');return false;">‹</a></li>';
+
+        var lo = Math.max(1, currentPage - 2);
+        var hi = Math.min(totalPages, currentPage + 2);
+        if (lo > 1) html += '<li class="page-item disabled"><span class="page-link">…</span></li>';
+        for (var p = lo; p <= hi; p++) {
+            html += '<li class="page-item ' + (p === currentPage ? 'active' : '') + '">' +
+                '<a class="page-link" href="#" onclick="' + onPageChange + '(' + p + ');return false;">' + p + '</a></li>';
+        }
+        if (hi < totalPages) html += '<li class="page-item disabled"><span class="page-link">…</span></li>';
+
+        html += '<li class="page-item ' + (currentPage >= totalPages ? 'disabled' : '') + '">' +
+            '<a class="page-link" href="#" onclick="' + onPageChange + '(' + (currentPage + 1) + ');return false;">›</a></li>';
+
+        html += '</ul></nav>';
+        container.innerHTML = html;
+    }
+
+    function mchGo(p) { mchPage = p; renderMCHList(); }
+    function dchGo(p) { dchPage = p; renderDCHList(); }
+    function ccGo(p)  { ccPage  = p; renderCCList();  }
+
+    // ── Wizard ─────────────────────────────────────────────────────
+    function goToStep(n) {
+        if (n === 2) {
+            populateDDL('dch-main-head',   mchOptions(), '-- Select Main Head --');
+            populateDDL('dch-filter-main', mchOptions(), 'All Main Heads');
+        }
+        if (n === 3) {
+            populateDDL('cc-main-head',   mchOptions(), '-- Select Main Head --');
+            populateDDL('cc-filter-main', mchOptions(), 'All Main Heads');
+        }
+        if (n === 4) buildSummary();
+        for (var i = 1; i <= 4; i++) {
+            g('panel-' + i).classList.toggle('active', i === n);
+            var t = g('step-tab-' + i);
+            t.classList.remove('active','done');
+            if (i === n) t.classList.add('active');
+            if (i < n)   t.classList.add('done');
+        }
+    }
+
+    //=========== Excel / PDF exports (Main Cost Head / Detail Cost Head / Cost Centre) =============
+    function MCHReportExcel() { window.location.href = '/Finance/Master/MainCostHead/ReportExcel'; }
+    function MCHReportPdf()   { window.location = '/Finance/Master/MainCostHead/ReportPdf'; }
+    function DCHReportExcel() { window.location.href = '/Finance/Master/DetailCostHead/ReportExcel'; }
+    function DCHReportPdf()   { window.location = '/Finance/Master/DetailCostHead/ReportPdf'; }
+    function CCReportExcel()  { window.location.href = '/Finance/Master/CostCentre/ReportExcel'; }
+    function CCReportPdf()    { window.location = '/Finance/Master/CostCentre/ReportPdf'; }
+    //=========== Excel / PDF exports =============
+
+    // ── Load ───────────────────────────────────────────────────────
+    function reloadAll() {
+        loadCount = 3;
+        showPageLoader('');
+        loadMCH();
+        loadDCH();
+        loadCC();
+    }
+
+    function onLoadDone() {
+        loadCount--;
+        if (loadCount <= 0) hidePageLoader();
+    }
+
+    function loadMCH() {
+        $.get('/Finance/Master/MainCostHead/GetAll', function(r) {
+            mchData = r.result || [];
+            mchPage = 1;
+            renderMCHList();
+            onLoadDone();
+        }).fail(function() { onLoadDone(); });
+    }
+
+    function loadDCH() {
+        $.get('/Finance/Master/DetailCostHead/GetAll', function(r) {
+            dchData = r.result || [];
+            dchPage = 1;
+            renderDCHList();
+            // refresh dependent DDLs silently
+            populateDDL('dch-main-head',   mchOptions(), '-- Select Main Head --');
+            populateDDL('dch-filter-main', mchOptions(), 'All Main Heads');
+            populateDDL('cc-main-head',    mchOptions(), '-- Select Main Head --');
+            populateDDL('cc-filter-main',  mchOptions(), 'All Main Heads');
+            onLoadDone();
+        }).fail(function() { onLoadDone(); });
+    }
+
+    function loadCC() {
+        $.get('/Finance/Master/CostCentre/GetAll', function(r) {
+            ccData = r.result || [];
+            ccPage = 1;
+            renderCCList();
+            onLoadDone();
+        }).fail(function() { onLoadDone(); });
+    }
+
+    // ── Dropdown helpers ───────────────────────────────────────────
+    function mchOptions() {
+        return mchData.map(function(r) {
+            return '<option value="' + esc(r.mainCostHeadCode) + '">'
+                 + esc(r.mainCostHeadCode) + ' — ' + esc(r.mainCostHeadName) + '</option>';
+        }).join('');
+    }
+
+    function dchOptionsFor(mainCode) {
+        return dchData
+            .filter(function(d) { return !mainCode || d.detailCostMainHead === mainCode; })
+            .map(function(d) {
+                return '<option value="' + esc(d.detailCostHeadCode) + '">'
+                     + esc(d.detailCostHeadCode) + ' — ' + esc(d.detailCostHeadName) + '</option>';
+            }).join('');
+    }
+
+    function populateDDL(id, optionsHtml, blank) {
+        var el = g(id); if (!el) return;
+        var cur = el.value;
+        el.innerHTML = '<option value="">' + blank + '</option>' + optionsHtml;
+        el.value = cur;
+    }
+
+    function onCCMainChange() {
+        var main = g('cc-main-head').value;
+        populateDDL('cc-detail-head', dchOptionsFor(main), '-- Select Detail Head --');
+    }
+
+    function onCCFilterMainChange() {
+        var main = g('cc-filter-main').value;
+        populateDDL('cc-filter-detail', dchOptionsFor(main), 'All Detail Heads');
+        ccPage = 1;
+        renderCCList();
+    }
+
+    // ── Render Lists ───────────────────────────────────────────────
+
+    function renderMCHList() {
+        var q = val('mch-search').toLowerCase();
+        var data = q ? mchData.filter(function(r) {
+            return (r.mainCostHeadCode||'').toLowerCase().indexOf(q) >= 0
+                || (r.mainCostHeadName||'').toLowerCase().indexOf(q) >= 0
+                || (r.mainCostHeadOldCode||'').toLowerCase().indexOf(q) >= 0;
+        }) : mchData;
+
+        g('mch-count').textContent = mchData.length + ' record' + (mchData.length !== 1 ? 's' : '');
+        var totalPages = Math.ceil(data.length / PAGE_SIZE) || 1;
+        if (mchPage > totalPages) mchPage = totalPages;
+        var slice = data.slice((mchPage-1)*PAGE_SIZE, mchPage*PAGE_SIZE);
+
+        if (!data.length) {
+            g('mch-list').innerHTML = '';
+            g('mch-empty').style.display = '';
+            g('mch-pg').innerHTML = '';
+            return;
+        }
+        g('mch-empty').style.display = 'none';
+        g('mch-list').innerHTML = slice.map(function(r) {
+            return '<tr>' +
+                '<td class="text-center">' +
+                    actionBtns(
+                        'editMCH(\'' + esc(r.mainCostHeadCode) + '\')',
+                        'deleteMCH(\'' + esc(r.mainCostHeadCode) + '\')'
+                    ) +
+                '</td>' +
+                '<td><span class="text-primary fw-bold font-monospace">' + highlight(r.mainCostHeadCode, q) + '</span></td>' +
+                '<td>' + highlight(r.mainCostHeadName, q) + '</td>' +
+                '<td class="text-muted">' + esc(r.mainCostHeadLongName||'—') + '</td>' +
+                '<td class="text-muted">' + highlight(r.mainCostHeadOldCode||'—', q) + '</td>' +
+                '</tr>';
+        }).join('');
+        renderPagination('mch-pg', mchPage, data.length, 'mchGo');
+    }
+
+    function renderDCHList() {
+        var filterMain = g('dch-filter-main') ? g('dch-filter-main').value : '';
+        var q = g('dch-search') ? val('dch-search').toLowerCase() : '';
+
+        var data = dchData.filter(function(r) {
+            var mainOk = !filterMain || r.detailCostMainHead === filterMain;
+            var searchOk = !q
+                || (r.detailCostHeadCode||'').toLowerCase().indexOf(q) >= 0
+                || (r.detailCostHeadName||'').toLowerCase().indexOf(q) >= 0
+                || (r.detailCostMainHead||'').toLowerCase().indexOf(q) >= 0
+                || (r.detailCostOldCode||'').toLowerCase().indexOf(q) >= 0;
+            return mainOk && searchOk;
+        });
+
+        g('dch-count').textContent = dchData.length + ' record' + (dchData.length !== 1 ? 's' : '');
+        var totalPages = Math.ceil(data.length / PAGE_SIZE) || 1;
+        if (dchPage > totalPages) dchPage = totalPages;
+        var slice = data.slice((dchPage-1)*PAGE_SIZE, dchPage*PAGE_SIZE);
+
+        if (!data.length) {
+            g('dch-list').innerHTML = '';
+            g('dch-empty').style.display = '';
+            g('dch-pg').innerHTML = '';
+            return;
+        }
+        g('dch-empty').style.display = 'none';
+        g('dch-list').innerHTML = slice.map(function(r) {
+            var mch = mchData.find(function(m) { return m.mainCostHeadCode === r.detailCostMainHead; });
+            var mchLabel = mch ? r.detailCostMainHead + ' — ' + mch.mainCostHeadName : r.detailCostMainHead;
+            return '<tr>' +
+                '<td class="text-center">' +
+                    actionBtns(
+                        'editDCH(\'' + esc(r.detailCostHeadCode) + '\')',
+                        'deleteDCH(\'' + esc(r.detailCostHeadCode) + '\')'
+                    ) +
+                '</td>' +
+                '<td><span class="text-primary fw-bold font-monospace">' + highlight(r.detailCostHeadCode, q) + '</span></td>' +
+                '<td>' + highlight(r.detailCostHeadName, q) + '</td>' +
+                '<td class="text-muted"><i class="bi bi-diagram-3 me-1"></i>' + esc(mchLabel) + '</td>' +
+                '<td class="text-muted">' + highlight(r.detailCostOldCode||'—', q) + '</td>' +
+                '</tr>';
+        }).join('');
+        renderPagination('dch-pg', dchPage, data.length, 'dchGo');
+    }
+
+    function renderCCList() {
+        var filterMain   = g('cc-filter-main')   ? g('cc-filter-main').value   : '';
+        var filterDetail = g('cc-filter-detail') ? g('cc-filter-detail').value : '';
+        var q = g('cc-search') ? val('cc-search').toLowerCase() : '';
+
+        var data = ccData.filter(function(r) {
+            // filter by detail head
+            if (filterDetail && r.costCentreDetailHead !== filterDetail) return false;
+            // filter by main head (via dch lookup)
+            if (filterMain && !filterDetail) {
+                var dhs = dchData
+                    .filter(function(d) { return d.detailCostMainHead === filterMain; })
+                    .map(function(d) { return d.detailCostHeadCode; });
+                if (dhs.indexOf(r.costCentreDetailHead) < 0) return false;
+            }
+            // search
+            if (q) {
+                return (r.costCentreDetailHead||'').toLowerCase().indexOf(q) >= 0
+                    || String(r.costCentreCode||'').indexOf(q) >= 0
+                    || (r.costCentreName||'').toLowerCase().indexOf(q) >= 0
+                    || (r.costCentreOldCode||'').toLowerCase().indexOf(q) >= 0
+                    || (r.costCentreSheetName||'').toLowerCase().indexOf(q) >= 0;
+            }
+            return true;
+        });
+
+        g('cc-count').textContent = ccData.length + ' record' + (ccData.length !== 1 ? 's' : '');
+        var totalPages = Math.ceil(data.length / PAGE_SIZE) || 1;
+        if (ccPage > totalPages) ccPage = totalPages;
+        var slice = data.slice((ccPage-1)*PAGE_SIZE, ccPage*PAGE_SIZE);
+
+        if (!data.length) {
+            g('cc-list').innerHTML = '';
+            g('cc-empty').style.display = '';
+            g('cc-pg').innerHTML = '';
+            return;
+        }
+        g('cc-empty').style.display = 'none';
+
+        var flagIcon = function(on) {
+            return on
+                ? '<i class="bi bi-check-circle-fill text-success"></i>'
+                : '<i class="bi bi-dash text-muted"></i>';
+        };
+
+        g('cc-list').innerHTML = slice.map(function(r) {
+            return '<tr>' +
+                '<td class="text-center">' +
+                    actionBtns(
+                        'editCC(\'' + esc(r.costCentreDetailHead) + '\',' + r.costCentreCode + ')',
+                        'deleteCC(\'' + esc(r.costCentreDetailHead) + '\',' + r.costCentreCode + ')'
+                    ) +
+                '</td>' +
+                '<td><span class="text-primary fw-bold font-monospace">' + highlight(r.costCentreDetailHead, q) + '</span></td>' +
+                '<td><span class="text-primary fw-bold font-monospace">' + highlight(String(r.costCentreCode), q) + '</span></td>' +
+                '<td>' + highlight(r.costCentreName||'—', q) + '</td>' +
+                '<td class="text-muted">' + esc(r.costCentreLongName||'—') + '</td>' +
+                '<td class="text-muted">' + highlight(r.costCentreOldCode||'—', q) + '</td>' +
+                '<td class="text-muted">' + esc(r.costCentreDrCellName||'—') + '</td>' +
+                '<td class="text-muted">' + esc(r.costCentreCrCellName||'—') + '</td>' +
+                '<td class="text-muted">' + highlight(r.costCentreSheetName||'—', q) + '</td>' +
+                '<td class="text-center">' + flagIcon(r.costCentreLock) + '</td>' +
+                '<td class="text-center">' + flagIcon(r.costCentreCost) + '</td>' +
+                '<td class="text-center">' + flagIcon(r.costCentreAllocable) + '</td>' +
+                '</tr>';
+        }).join('');
+        renderPagination('cc-pg', ccPage, data.length, 'ccGo');
+    }
+
+    // ── CRUD: MCH ──────────────────────────────────────────────────
+    function openMCHModal() {
+        clearMCH();
+        g('mchModalTitle').textContent = 'Add Main Cost Head';
+        mchModal.show();
+    }
+        function saveMCH() {
+
+            var code = val('mch-code'),
+                name = val('mch-name');
+
+            if (!code || !name) {
+                showError('MainCostHeadCode and Name are required.');
+                return;
+            }
+
+            var editCode = g('mch-edit-code').value;
+
+            var p = {
+                MainCostHeadCode: code.toUpperCase(),
+                MainCostHeadName: name,
+                MainCostHeadLongName: val('mch-long-name') || null,
+                MainCostHeadOldCode: val('mch-old-code') || null
+            };
+            
+
+            showSaveLoader(editCode ? 'Updating...' : 'Saving...');
+
+            editCode
+                ? ajax(
+                    'POST',
+                    '/Finance/Master/MainCostHead/Update?code=' + enc(editCode),
+                    p,
+                    function () {
+                        clearMCH();
+                         mchModal.hide();
+                        loadMCH();
+                    }
+                        
+                )
+                : ajax(
+                    'POST',
+                    '/Finance/Master/MainCostHead/Create',
+                    p,
+                    function () {
+                        clearMCH();
+                         mchModal.hide();
+                        loadMCH();
+                    }
+                         
+                );
+        }
+
+    function editMCH(code) {
+        var r = mchData.find(function(x){ return x.mainCostHeadCode === code; });
+        if (!r) return;
+        g('mch-edit-code').value = code;
+        setVal('mch-code', r.mainCostHeadCode); g('mch-code').disabled = true;
+        setVal('mch-name',      r.mainCostHeadName);
+        setVal('mch-long-name', r.mainCostHeadLongName);
+        setVal('mch-old-code',  r.mainCostHeadOldCode);
+        g('mch-btn-text').textContent = 'Update';
+        g('mchModalTitle').textContent = 'Edit Main Cost Head — ' + code;
+        mchModal.show();
+    }
+
+    function clearMCH() {
+        g('mch-edit-code').value = '';
+        g('mch-code').disabled = false;
+        setVals(['mch-code','mch-name','mch-long-name','mch-old-code']);
+        g('mch-btn-text').textContent = 'Save';
+    }
+
+        function deleteMCH(code) {
+            showConfirm('Delete Main Cost Head "' + code + '"?', function () {
+                runDelete('/Finance/Master/MainCostHead/Delete?code=' + enc(code), 'Main Cost Head', loadMCH);
+            });
+        }
+
+    // ── CRUD: DCH ──────────────────────────────────────────────────
+    function openDCHModal() {
+        clearDCH();
+        g('dchModalTitle').textContent = 'Add Detail Cost Head';
+        populateDDL('dch-main-head', mchOptions(), '-- Select Main Head --');
+        dchModal.show();
+    }
+
+         function saveDCH() {
+
+            var code = val('dch-code'),
+                name = val('dch-name'),
+                main = g('dch-main-head').value;
+
+            if (!code || !name || !main) {
+                showError('DetailCostHeadCode, Name, and Main Head are required.');
+                return;
+            }
+
+            var editCode = g('dch-edit-code').value;
+
+            var p = {
+                DetailCostHeadCode: code.toUpperCase(),
+                DetailCostHeadName: name,
+                DetailCostMainHead: main,
+                DetailCostLongName: val('dch-long-name') || null,
+                DetailCostOldCode: val('dch-old-code') || null
+            };
+
+            showSaveLoader(editCode ? 'Updating...' : 'Saving...');
+
+            editCode
+                ? ajax(
+                    'POST',
+                    '/Finance/Master/DetailCostHead/Update?code=' + enc(editCode),
+                    p,
+                    function () {
+                        clearDCH();
+                        dchModal.hide();
+                        loadDCH();
+                    }
+                )
+                : ajax(
+                    'POST',
+                    '/Finance/Master/DetailCostHead/Create',
+                    p,
+                    function () {
+                        clearDCH();
+                        dchModal.hide();
+                        loadDCH();
+                    }
+                );
+        }
+
+    function editDCH(code) {
+        var r = dchData.find(function(x){ return x.detailCostHeadCode === code; });
+        if (!r) return;
+        populateDDL('dch-main-head', mchOptions(), '-- Select Main Head --');
+        g('dch-edit-code').value = code;
+        setVal('dch-code', r.detailCostHeadCode); g('dch-code').disabled = true;
+        g('dch-main-head').value = r.detailCostMainHead;
+        setVal('dch-name',      r.detailCostHeadName);
+        setVal('dch-long-name', r.detailCostLongName  || '');
+        setVal('dch-old-code',  r.detailCostOldCode   || '');
+        g('dch-btn-text').textContent = 'Update';
+        g('dchModalTitle').textContent = 'Edit Detail Cost Head — ' + code;
+        dchModal.show();
+    }
+
+    function clearDCH() {
+        g('dch-edit-code').value = '';
+        g('dch-code').disabled = false;
+        g('dch-main-head').value = '';
+        setVals(['dch-code','dch-name','dch-long-name','dch-old-code']);
+        g('dch-btn-text').textContent = 'Save';
+    }
+
+     function deleteDCH(code) {
+            showConfirm('Delete Detail Cost Head "' + code + '"?', function () {
+                runDelete('/Finance/Master/DetailCostHead/Delete?code=' + enc(code), 'Detail Cost Head', loadDCH);
+            });
+        }
+
+    // ── CRUD: CC ───────────────────────────────────────────────────
+    function openCCModal() {
+        clearCC();
+        populateDDL('cc-main-head', mchOptions(), '-- Select Main Head --');
+        g('ccModalTitle').textContent = 'Add Cost Centre';
+        ccModal.show();
+    }
+
+         function saveCC() {
+
+            var dhead = g('cc-detail-head').value,
+                code = parseInt(g('cc-code').value);
+
+            if (!dhead || !code) {
+                showError('Detail Head and Cost Centre Code are required.');
+                return;
+            }
+
+            var editCode = g('cc-edit-code').value;
+            var editDhead = g('cc-edit-dhead').value;
+
+            var p = {
+                costCentreDetailHead: dhead,
+                costCentreCode: code,
+                costCentreName: val('cc-name') || null,
+                costCentreLongName: val('cc-long-name') || null,
+                costCentreOldCode: val('cc-old-code') || null,
+                costCentreSheetName: val('cc-sheet-name') || null,
+                costCentreDrCellName: val('cc-dr-cell') || null,
+                costCentreCrCellName: val('cc-cr-cell') || null,
+                costCentreLock: g('cc-lock').checked,
+                costCentreCost: g('cc-cost').checked,
+                costCentreAllocable: g('cc-allocable').checked
+            };
+
+            showSaveLoader(editCode ? 'Updating...' : 'Saving...');
+
+            editCode
+                ? ajax(
+                    'POST',
+                    '/Finance/Master/CostCentre/Update?detailHead=' + enc(editDhead) + '&code=' + editCode,
+                    p,
+                    function () {
+                        clearCC();
+                        ccModal.hide();
+                        loadCC();
+                    }
+                )
+                : ajax(
+                    'POST',
+                    '/Finance/Master/CostCentre/Create',
+                    p,
+                    function () {
+                        clearCC();
+                        ccModal.hide();
+                        loadCC();
+                    }
+                );
+        }
+    function editCC(dhead, code) {
+        var r = ccData.find(function(x){ return x.costCentreDetailHead === dhead && x.costCentreCode === code; });
+        if (!r) return;
+        populateDDL('cc-main-head', mchOptions(), '-- Select Main Head --');
+        g('cc-edit-dhead').value = dhead;
+        g('cc-edit-code').value  = code;
+        var dh = dchData.find(function(d){ return d.detailCostHeadCode === dhead; });
+        if (dh) { g('cc-main-head').value = dh.detailCostMainHead; onCCMainChange(); }
+        g('cc-main-head').disabled   = true;
+        g('cc-detail-head').value    = r.costCentreDetailHead;
+        g('cc-detail-head').disabled = true;
+        g('cc-code').value           = r.costCentreCode;
+        g('cc-code').disabled        = true;
+        setVal('cc-name',        r.costCentreName);
+        setVal('cc-long-name',   r.costCentreLongName);
+        setVal('cc-old-code',    r.costCentreOldCode);
+        setVal('cc-sheet-name',  r.costCentreSheetName);
+        setVal('cc-dr-cell',     r.costCentreDrCellName);
+        setVal('cc-cr-cell',     r.costCentreCrCellName);
+        g('cc-lock').checked      = !!r.costCentreLock;
+        g('cc-cost').checked      = !!r.costCentreCost;
+        g('cc-allocable').checked = !!r.costCentreAllocable;
+        g('cc-btn-text').textContent  = 'Update';
+        g('ccModalTitle').textContent = 'Edit Cost Centre — ' + dhead + '/' + code;
+        ccModal.show();
+    }
+
+    function clearCC() {
+        g('cc-edit-dhead').value = '';
+        g('cc-edit-code').value  = '';
+        g('cc-main-head').disabled   = false;
+        g('cc-detail-head').disabled = false;
+        g('cc-code').disabled        = false;
+        g('cc-main-head').value      = '';
+        g('cc-detail-head').innerHTML = '<option value="">-- Select Detail Head --</option>';
+        g('cc-code').value = '';
+        setVals(['cc-name','cc-long-name','cc-old-code','cc-sheet-name','cc-dr-cell','cc-cr-cell']);
+        ['cc-lock','cc-cost','cc-allocable'].forEach(function(id){ g(id).checked = false; });
+        g('cc-btn-text').textContent = 'Save';
+    }
+
+        function deleteCC(dhead, code) {
+            showConfirm('Delete Cost Centre ' + dhead + ' / ' + code + '?', function () {
+                runDelete('/Finance/Master/CostCentre/Delete?detailHead=' + enc(dhead) + '&code=' + code, 'Cost Centre', loadCC);
+            });
+        }
+
+    // ── Summary ────────────────────────────────────────────────────
+    function buildSummary() {
+        var tree = g('summary-tree'), empty = g('summary-empty');
+        if (!mchData.length) { tree.innerHTML = ''; empty.style.display = ''; return; }
+        empty.style.display = 'none';
+        tree.innerHTML = mchData.map(function(m) {
+            var details = dchData.filter(function(d){ return d.detailCostMainHead === m.mainCostHeadCode; });
+            var detailHtml = details.map(function(d) {
+                var centres = ccData.filter(function(c){ return c.costCentreDetailHead === d.detailCostHeadCode; });
+                var centreHtml = centres.map(function(c) {
+                    return '<div class="summary-centre"><i class="bi bi-building me-1"></i>' +
+                        '<strong>' + esc(c.costCentreDetailHead) + '/' + c.costCentreCode + '</strong>&nbsp;' + esc(c.costCentreName||'') + '</div>';
+                }).join('');
+                return '<div class="summary-detail"><i class="bi bi-diagram-2 me-1"></i>' +
+                    '<strong>' + esc(d.detailCostHeadCode) + '</strong>&nbsp;' + esc(d.detailCostHeadName||'') +
+                    ' <span class="badge bg-secondary-lt ms-1">' + centres.length + ' centres</span></div>' + centreHtml;
+            }).join('');
+            return '<div class="summary-main"><i class="bi bi-diagram-3 me-2 text-primary"></i>' +
+                esc(m.mainCostHeadCode) + ' — ' + esc(m.mainCostHeadName) +
+                ' <span class="badge bg-primary-lt ms-1">' + details.length + ' detail' + (details.length!==1?'s':'') + '</span></div>' + detailHtml;
+        }).join('<hr class="my-2">');
+    }
+            function showSuccess(msg) {
+            Swal.fire({
+                icon: 'success',
+                title: 'Success',
+                text: msg || 'Success',
+                timer: 2000,
+                showConfirmButton: false
+            });
+        }
+
+        function showError(msg) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Error',
+                text: msg || 'Something went wrong'
+            });
+        }
+
+   function showConfirm(msg, callback) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: msg,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, Delete',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    callback();
+                }
+            });
+        }
+
+   function runDelete(url, entityName, reloadFn) {
+            showSaveLoader('Deleting...');
+            $.ajax({
+                url: url,
+                method: 'DELETE',
+                success: function (response) {
+                    hideSaveLoader();
+
+                    if (!response || !response.length) {
+                        Swal.fire({ title: 'Error!', text: 'No response received from server.', icon: 'error' });
+                        return;
+                    }
+                    var first = response[0];
+
+                    if (first.canDelete === false) {
+                        var rows = response.map(function (item) {
+                            return '<tr>' +
+                                '<td>' + esc(item.childSchema) + '</td>' +
+                                '<td>' + esc(item.childTable) + '</td>' +
+                                '<td>' + esc(item.foreignKeyName) + '</td>' +
+                                '<td>' + esc(item.foreignKeyColumn) + '</td>' +
+                                '<td class="text-end fw-bold">' + (item.recordCount || 0) + '</td></tr>';
+                        }).join('');
+
+                        Swal.fire({
+                            title: 'Cannot Delete ' + entityName,
+                            icon: 'error',
+                            width: '900px',
+                            confirmButtonText: 'Close',
+                            html:
+                                '<div class="text-start">' +
+                                '<div class="alert alert-danger mb-3"><strong>Deletion not allowed.</strong><br>' +
+                                    esc(first.message || 'Child records exist.') + '</div>' +
+                                '<div class="mb-3"><strong>Parent Table:</strong> ' + esc(first.parentTable) +
+                                    '<br><strong>Primary Key:</strong> ' + esc(first.primaryKeyValue) + '</div>' +
+                                '<div class="table-responsive" style="max-height:350px;overflow-y:auto;">' +
+                                '<table class="table table-bordered table-sm align-middle mb-0">' +
+                                '<thead class="table-light"><tr><th>Schema</th><th>Child Table</th><th>Foreign Key</th>' +
+                                '<th>FK Column</th><th class="text-end">Records</th></tr></thead>' +
+                                '<tbody>' + rows + '</tbody></table></div></div>'
+                        });
+                        return;
+                    }
+
+                    if (first.success === true || first.success === 'TRUE' || first.success === 'true') {
+                        Swal.fire({ icon: 'success', title: 'Success',
+                                    text: first.message || (entityName + ' deleted successfully.'),
+                                    timer: 2000, showConfirmButton: false });
+                        reloadFn();
+                        return;
+                    }
+
+                    Swal.fire({ icon: 'error', title: 'Error', text: first.message || ('Unable to delete ' + entityName + '.') });
+                    reloadFn();
+                },
+                error: function (x) {
+                    hideSaveLoader();
+                    Swal.fire({ title: 'Error!', text: (x.responseJSON && x.responseJSON.error) || 'Delete failed.', icon: 'error' });
+                }
+            });
+        }
+
+
+// ── AJAX helper ────────────────────────────────────────────────
+             function ajax(method, url, data, success) {
+
+            $.ajax({
+                url: url,
+                type: method,
+                contentType: 'application/json',
+                data: data ? JSON.stringify(data) : null,
+
+                success: function (response) {
+
+                    hideSaveLoader();
+                    hidePageLoader();
+
+                    var body = (response && response.result) ? response.result : response;
+                    var isSuccess = !!(body && body.success);
+                    var msg =
+                        (body && body.message) ||
+                        response?.responseMessage ||
+                        (isSuccess ? "Successfully." : "Something went wrong.");
+
+                    if (!isSuccess) {
+                        // Do NOT run the success callback — leave the modal open so the user can fix the value.
+                        showError(msg);
+                        return;
+                    }
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Success',
+                        text: msg
+                    }).then(() => {
+
+                        if (success) {
+                            success(response);
+                        }
+
+                    });
+                },
+
+                error: function (xhr) {
+
+                    hideSaveLoader();
+                    hidePageLoader();
+
+                    var msg =
+                        xhr.responseJSON?.message ||
+                        xhr.responseJSON?.result?.message ||
+                        xhr.responseJSON?.error ||
+                        xhr.responseText ||
+                        "Something went wrong.";
+
+                    showError(msg);
+                }
+            });
+        }
+    // ── Init ───────────────────────────────────────────────────────
+    reloadAll();
+</script>
+}

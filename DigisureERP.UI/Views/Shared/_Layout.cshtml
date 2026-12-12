@@ -1,0 +1,647 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@using System.Security.Claims
+@{
+    var user = User.Identity?.Name ?? "";
+    var role = User.FindFirst(ClaimTypes.Role)?.Value ?? "";
+    var userInitial = user.Length > 0 ? user[0].ToString().ToUpper() : "U";
+
+     var customPluginUrl = Configuration["CustomPlugIn"];
+    var showCustomPlugin = !string.IsNullOrWhiteSpace(customPluginUrl);
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - DigisureERP</title>
+    <!-- Tabler CSS (includes Bootstrap 5) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@@tabler/core@@1.0.0/dist/css/tabler.min.css" />
+    <!-- Syncfusion EJ2 Bootstrap5 theme -->
+    <link href="https://cdn.syncfusion.com/ej2/33.1.44/bootstrap5.css" rel="stylesheet" />
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <!-- App styles -->
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+
+    <!--
+        Apply all saved theme settings BEFORE first paint to avoid a flash of
+        unstyled content. Mirrors the full apply() logic in theme-settings.js.
+    -->
+    <script>
+        (function () {
+            var LS = 'DigisureERP-settings';
+            var D = { theme: 'light', color: 'blue', font: 'sans-serif', base: 'gray', radius: 1 };
+            var COLORS = {
+                blue: '#066fd1', azure: '#4299e1', indigo: '#4263eb', purple: '#ae3ec9',
+                pink: '#d6336c', red: '#d63939', orange: '#f76707', yellow: '#f59f00',
+                lime: '#74b816', green: '#2fb344', teal: '#0ca678', cyan: '#17a2b8'
+            };
+            var FONTS = {
+                'sans-serif': "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
+                'serif': "Georgia,Cambria,'Times New Roman',serif",
+                'monospace': "'Courier New',Courier,monospace",
+                'comic': "'Comic Sans MS','Chalkboard SE',cursive"
+            };
+            var RADII = {
+                0: { b: '0', s: '0', l: '0', x: '0' },
+                0.5: { b: '2px', s: '1px', l: '4px', x: '6px' },
+                1: { b: '4px', s: '2px', l: '8px', x: '12px' },
+                1.5: { b: '6px', s: '4px', l: '12px', x: '18px' },
+                2: { b: '10px', s: '6px', l: '18px', x: '28px' }
+            };
+            try {
+                var s = Object.assign({}, D, JSON.parse(localStorage.getItem(LS) || '{}'));
+                var root = document.documentElement;
+                root.setAttribute('data-bs-theme', s.theme);
+                var hex = COLORS[s.color] || COLORS.blue;
+                function hexRgb(h) { return parseInt(h.slice(1, 3), 16) + ',' + parseInt(h.slice(3, 5), 16) + ',' + parseInt(h.slice(5, 7), 16); }
+                root.style.setProperty('--tblr-primary', hex);
+                root.style.setProperty('--tblr-primary-rgb', hexRgb(hex));
+                root.style.setProperty('--bs-primary', hex);
+                root.style.setProperty('--bs-primary-rgb', hexRgb(hex));
+                root.style.setProperty('--tblr-font-sans-serif', FONTS[s.font] || FONTS['sans-serif']);
+                root.style.setProperty('--bs-font-sans-serif', FONTS[s.font] || FONTS['sans-serif']);
+                var r = RADII[s.radius] || RADII[1];
+                root.style.setProperty('--tblr-border-radius', r.b);
+                root.style.setProperty('--tblr-border-radius-sm', r.s);
+                root.style.setProperty('--tblr-border-radius-lg', r.l);
+                root.style.setProperty('--tblr-border-radius-xl', r.x);
+                root.style.setProperty('--bs-border-radius', r.b);
+                root.style.setProperty('--bs-border-radius-lg', r.l);
+            } catch (e) {
+                document.documentElement.setAttribute('data-bs-theme', 'light');
+            }
+        }());
+    </script>
+</head>
+<body class="antialiased">
+    <div class="wrapper">
+        <header class="navbar navbar-expand-md d-print-none sticky-top">
+            <div class="container-xl">
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-menu">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <a href="/" class="navbar-brand d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-check text-primary"></i>
+                    <span class="fw-bold">DigisureERP</span>
+                </a>
+
+                <!-- Right-side controls (always visible) -->
+                <div class="navbar-nav flex-row order-md-last gap-1 ms-auto ms-md-0 align-items-center">
+                   @if (showCustomPlugin)
+{
+    <button type="button"
+            class="btn btn-outline-primary btn-sm"
+            id="btnCustomPlugin"
+            onclick="openCustomPlugin()">
+        <i class="bi bi-plugin me-1"></i>
+        Custom Plugin
+    </button>
+}
+                    <!-- Menu search (Syncfusion TextBox, upgraded in app.js) -->
+                    <div class="nav-item menu-search d-none d-md-block">
+                        <input type="text" id="menuSearch" autocomplete="off" aria-label="Search menu" />
+                        <kbd class="menu-search-kbd">Ctrl K</kbd>
+                        <div class="menu-search-results" id="menuSearchResults"></div>
+                    </div>
+
+                    <!-- Theme Settings trigger -->
+                    <div class="nav-item">
+                        <a href="#" class="nav-link px-2" title="Theme Settings"
+                           data-bs-toggle="offcanvas" data-bs-target="#themeSettingsPanel"
+                           aria-controls="themeSettingsPanel">
+                            <i class="bi bi-palette2"></i>
+                        </a>
+                    </div>
+
+                    <!-- User dropdown -->
+                    <div class="nav-item dropdown">
+                        <a href="#" class="nav-link d-flex align-items-center gap-2" data-bs-toggle="dropdown">
+                            <span class="avatar avatar-sm rounded fw-bold"
+                                  style="background:var(--tblr-primary);color:#fff;font-size:.85rem">@userInitial</span>
+                            <span class="d-none d-xl-block">
+                                <span class="d-block fw-semibold">@user</span>
+                                <span class="d-block text-muted small">@role</span>
+                            </span>
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-end">
+                            <form asp-controller="Auth" asp-action="Logout" method="post">
+                                <button type="submit" class="dropdown-item text-danger">
+                                    <i class="bi bi-box-arrow-right me-2"></i>Sign out
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="collapse navbar-collapse" id="navbar-menu">
+                    <ul class="navbar-nav">
+                        @await Component.InvokeAsync("NavMenu")
+                    </ul>
+                </div>
+            </div>
+        </header>
+
+        <div class="page-wrapper">
+            <div class="page-body">
+                <div class="container-xl">
+                    @RenderBody()
+                </div>
+                @{
+                    var financialYearId = Context.Session.GetInt32("FinancialYearID") ?? 0;
+                    var financialYearName = Context.Session.GetString("FinancialYearName") ?? "Not selected";
+                }
+
+                <footer class="erp-footer">
+                    <div class="container-xl d-flex justify-content-between align-items-center flex-wrap gap-3">
+
+                        <!-- Copyright -->
+                        <span class="text-muted small">
+                            &copy; @DateTime.Now.Year DigisureERP
+                        </span>
+
+                        <!-- Custom Plugin Button -->
+                        @* <button type="button"
+                                class="btn btn-outline-primary btn-sm"
+                                id="btnCustomPlugin"
+                                onclick="openCustomPlugin()">
+                            <i class="bi bi-plugin me-1"></i>
+                            Custom Plugin
+                        </button> *@
+
+                        <!-- Financial Year -->
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-calendar3 text-primary"></i>
+
+                            <span class="small fw-semibold">Financial Year</span>
+
+                            <input type="text"
+                                   class="form-control form-control-sm erp-fy-readonly"
+                                   value="@financialYearName"
+                                   readonly
+                                   aria-label="Current financial year" />
+
+                            <button type="button"
+                                    class="btn btn-primary btn-sm"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#changeFinancialYearModal">
+                                <i class="bi bi-pencil-square me-1"></i>
+                                Change
+                            </button>
+                        </div>
+
+                    </div>
+                </footer>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════════════════════
+         THEME SETTINGS OFFCANVAS PANEL
+    ════════════════════════════════════════════════════════════════════════ -->
+    <div class="offcanvas offcanvas-end ts-panel" id="themeSettingsPanel"
+         tabindex="-1" aria-labelledby="themeSettingsPanelLabel">
+
+        <div class="offcanvas-header border-bottom">
+            <div>
+                <h5 class="offcanvas-title fw-bold" id="themeSettingsPanelLabel">
+                    <i class="bi bi-palette2 me-2 text-primary"></i>Theme Settings
+                </h5>
+                <p class="text-muted small mb-0">Personalise the look of your portal</p>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+
+        <div class="offcanvas-body">
+
+            <!-- Color Mode -->
+            <div class="ts-section">
+                <div class="ts-section-label">Color Mode</div>
+                <div class="ts-section-hint">Choose the overall light or dark appearance</div>
+                <div class="d-flex gap-2 mt-3">
+                    <button class="ts-mode-btn flex-fill" data-mode="light"><i class="bi bi-sun-fill me-2"></i>Light</button>
+                    <button class="ts-mode-btn flex-fill" data-mode="dark"><i class="bi bi-moon-stars-fill me-2"></i>Dark</button>
+                </div>
+            </div>
+
+            <div class="ts-divider"></div>
+
+            <!-- Color Scheme -->
+            <div class="ts-section">
+                <div class="ts-section-label">Color Scheme</div>
+                <div class="ts-section-hint">Pick the primary accent color for your app</div>
+                <div class="ts-color-grid mt-3">
+                    <button class="ts-color-swatch" data-color="blue" style="--sc:#066fd1" title="Blue"></button>
+                    <button class="ts-color-swatch" data-color="azure" style="--sc:#4299e1" title="Azure"></button>
+                    <button class="ts-color-swatch" data-color="indigo" style="--sc:#4263eb" title="Indigo"></button>
+                    <button class="ts-color-swatch" data-color="purple" style="--sc:#ae3ec9" title="Purple"></button>
+                    <button class="ts-color-swatch" data-color="pink" style="--sc:#d6336c" title="Pink"></button>
+                    <button class="ts-color-swatch" data-color="red" style="--sc:#d63939" title="Red"></button>
+                    <button class="ts-color-swatch" data-color="orange" style="--sc:#f76707" title="Orange"></button>
+                    <button class="ts-color-swatch" data-color="yellow" style="--sc:#f59f00" title="Yellow"></button>
+                    <button class="ts-color-swatch" data-color="lime" style="--sc:#74b816" title="Lime"></button>
+                    <button class="ts-color-swatch" data-color="green" style="--sc:#2fb344" title="Green"></button>
+                    <button class="ts-color-swatch" data-color="teal" style="--sc:#0ca678" title="Teal"></button>
+                    <button class="ts-color-swatch" data-color="cyan" style="--sc:#17a2b8" title="Cyan"></button>
+                </div>
+            </div>
+
+            <div class="ts-divider"></div>
+
+            <!-- Font Family -->
+            <div class="ts-section">
+                <div class="ts-section-label">Font Family</div>
+                <div class="ts-section-hint">Select the typeface used across the portal</div>
+                <div class="d-flex flex-column gap-2 mt-3">
+                    <button class="ts-font-btn" data-font="sans-serif">
+                        <span class="ts-font-name">Sans-serif</span>
+                        <span class="ts-font-preview" style="font-family:system-ui,sans-serif">Aa Bb 123</span>
+                    </button>
+                    <button class="ts-font-btn" data-font="serif">
+                        <span class="ts-font-name">Serif</span>
+                        <span class="ts-font-preview" style="font-family:Georgia,serif">Aa Bb 123</span>
+                    </button>
+                    <button class="ts-font-btn" data-font="monospace">
+                        <span class="ts-font-name">Monospace</span>
+                        <span class="ts-font-preview" style="font-family:'Courier New',monospace">Aa Bb 123</span>
+                    </button>
+                    <button class="ts-font-btn" data-font="comic">
+                        <span class="ts-font-name">Comic</span>
+                        <span class="ts-font-preview" style="font-family:'Comic Sans MS',cursive">Aa Bb 123</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="ts-divider"></div>
+
+            <!-- Theme Base -->
+            <div class="ts-section">
+                <div class="ts-section-label">Theme Base</div>
+                <div class="ts-section-hint">Gray-shade palette for borders, backgrounds and muted text</div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button class="ts-base-btn" data-base="slate"><span class="ts-base-swatch" style="background:#64748b"></span>Slate</button>
+                    <button class="ts-base-btn" data-base="gray"><span class="ts-base-swatch" style="background:#6b7280"></span>Gray</button>
+                    <button class="ts-base-btn" data-base="zinc"><span class="ts-base-swatch" style="background:#71717a"></span>Zinc</button>
+                    <button class="ts-base-btn" data-base="neutral"><span class="ts-base-swatch" style="background:#737373"></span>Neutral</button>
+                    <button class="ts-base-btn" data-base="stone"><span class="ts-base-swatch" style="background:#78716c"></span>Stone</button>
+                </div>
+            </div>
+
+            <div class="ts-divider"></div>
+
+            <!-- Corner Radius -->
+            <div class="ts-section">
+                <div class="ts-section-label">Corner Radius</div>
+                <div class="ts-section-hint">Control the roundness of cards, buttons and inputs</div>
+                <div class="d-flex gap-2 mt-3">
+                    <button class="ts-radius-btn" data-radius="0"><span class="ts-radius-preview" style="border-radius:0"></span><span class="ts-radius-label">None</span></button>
+                    <button class="ts-radius-btn" data-radius="0.5"><span class="ts-radius-preview" style="border-radius:2px"></span><span class="ts-radius-label">XS</span></button>
+                    <button class="ts-radius-btn" data-radius="1"><span class="ts-radius-preview" style="border-radius:4px"></span><span class="ts-radius-label">SM</span></button>
+                    <button class="ts-radius-btn" data-radius="1.5"><span class="ts-radius-preview" style="border-radius:8px"></span><span class="ts-radius-label">MD</span></button>
+                    <button class="ts-radius-btn" data-radius="2"><span class="ts-radius-preview" style="border-radius:14px"></span><span class="ts-radius-label">LG</span></button>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="ts-panel-footer">
+            <button class="btn btn-outline-secondary flex-fill" id="tsReset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+            <button class="btn btn-primary flex-fill" id="tsSave"><i class="bi bi-floppy me-1"></i>Save</button>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <!-- Tabler JS includes the Bootstrap 5 bundle (Offcanvas, Dropdown, Collapse) -->
+    <script src="https://cdn.jsdelivr.net/npm/@@tabler/core@@1.0.0/dist/js/tabler.min.js"></script>
+    <script src="https://cdn.syncfusion.com/ej2/33.1.44/dist/ej2.min.js"></script>
+    <!-- Theme settings (must come AFTER Tabler so bootstrap.Offcanvas is available) -->
+    <script src="~/js/theme-settings.js" asp-append-version="true"></script>
+    <script src="~/js/customalertbox.js"></script>
+    <script>
+        var _sfKey = '@Html.Raw(ViewData["SyncfusionKey"] ?? "")';
+        if (_sfKey) ej.base.registerLicense(_sfKey);
+    </script>
+
+    @Html.AntiForgeryToken()
+    <script>
+        $(function () {
+            var token = $('input[name="__RequestVerificationToken"]').val();
+            if (token) $.ajaxSetup({ headers: { 'RequestVerificationToken': token } });
+        });
+        $(function () {
+
+            /* ── Multi-level navbar submenus: CLICK TO TOGGLE ──────────────────────
+               Click a submenu item  -> opens it (and closes its siblings)
+               Click it again        -> closes it (and everything inside it)
+               Click outside / close the top menu -> everything closes            */
+
+            function closeSubmenu($li) {
+                // close this submenu and every submenu nested inside it
+                $li.removeClass('show').children('.dropdown-item').attr('aria-expanded', 'false');
+                $li.find('.dropdown-submenu.show')
+                    .removeClass('show')
+                    .children('.dropdown-item').attr('aria-expanded', 'false');
+            }
+
+            $(document).on('click', '.dropdown-submenu > .dropdown-item', function (e) {
+                e.preventDefault();
+                e.stopPropagation();               // keep the top-level menu open
+
+                var $li = $(this).parent();
+
+                if ($li.hasClass('show')) {
+                    closeSubmenu($li);             // toggle OFF
+                } else {
+                    $li.siblings('.dropdown-submenu.show').each(function () {
+                        closeSubmenu($(this));     // only one branch open per level
+                    });
+                    $li.addClass('show');          // toggle ON
+                    $(this).attr('aria-expanded', 'true');
+                }
+            });
+
+            // Clicking anywhere outside a menu closes all submenus
+            $(document).on('click', function () {
+                closeSubmenu($('.dropdown-submenu.show'));
+            });
+
+            // Clicking inside a menu (blank area / leaf link) must not trigger the line above
+            $(document).on('click', '.dropdown-menu', function (e) {
+                e.stopPropagation();
+            });
+
+            // When a top-level dropdown (Master, Reports, ...) closes, reset its submenus
+            document.addEventListener('hidden.bs.dropdown', function (e) {
+                $(e.target).closest('.nav-item.dropdown').find('.dropdown-submenu.show').each(function () {
+                    closeSubmenu($(this));
+                });
+            });
+        });
+
+        function AlertBox(message, Icontype) {
+            Swal.fire({
+                title: Icontype,
+                text: message,
+                icon: Icontype,
+                confirmButtonText: 'OK'
+                //              didOpen: () => {
+                //     Swal.showLoading();
+                // }
+            });
+        }
+    </script>
+    <script>
+      
+            $(document).ready(function () {
+
+                const $modal = $('#changeFinancialYearModal');
+                const $select = $('#newFinancialYearId');
+                const $changeButton = $('#btnChangeFinancialYear');
+
+                // Load financial years whenever the modal opens.
+                $modal.on('show.bs.modal', function () {
+                    $select.prop('disabled', true)
+                        .html('<option value="">Loading...</option>');
+
+                    $.ajax({
+                        url: '@Url.Action("GetFinancialYears", "Users")',
+                        type: 'GET',
+                        success: function (response) {
+                            const years = response.result || [];
+                            const currentId = String($select.attr('data-current-id'));
+
+                            $select.empty().append(
+                                $('<option>', {
+                                    value: '',
+                                    text: '-- Select Financial Year --'
+                                })
+                            );
+
+                            years.forEach(function (year) {
+                                $select.append(
+                                    $('<option>', {
+                                        value: year.financialYearID,
+                                        text: year.financialYearName
+                                    })
+                                );
+                            });
+
+                            $select.val(currentId);
+                        },
+                        error: function (xhr) {
+                            console.error('Financial year loading failed:', xhr.status, xhr.responseText);
+                            alert('Unable to load financial years. Please check the console.');
+                        },
+                        complete: function () {
+                            $select.prop('disabled', false);
+                        }
+                    });
+                });
+
+                // Change financial year.
+                $changeButton.on('click', function () {
+                    console.log('Change Year button clicked');
+
+                    const selectedId = Number($select.val());
+                    const currentId = Number($select.attr('data-current-id'));
+
+                    if (!selectedId) {
+                        $('#financialYearError')
+                            .text('Please select a financial year.')
+                            .show();
+                        return;
+                    }
+
+                    $('#financialYearError').hide();
+
+                    if (selectedId === currentId) {
+                        bootstrap.Modal.getOrCreateInstance(
+                            document.getElementById('changeFinancialYearModal')
+                        ).hide();
+                        return;
+                    }
+
+                    $changeButton.prop('disabled', true).text('Updating...');
+
+                    $.ajax({
+                        url: '@Url.Action("ChangeFinancialYear", "Users")',
+                        type: 'POST',
+                        contentType: 'application/json; charset=utf-8',
+                        data: JSON.stringify({
+                            financialYearID: selectedId
+                        }),
+
+                        success: function (response) {
+                            if (response.success) {
+                                window.location.reload();
+                            } else {
+                                alert(response.message || 'Unable to change financial year.');
+                            }
+                        },
+
+                        error: function (xhr) {
+                            console.error('Change financial year failed:', xhr.status, xhr.responseText);
+
+                            const message =
+                                xhr.responseJSON?.message ||
+                                xhr.responseJSON?.error ||
+                                'Failed to update financial year. Check the browser console.';
+
+                            alert(message);
+                        },
+
+                        complete: function () {
+                            $changeButton.prop('disabled', false)
+                                .html('<i class="bi bi-check2-circle me-1"></i> Change Year');
+                        }
+                    });
+                });
+
+                $select.on('change', function () {
+                    $('#financialYearError').hide();
+                });
+
+            
+            });
+
+        function openCustomPlugin() {
+
+            var btn = $('#btnCustomPlugin');
+
+            btn.prop('disabled', true)
+                .html('<span class="spinner-border spinner-border-sm me-1"></span> Processing...');
+
+            $.ajax({
+
+                // First POST - ERP Controller
+                url: '@Url.Action("CreateCustomPlugIn", "Auth")',
+                type: 'POST',
+
+                headers: {
+                    'RequestVerificationToken':
+                        $('input[name="__RequestVerificationToken"]').val()
+                },
+
+                success: function (response) {
+
+                    if (!response.success) {
+                        AlertBox(response.message, 'error');
+                        return;
+                    }
+
+                    // Second POST - Custom Plugin URL
+                    $.ajax({
+
+                        url: response.baseUrl,
+                        type: 'POST',
+
+                        contentType: 'application/json',
+
+                        data: JSON.stringify({
+                            token: response.token
+                        }),
+
+                        success: function (pluginResponse) {
+
+                            console.log('Plugin Response:', pluginResponse);
+
+                            // Handle plugin response here
+                           // AlertBox('Custom Plugin connected successfully.', 'success');
+
+                        },
+
+                        error: function (xhr) {
+
+                            console.error(xhr);
+
+                            AlertBox(
+                                xhr.responseJSON?.message ||
+                                'Custom Plugin request failed.',
+                                'error'
+                            );
+                        }
+
+                    });
+
+                },
+
+                error: function (xhr) {
+
+                    AlertBox(
+                        xhr.responseJSON?.message ||
+                        'Unable to create Custom Plugin request.',
+                        'error'
+                    );
+                },
+
+                complete: function () {
+
+                    btn.prop('disabled', false)
+                        .html('<i class="bi bi-puzzle me-1"></i> Custom Plugin');
+                }
+            });
+        }
+
+    </script>
+
+    <script src="~/js/app.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+    <div class="modal fade" id="changeFinancialYearModal"
+         tabindex="-1" aria-labelledby="changeFinancialYearTitle"
+         aria-hidden="true">
+
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content erp-fy-modal">
+
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="changeFinancialYearTitle">
+                            <i class="bi bi-calendar2-range text-primary me-2"></i>
+                            Change Financial Year
+                        </h5>
+                        <p class="text-muted small mb-0 mt-1">
+                            Select the financial year you want to work with.
+                        </p>
+                    </div>
+
+                    <button type="button" class="btn-close"
+                            data-bs-dismiss="modal" aria-label="Close">
+                    </button>
+                </div>
+
+                <div class="modal-body">
+                    <label for="newFinancialYearId" class="form-label fw-semibold">
+                        Financial Year <span class="text-danger">*</span>
+                    </label>
+
+                    <select id="newFinancialYearId"
+                            class="form-select"
+                            data-current-id="@(Context.Session.GetInt32("FinancialYearID") ?? 0)">
+                        <option value="">Loading financial years...</option>
+                    </select>
+
+                    <div id="financialYearError"
+                         class="text-danger small mt-2"
+                         style="display:none;">
+                        Please select a financial year.
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border"
+                            data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1"></i> Cancel
+                    </button>
+
+                    <button type="button" class="btn btn-primary"
+                            id="btnChangeFinancialYear">
+                        <i class="bi bi-check2-circle me-1"></i> Change Year
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</body>
+</html>

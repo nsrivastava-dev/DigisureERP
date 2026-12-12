@@ -1,0 +1,327 @@
+﻿@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Employee";
+}
+
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Employee</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_EMPLOYEE" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Employee</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="employeeGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="employeeModalTitle">New Employee</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editEmployeeId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/Gate/Master/Employee/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveEmployee()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+
+    <script>
+        var modal = null, isEdit = false;
+
+        // Runtime per-user gating — each permission checked independently.
+                var canEditPerm = @(Perms.Has("MANAGE_EMPLOPYEE", DigisureERP.Application.DTOs.PermissionAction.Edit) ? "true" : "false");
+                var canDeletePerm = @(Perms.Has("MANAGE_EMPLOPYEE", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+           
+
+
+                var gridColumns = [];
+
+// Runtime per-user gating — each permission checked independently.
+(function () {
+    var tmpl = '';
+
+    if (canEditPerm)
+        tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit" onclick="openEdit(&quot;${employeeCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+
+    if (canDeletePerm)
+        tmpl += '<button class="btn btn-sm btn-outline-danger" title="Delete" onclick="deleteRecord(&quot;${employeeCode}&quot;)"><i class="bi bi-trash"></i></button>';
+
+    if (tmpl) {
+        gridColumns.push({
+            headerText: 'Actions',
+            width: 120,
+            textAlign: 'Center',
+            template: tmpl
+        });
+    }
+})();
+
+gridColumns.push(
+    { field: 'employeeCode', headerText: 'Employee Code', isPrimaryKey: true, width: 130 },
+    { field: 'employeeName', headerText: 'Employee Name', width: 150 },
+    { field: 'designation', headerText: 'Designation', width: 150 },
+    { field: 'windowsUser', headerText: 'Windows User', width: 150 },
+    { field: 'lock', headerText: 'Is Locked', width: 150, displayAsCheckBox: true, textAlign: 'Center' }
+);
+
+var grid = new ej.grids.Grid({
+    dataSource: [],
+    columns: gridColumns,
+    allowPaging: true,
+    allowSorting: true,
+    allowFiltering: true,
+    filterSettings: {
+        type: 'Excel'
+    },
+    toolbar: [
+        'Search',
+        {
+            text: 'Excel',
+            prefixIcon: 'e-excelexport',
+            id: 'Excel'
+        },
+        {
+            text: 'PDF',
+            prefixIcon: 'e-pdfexport',
+            id: 'PDF'
+        },
+        {
+            text: 'Refresh',
+            prefixIcon: 'e-refresh',
+            id: 'Refresh'
+        }
+    ],
+    toolbarClick: function (args) {
+        switch (args.item.id) {
+            case 'Excel':
+                ReportInExcel();
+                break;
+
+            case 'PDF':
+                ReportInPdf();
+                break;
+
+            case 'Refresh':
+                loadList();
+                break;
+        }
+    }
+});
+
+grid.appendTo('#employeeGrid');
+
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+
+setTimeout(function () {
+    loadList();
+}, 300);
+
+        // var gridColumns = [
+        //         { field: 'employeeCode', headerText: 'Employee Code', isPrimaryKey: true, width: 130 },
+        //         { field: 'employeeName', headerText: 'Employee Name', width: 150 },
+        //         { field: 'designation', headerText: 'Designation', width: 150 },
+        //         { field: 'windowsUser', headerText: 'Windows User', width: 150 },
+        //         { field: 'lock', headerText: 'Is Locked', width: 150 },
+        //             {
+        //                 headerText: 'Actions',
+        //                 width: 120,
+        //                 textAlign: 'Center',
+        //                 template: function (data) {
+
+        //                     var html = '';
+
+        //                     if (canEditPerm) {
+        //                         html += '<button class="btn btn-sm btn-outline-primary me-1" ' +
+        //                             'title="Edit" ' +
+        //                             'onclick="openEdit(\'' + data.employeeCode + '\')">' +
+        //                             '<i class="bi bi-pencil"></i></button>';
+        //                     }
+
+        //                     if (canDeletePerm) {
+        //                         html += '<button class="btn btn-sm btn-outline-danger" ' +
+        //                             'title="Delete" ' +
+        //                             'onclick="deleteRecord(\'' + data.employeeCode + '\')">' +
+        //                             '<i class="bi bi-trash"></i></button>';
+        //                     }
+
+        //                     return html;
+        //                 }
+        //             }
+        // ];
+
+        // // (function () {
+        // //     var tmpl = '';
+        // //     if (canEditPerm)   tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(${employeeCode})"><i class="bi bi-pencil"></i></button>';
+        // //             if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(${employeeCode})"><i class="bi bi-trash"></i></button>';
+        // //     if (tmpl) gridColumns.push({ headerText: 'Actions', width: 120, textAlign: 'Center', template: tmpl });
+        // // })();
+
+
+        // var grid = new ej.grids.Grid({
+        //     dataSource: [],
+        //     allowPaging: true,
+        //     allowSorting: true,
+        //     toolbar: ['Search', 'ExcelExport'],
+        //     columns: gridColumns
+        // });
+        // grid.appendTo('#employeeGrid');
+        // loadList();
+
+        function loadList() {
+                    $.get('/Gate/Master/Employee/GetAll', function (r) { grid.dataSource = r.result || []; grid.refresh(); });
+        }
+
+        function openCreate() {
+            isEdit = false;
+            document.getElementById('editEmployeeId').value = '';
+            document.getElementById('employeeModalTitle').textContent = 'New Employee';
+            clearForm();
+
+            // Show the natural-key field for new records.
+            document.querySelectorAll('#employeeModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = '';
+                el.readOnly = false;
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeModal'));
+            modal.show();
+        }
+
+        function openEdit(id) {
+            isEdit = true;
+            var row = grid.dataSource.find(function (r) {
+                console.log(r)
+                return r.employeeCode === id; });
+            if (!row) return;
+            document.getElementById('editEmployeeId').value = id;
+            document.getElementById('employeeModalTitle').textContent = 'Edit Employee';
+            fillForm(row);
+
+            // Hide the natural-key field when editing — the key is immutable.
+            document.querySelectorAll('#employeeModal [data-pk-field]').forEach(function (el) {
+                el.closest('.col-md-6').style.display = 'none';
+            });
+
+            modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeModal'));
+            modal.show();
+        }
+
+        function saveEmployee() {
+            var dto = {
+                        employeeCode: document.getElementById('fld_EmployeeCode').value,
+                        employeeName: document.getElementById('fld_EmployeeName').value,
+                        designation: document.getElementById('fld_Designation').value,
+                        windowsUser: document.getElementById('fld_WindowsUser').value,
+                        lock: document.getElementById('fld_Lock').checked
+            };
+            if (isEdit) {
+                var id = document.getElementById('editEmployeeId').value;
+                        $.ajax({ url: '/Gate/Master/Employee/Update?id=' + id, method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                    success: function (response) {
+                                //console.log(response)
+                                        if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                else{
+                                    AlertBox(response.message, 'error');
+                                            loadList();
+                                        }
+                       
+                         modal.hide(); loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.','error'); }
+                        });
+            } else {
+                        $.ajax({ url: '/Gate/Master/Employee/Create', method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(dto),
+                            success: function (response) {
+                                        if (response.success) { AlertBox(response.message, 'success');loadList();  }
+                                else {
+                                    AlertBox(response.message, 'error');
+                loadList();
+                                        }
+                                 modal.hide(); loadList(); },
+                            error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.','error'); }
+                        });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('#employeeModal input.form-control').forEach(function (i) { i.value = ''; });
+            document.querySelectorAll('#employeeModal input.form-check-input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+        }
+        function fillForm(row) {
+                    document.getElementById('fld_EmployeeCode').value = row.employeeCode ?? '';
+                    document.getElementById('fld_EmployeeName').value = row.employeeName ?? '';
+                    document.getElementById('fld_Designation').value = row.designation ?? '';
+                    document.getElementById('fld_WindowsUser').value = row.windowsUser ?? '';
+                    document.getElementById('fld_Lock').value = row.lock ?? '';
+        
+        }
+
+                function deleteRecord(id) {
+                    Swal.fire({
+                        title: 'Are you sure?',
+                        text: 'Delete this Plant? This cannot be undone.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#d33',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Yes, delete it!',
+                        cancelButtonText: 'Cancel'
+                    }).then((result) => {
+                        if (!result.isConfirmed) return;
+
+                        $.ajax({
+                            url: '/Gate/Master/Employee/Delete?id=' + id,
+                            method: 'DELETE',
+                            success: function (response) {
+                                if (response.success) { AlertBox(response.message, 'success'); }
+                                else {
+                                    AlertBox(response.message, 'error');
+                                }
+
+                                loadList();
+                            },
+                            error: function (x) {
+                                Swal.fire({
+                                    title: 'Error!',
+                                    text: x.responseJSON?.error || 'Delete failed.',
+                                    icon: 'error'
+                                });
+                            }
+                        });
+                    });
+                }
+    // Added the Buttons for Excel Download and Pdf Download
+    function ReportInExcel() {
+    window.location.href = '/Gate/Master/Employee/ReportExcel';
+}
+
+function ReportInPdf() {
+    window.location.href = '/Gate/Master/Employee/ReportPdf';
+}
+    /////
+
+    </script>
+
+}

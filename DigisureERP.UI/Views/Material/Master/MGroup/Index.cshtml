@@ -1,0 +1,669 @@
+@inject DigisureERP.UI.Services.PermissionContext Perms
+@{
+    ViewData["Title"] = "Main Group";
+}
+<div class="view-header">
+    <h4><i class="bi bi-table me-2 text-primary"></i>Main Group</h4>
+
+    <button class="btn btn-primary" asp-permission="MANAGE_MATERIAL_MAIN_GROUP" asp-permission-op="Add" onclick="openCreate()"><i class="bi bi-plus-lg me-1"></i>New Main Group</button>
+
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="mGroupGrid"></div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="mGroupModal" data-bs-focus="false" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="mGroupModalTitle">New Main Group</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editMGroupId" />
+                @* @await Html.PartialAsync("Form") *@
+                @await Html.PartialAsync("~/Views/material/master/MGroup/Form.cshtml")
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="saveMGroup()">Save</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+var modal = null, isEdit = false;
+    var gridColumns = [];
+// Runtime per-user gating — each permission checked independently.
+var canEditPerm   = @(Perms.Has("MANAGE_MATERIAL_MAIN_GROUP", DigisureERP.Application.DTOs.PermissionAction.Edit)   ? "true" : "false");
+var canDeletePerm = @(Perms.Has("MANAGE_MATERIAL_MAIN_GROUP", DigisureERP.Application.DTOs.PermissionAction.Delete) ? "true" : "false");
+
+        // Inject required Syncfusion modules
+        ej.grids.Grid.Inject(
+            ej.grids.Page,
+            ej.grids.Sort,
+            ej.grids.Toolbar,
+            ej.grids.ColumnChooser,
+            ej.grids.ExcelExport,
+            ej.grids.PdfExport
+        );
+        var accountData = [];
+        var accountsCombo = createLookupCombo("#fld_MgAchead", "/finance/master/accounts/GetAll", "Account",
+            {
+                textField: "aName",
+                valueField: "aCode",
+                concatFields: true,
+                callback: function (list) {
+                    accountData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var inventoryGroupData = [];
+        var inventoryGroupCombo = createLookupCombo("#fld_MgIgroup", "/material/master/igroup/GetAll", "Inventory Group",
+            {
+                textField: "igName",
+                valueField: "igCode",
+                concatFields: true,
+                callback: function (list) {
+                    inventoryGroupData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+
+        var costCentreDetailData = [];
+        var costCentreDetailCombo = createLookupCombo("#fld_MgCDetail", "/finance/master/DetailCostHead/GetAll", "Detail Cost Head",
+            {
+                textField: "detailCostHeadName",
+                valueField: "detailCostHeadCode",
+                concatFields: true,
+                callback: function (list) {
+                    costCentreDetailData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+                }
+            }
+        );
+        var costCentreData = [];
+        var costCentreCombo = createLookupCombo("#fld_MgCCode", "/finance/master/CostCentre/GetAll", "Cost Centre",
+            {
+                textField: "costCentreName",
+                valueField: "costCentreCode",
+                concatFields: true,
+                callback: function (list) {
+                    costCentreData.push(...list);
+                    // console.table(accountData)
+                    grid.refresh();   // Refresh grid after lookup loads
+
+                    costCentreCombo.dataSource = [];
+                    costCentreCombo.dataBind();
+                }
+            }
+        );
+
+        costCentreDetailCombo.change = function (args) {
+
+            filterCostCentres(args.value);
+        };
+        (function () {
+            var tmpl = '';
+            if (canEditPerm) tmpl += '<button class="btn btn-sm btn-outline-primary me-1" title="Edit"   onclick="openEdit(&quot;${mgCode}&quot;)"><i class="bi bi-pencil"></i></button>';
+            if (canDeletePerm) tmpl += '<button class="btn btn-sm btn-outline-danger"  title="Delete" onclick="deleteRecord(&quot;${mgCode}&quot;)"><i class="bi bi-trash"></i></button>';
+            if (tmpl) gridColumns.push({ headerText: 'Actions', field: 'actions', width: 120, textAlign: 'Center', template: tmpl });
+        })();
+gridColumns.push(
+            { field: 'mgCode', headerText: 'Main Group Code', isPrimaryKey: true, width: 130 },
+            { field: 'mgName', headerText: 'Main Group Name', width: 150 },
+            { field: 'mgIgroup', headerText: 'Inventory Group', width: 150, valueAccessor: lookupValueAccessor(inventoryGroupData, "igCode", "igName") },
+            { field: 'mgOldCode', headerText: 'Old Code', width: 150 },
+            { field: 'mgAchead', headerText: 'Account Head', width: 150, valueAccessor: lookupValueAccessor(accountData, "aCode", "aName") },
+            { field: 'mgCDetail', headerText: 'Cost Centre Detail Detail', width: 150, valueAccessor: lookupValueAccessor(costCentreDetailData, "detailCostHeadCode", "detailCostHeadName") },
+            { field: 'mgCCode', headerText: 'Cost Centre Code', width: 150, textAlign: 'Right', valueAccessor: costCentreValueAccessor(costCentreData, "costCentreCode", "costCentreName") },
+);
+
+
+
+        var exportColumns = gridColumns
+            .filter(col => col.field !== "actions") // Exclude Actions column
+            .map(col => {
+                var exportCol = { ...col }; // Clone column
+
+                delete exportCol.width;      // Remove width
+                delete exportCol.template;   // Remove template
+                delete exportCol.clipMode;
+                delete exportCol.textAlign;  // Optional
+
+                return exportCol;
+            });
+
+
+// gridColumns.push
+// (
+//             { field: 'mgCode', headerText: 'Main Group Code', isPrimaryKey: true, width: 130 },
+//             { field: 'mgName', headerText: 'Main Group Name', width: 150 },
+//             { field: 'mgIgroup', headerText: 'Inventory Group Name', width: 150 },
+//             { field: 'mgOldCode', headerText: 'Old Code', width: 150 },
+//             { field: 'mgAchead', headerText: 'Account Head', width: 150 },
+//             { field: 'mgCDetail', headerText: 'C Detail', width: 150 },
+//             { field: 'mgCCode', headerText: 'C Code', width: 150, textAlign: 'Right' },
+// );
+
+var grid = new ej.grids.Grid
+(
+    {
+        dataSource: [],
+        columns: gridColumns,
+        allowPaging: true,
+        allowSorting: true,
+        allowFiltering: true,
+        showColumnChooser: true,
+        enablePersistence: true,
+        filterSettings: 
+        {
+            type: 'Excel'
+        },
+                    allowExcelExport: true,
+                    allowPdfExport: true,
+                    toolbar: ['Search', 'ExcelExport', 'PdfExport', 'ColumnChooser', {
+                        text: 'Refresh',
+                        prefixIcon: 'e-refresh',
+                        id: 'Refresh'
+                    }],
+                    toolbarClick: function (args) {
+
+                        // Excel Export
+                        if (args.item.id.indexOf('excelexport') !== -1) {
+
+                            var exportProperties = {
+
+                                fileName: "MainGroupMaster.xlsx",
+
+                                columns: exportColumns,
+
+                                header: {
+                                    headerRows: 2,
+                                    rows: [
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "Main Group Master Report",
+                                                style: {
+                                                    fontSize: 18,
+                                                    bold: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        },
+                                        {
+                                            cells: [{
+                                                colSpan: exportColumns.length,
+                                                value: "Generated On : " + new Date().toLocaleString(),
+                                                style: {
+                                                    fontSize: 11,
+                                                    italic: true,
+                                                    hAlign: "Center",
+                                                    borders: {
+                                                        color: "#000000",
+                                                        lineStyle: "Thin"
+                                                    }
+                                                }
+                                            }]
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.excelExport(exportProperties);
+                        }
+
+                        // PDF Export
+                        if (args.item.id.indexOf('pdfexport') !== -1) {
+
+                            var pdfExportProperties = {
+
+                                fileName: "MainGroupMaster.pdf",
+                                pageOrientation: "Landscape",
+                                pageSize: "A4",
+                                fitColumnsToPage: true,
+                                columns: exportColumns,
+
+                                header: {
+                                    fromTop: 0,
+                                    height: 70,
+                                    contents: [
+                                        {
+                                            type: 'Text',
+                                            value: 'Main Group Master Report',
+                                            position: { x: 180, y: 20 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 18,
+                                                hAlign: 'Center',
+                                                bold: true
+                                            }
+                                        },
+                                        {
+                                            type: 'Text',
+                                            value: 'Generated On : ' + new Date().toLocaleString(),
+                                            position: { x: 160, y: 45 },
+                                            style: {
+                                                textBrushColor: '#000000',
+                                                fontSize: 10,
+                                                hAlign: 'Center',
+                                                italic: true
+                                            }
+                                        }
+                                    ]
+                                }
+                            };
+
+                            grid.pdfExport(pdfExportProperties);
+                        }
+
+                        if (args.item.id.indexOf('Refresh') !== -1) {
+                            loadList();
+                        }
+                    },
+                    // Excel Header Styling
+                    excelHeaderQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.bold = true;
+                        args.style.backColor = "#4472C4";
+                        args.style.fontColor = "#FFFFFF";
+                        args.style.hAlign = "Center";
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+                    // Excel Data Cell Styling
+                    excelQueryCellInfo: function (args) {
+
+                        args.style = args.style || {};
+
+                        args.style.borders = {
+                            color: "#000000",
+                            lineStyle: "Thin"
+                        };
+                    },
+    }
+);
+grid.appendTo('#mGroupGrid');
+grid.dataBound = function () {
+    this.columns.forEach(col => {
+        const input = document.getElementById(this.element.id + col.uid + "_filterBarcell");
+        if (input) {
+            input.placeholder = col.headerText;
+        }
+    });
+};
+setTimeout(function () { loadList(); }, 300);
+
+function loadList() 
+{
+    $.ajax({
+        url: '/material/master/mgroup/GetAll?_=' + new Date().getTime(),
+        type: 'GET',
+        cache: false,
+        success: function (r) {
+            grid.dataSource = r.result || [];
+            grid.refresh();
+        }
+    });
+}
+
+function openCreate() {
+            clearValidation();
+    isEdit = false;
+    document.getElementById('editMGroupId').value = '';
+    document.getElementById('mGroupModalTitle').textContent = 'New MGroup';
+    clearForm();
+
+    // Show the natural-key field for new records.
+    document.querySelectorAll('#mGroupModal [data-pk-field]').forEach(function (el) {
+        el.closest('.col-md-6').style.display = '';
+        el.readOnly = false;
+    });
+
+    modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mGroupModal'));
+    modal.show();
+}
+
+    async function openEdit(id) {
+    clearValidation();
+            isEdit = true;
+
+            try {
+                // Show loading state if required
+                document.getElementById('mGroupModalTitle').textContent = 'Edit mGroup';
+
+                const response = await fetch('/Material/Master/mGroup/GetById?id=' + encodeURIComponent(id), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.error || 'Failed to get mGroup details.');
+                }
+
+                const mGroup = await response.json();
+
+                // Store primary key
+                document.getElementById('editMGroupId').value = mGroup.mgCode;
+
+                // Populate form from API response
+                fillForm(mGroup);
+
+                // Hide Plant Code while editing
+                document.querySelectorAll('#mGroupModal [data-pk-field]').forEach(function (el) {
+                    const col = el.closest('.col-md-6');
+                    if (col) {
+                        col.style.display = '';
+                        el.readOnly = true;
+                    }
+                    el.classList.add('bg-light');
+                });
+
+                modal = bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById('mGroupModal')
+                );
+
+                modal.show();
+            }
+            catch (error) {
+                console.error('Error loading mGroup:', error);
+
+                // Replace this with your existing error/toast function if you have one
+                alert(error.message || 'Unable to load mGroup details.');
+            }
+        }
+
+function saveMGroup() {
+
+    let valid = true;
+    var dto = {
+        mgCode: document.getElementById('fld_MgCode').value,
+        mgName: document.getElementById('fld_MgName').value,
+        mgIgroup: inventoryGroupCombo.value,
+        mgOldCode: nullIfEmpty($('#fld_MgOldCode').val()),
+        mgAchead: accountsCombo.value||null,
+        mgCDetail: costCentreDetailCombo.value || null,
+        mgCCode: costCentreCombo.value || null,
+    };
+            console.log(dto)
+
+    if (isEdit) {
+
+                clearValidation();
+                if (!$('#fld_MgName').val().trim()) {
+                    setError('fld_MgName', 'err_MgName', 'Main Group Name is required.');
+                    valid = false;
+                }
+
+                if (!inventoryGroupCombo.value) {
+                    setError('fld_MgIgroup', 'err_MgIgroup', 'Inventory Group is required.');
+                    valid = false;
+                }
+
+                if (!valid)
+                    return;
+        var id = document.getElementById('editMGroupId').value;
+        $.ajax({ url: '/material/master/mgroup/Update?id=' + id, method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        //console.log(response)
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+
+                         loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Update failed.', 'error'); }
+                });
+            } 
+    else {
+
+                clearValidation();
+                if (!$('#fld_MgCode').val().trim()) {
+                    setError('fld_MgCode', 'err_MgCode', 'Main Group Code is required.');
+                    valid = false;
+                }
+
+                if (!$('#fld_MgName').val().trim()) {
+                    setError('fld_MgName', 'err_MgName', 'Main Group Name is required.');
+                    valid = false;
+                }
+
+                if (!inventoryGroupCombo.value) {
+                    setError('fld_MgIgroup', 'err_MgIgroup', 'Inventory Group is required.');
+                    valid = false;
+                }
+
+                if (!valid)
+                    return;
+        $.ajax({ url: '/material/master/mgroup/Create', method: 'POST', contentType: 'application/json',
+            data: JSON.stringify(dto),
+                    success: function (response) {
+                        if (response.success) { AlertBox(response.message, 'success'); loadList(); modal.hide(); }
+                        else {
+                            AlertBox(response.message, 'error');
+                            loadList();
+                        }
+                         loadList();
+                    },
+                    error: function (x) { AlertBox(x.responseJSON && x.responseJSON.error || 'Create failed.', 'error'); }
+                });
+            }
+}
+
+
+function fillForm(row) {
+            console.log(row)
+    document.getElementById('fld_MgCode').value = row.mgCode ?? '';
+    document.getElementById('fld_MgName').value = row.mgName ?? '';
+    inventoryGroupCombo.value = row.mgIgroup;
+    document.getElementById('fld_MgOldCode').value = row.mgOldCode ?? '';
+    accountsCombo.value = row.mgAchead ;
+    costCentreDetailCombo.value = row.mgCDetail ;
+    filterCostCentres(row.mgCDetail, row.mgCCode);
+}
+
+          function deleteRecord(id) {
+            Swal.fire({
+                title: 'Are you sure?',
+                text: 'Delete this Main Group? This cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, delete it!',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed)
+                    return;
+                $.ajax({
+                    url: '/material/master/mgroup/Delete?id=' + encodeURIComponent(id),
+                    method: 'DELETE',
+                    success: function(response) {
+                        // Response is an array
+                        if (!response || !response.length) {
+                            Swal.fire({
+                                title: 'Error!',
+                                text: 'No response received from server.',
+                                icon: 'error'
+                            });
+                            return;
+                        }
+                        const first = response[0];
+
+                        // ============================================
+                        // CHILD RECORDS FOUND
+                        // ============================================
+                        if (first.canDelete === false) {
+                            let rows = '';
+                            response.forEach(function(item) {
+                                rows += `
+                                            <tr>
+                                                <td>${escapeHtml(item.childSchema || '')}</td>
+                                                <td>${escapeHtml(item.childTable || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyName || '')}</td>
+                                                <td>${escapeHtml(item.foreignKeyColumn || '')}</td>
+                                                <td class="text-end fw-bold">
+                                                    ${item.recordCount ?? 0}
+                                                </td>
+                                            </tr>
+                                        `;
+                            });
+
+                            const html = `
+                                        <div class="text-start">
+                                            <div class="alert alert-danger mb-3">
+                                                <strong>Deletion not allowed.</strong>
+                                                <br>
+                                                ${escapeHtml(first.message || 'Child records exist.')}
+                                            </div>
+                                            <div class="mb-3">
+                                                <strong>Parent Table:</strong>
+                                                ${escapeHtml(first.parentTable || '')}
+                                                <br>
+                                                <strong>Primary Key:</strong>
+                                                ${escapeHtml(first.primaryKeyValue || '')}
+                                            </div>
+                                            <div class="table-responsive"
+                                                 style="max-height:350px; overflow-y:auto;">
+                                                <table class="table table-bordered table-sm align-middle mb-0">
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Schema</th>
+                                                            <th>Child Table</th>
+                                                            <th>Foreign Key</th>
+                                                            <th>FK Column</th>
+                                                            <th class="text-end">Records</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        ${rows}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    `;
+
+                            Swal.fire({
+                                title: 'Cannot Delete Main Group',
+                                html: html,
+                                icon: 'error',
+                                width: '900px',
+                                confirmButtonText: 'Close'
+                            });
+                            return;
+                        }
+                        // ============================================
+                        // DELETE SUCCESSFUL
+                        // ============================================
+                        if (
+                            first.success === true ||
+                            first.success === 'TRUE' ||
+                            first.success === 'true'
+                        ) {
+                            AlertBox(first.message || 'Main Group deleted successfully.', 'success');
+                            loadList();
+                            return;
+                        }
+                        // ============================================
+                        // DELETE FAILED
+                        // ============================================
+                        AlertBox(first.message || 'Unable to delete Main Group.', 'error'); loadList();
+                    },
+                    error: function(x) {
+                        Swal.fire({
+                            title: 'Error!',
+                            text: x.responseJSON?.error || 'Delete failed.',
+                            icon: 'error'
+                        })
+                    }
+                });
+            });
+        }
+
+function clearValidation() {
+
+    $('.is-invalid').removeClass('is-invalid');
+
+    $('#err_MgCode').text('');
+    $('#err_MgName').text('');
+    $('#err_MgIgroup').text('');
+}
+
+
+
+//=========== ReportInExcel PDF =============
+function ReportInExcel()
+{
+    window.location.href = '/material/master/MGroup/ReportExcel';
+}
+function ReportInPdf()
+{
+    window.location = '/material/master/MGroup/ReportPdf';
+}
+//=========== ReportInExcel PDF =============
+
+        function costCentreValueAccessor(dataSource, valueField, textField) {
+            return function (field, data) {
+
+                // First check which C Detail is selected in this row
+                var detailCode = data['mgCDetail'];
+
+                // Filter Cost Centres based on C Detail
+                var filteredData = dataSource.filter(x =>
+                    String(x.costCentreDetailHead) === String(detailCode)
+                );
+
+                // Find selected Cost Centre
+                var item = filteredData.find(x =>
+                    String(x[valueField]) === String(data[field])
+                );
+
+                return item
+                    ? `${item[valueField]}-${item[textField]}`
+                    : '';
+            };
+        }
+
+
+        function filterCostCentres(detailCode, selectedCostCentre = null) {
+
+            var filteredData = costCentreData.filter(x =>
+                String(x.costCentreDetailHead) === String(detailCode)
+            );
+
+            costCentreCombo.dataSource = filteredData;
+            costCentreCombo.dataBind();
+
+            if (selectedCostCentre != null) {
+                costCentreCombo.value = selectedCostCentre;
+            }
+        }
+</script>
+}
