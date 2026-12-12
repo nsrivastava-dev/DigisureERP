@@ -17,20 +17,6 @@ namespace DigisureERP.API.Controllers.Reports.Sales
         private readonly SalesReportService _service;
         public SalesReportController(SalesReportService service) => _service = service;
 
-        #region SIR Register
-        [HttpPost("SalesSIRRegister")]
-        //[RequiresPermission("MANAGE_SALES_REPORT_SIR_REGISTER", PermissionOp.View)]
-        public async Task<IActionResult> SalesSIRRegister(SIRRegisterReportRequestDto request) => Ok(await _service.SIRRegisterReportAsync(request));
-        #endregion
-
-
-        #region SIR Register 1
-        [HttpPost("SalesSIRRegister1")]
-        //[RequiresPermission("MANAGE_SALES_REPORT_SIR_REGISTER1", PermissionOp.View)]
-        public async Task<IActionResult> SalesSIRRegister1(SIRRegisterReportRequestDto request) => Ok(await _service.SIRRegisterReportAsync1(request));
-        #endregion
-
-
         #region Sales Advice
         [HttpPost("SalesAdvice")]
         //[RequiresPermission("MANAGE_SALES_REPORT_SALES_ADVICE", PermissionOp.View)]
