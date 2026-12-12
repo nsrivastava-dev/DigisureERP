@@ -105,6 +105,9 @@ namespace DigisureERP.API.Controllers.Reports.Sales
 
         #endregion
 
+        #region Coomon Feature 
 
+
+        #endregion
     }
 }
