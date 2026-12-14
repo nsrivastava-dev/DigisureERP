@@ -329,6 +329,29 @@ namespace DigisureERP.Infrastructure.Repositories.Reports.Material
         }
         #endregion
 
+        #region Stock Position Receipt Issue Report
+        public async Task<IEnumerable<StockPositionReportRowDto>> StockPositionReportAsync2(StockPositionReportRequestDto request)
+        {
+            try
+            {
+                var parameters = new DynamicParameters();
+                parameters.Add("DateFrom", !string.IsNullOrEmpty(request.DateFrom) ? Convert.ToDateTime(request.DateFrom) : (DateTime?)null, DbType.DateTime);
+                parameters.Add("DateTill", !string.IsNullOrEmpty(request.DateTill) ? Convert.ToDateTime(request.DateTill) : (DateTime?)null, DbType.DateTime);
+
+                return await _ctx.Connection.QueryAsync<StockPositionReportRowDto>(
+                    "Material.StockPositionReceiptIssueReport_Get",
+                    parameters,
+                    commandType: CommandType.StoredProcedure,
+                    commandTimeout: 300,
+                    transaction: _ctx.Transaction);
+            }
+            catch (Exception)
+            {
+                throw;
+            }
+        }
+        #endregion
+
 
     }
 }
