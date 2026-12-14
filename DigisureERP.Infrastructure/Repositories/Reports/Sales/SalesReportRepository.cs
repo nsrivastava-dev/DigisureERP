@@ -387,5 +387,33 @@ namespace DigisureERP.Infrastructure.Repositories.Reports.Sales
 
         #endregion
 
+        #region Daily Production Report
+        public async Task<IEnumerable<DailyProductionReportResponseDto>> DailyProductionReportAsynct(SIRRegisterReportRequestDto request)
+        {
+            try
+            {
+                var parameters = new
+                {
+                    DateFrom = request.DateFrom,
+                    DateTill = request.DateTill,
+                    ProductCode = request.ProductCode
+
+                };
+
+                var res = await _ctx.Connection.QueryAsync<DailyProductionReportResponseDto>(
+                    "ReportDB_Sales_DailyProductionReport",
+                    parameters,
+                    commandType: CommandType.StoredProcedure,
+                    transaction: _ctx.Transaction);
+                return res;
+            }
+            catch (Exception)
+            {
+                throw;
+            }
+        }
+
+        #endregion
+
     }
 }
