@@ -1,1 +1,10 @@
+DigisureERP.API/Controllers/Reports/Sales/SalesReportController merge=ours
+DigisureERP.Application/DTOs/Reports/Sales/SalesReports merge=ours
+DigisureERP.Application/Services/Reports/Sales/SalesReportService merge=ours
+DigisureERP.Domain/Entities/Reports/Sales/SalesReport merge=ours
+DigisureERP.Infrastructure/Repositories/Reports/Sales/SalesReportRepository merge=ours
+DigisureERP.UI/Controllers/Reports/Sales/SalesReportController merge=ours
+DigisureERP.UI/Services/Reports/Sales/DefinationHelper.Sales merge=ours
+DigisureERP.UI/Services/Reports/Sales/SalesReportApiClient.Methods merge=ours
 DigisureERP.UI/Views/Reports/Sales/SalesSIRRegisterReport.cshtml merge=ours
+

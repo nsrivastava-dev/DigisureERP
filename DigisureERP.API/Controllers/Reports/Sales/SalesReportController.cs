@@ -114,6 +114,7 @@ namespace DigisureERP.API.Controllers.Reports.Sales
         public async Task<IActionResult> DailyProductionReport(SIRRegisterReportRequestDto request) => Ok(await _service.DailyProductionReportAsync(request));
 
         #endregion
+      
 
 
     }
