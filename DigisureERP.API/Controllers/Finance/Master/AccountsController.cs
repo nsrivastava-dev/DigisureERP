@@ -24,6 +24,7 @@ public class AccountsController : ControllerBase
     #region ReportPdf
     [HttpGet("ReportPdf")]
     //[RequiresPermission("MANAGE_FINANCE_ACCOUNTS", PermissionOp.View)]
+    //[RequiresPermission("MANAGE_FINANCE_ACCOUNTS", PermissionOp.View)]
     public async Task<IActionResult> ReportPdf(string pageTitle = "Accounts")
     {
         var data = await _service.GetExportDataAsync();
