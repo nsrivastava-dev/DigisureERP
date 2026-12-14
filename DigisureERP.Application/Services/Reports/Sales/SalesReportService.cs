@@ -230,7 +230,7 @@ namespace DigisureERP.Application.Services.Reports.Sales
 
         #region Daily Production Report
         public async Task<IEnumerable<DailyProductionReportResponseDto>> DailyProductionReportAsync(
-       SIRRegisterReportRequestDto request)
+       SIRRegisterReportRequestDto request,int id )
         {
             try
             {

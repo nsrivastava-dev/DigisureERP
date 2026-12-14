@@ -111,10 +111,8 @@ namespace DigisureERP.API.Controllers.Reports.Sales
 
         [HttpPost("DailyProductionReport")]
         //[RequiresPermission("MANAGE_SALES_REPORT_DAILY_PRODCTION", PermissionOp.View)]
-        public async Task<IActionResult> DailyProductionReport(SIRRegisterReportRequestDto request) => Ok(await _service.DailyProductionReportAsync(request));
+        public async Task<IActionResult> DailyProductionReport(SIRRegisterReportRequestDto request ,int id) => Ok(await _service.DailyProductionReportAsync(request,id ));
 
         #endregion
-
-
     }
 }
